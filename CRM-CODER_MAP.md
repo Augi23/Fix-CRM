@@ -69,6 +69,8 @@ Klientský portál (odděleně): `klient/*` (zejména `klient/dashboard.php`).
 - `api/pos_cash_move.php` — vklad/výběr, počáteční zůstatek, storno dokladu, `action=transfer` (přesun mezi pokladnami, jen vedení — `crmCanTransferCash()`)
 - `includes/receipt58.php` (`afxReceiptDataForSale`, `afxEnsurePosReceiptColumns`), `includes/receipt_escpos.php` (`afxReceiptBytesForSale`, `afxReceiptAutoPrint`), `includes/cash_book.php`
 - `api/staff_advance.php` + `includes/staff_advances.php` — zálohy na výplaty zaměstnancům (pay / settle / storno / list; tabulka `staff_advances`, pohyb `zaloha`, VPD); přehled v `reports.php` (staff_stats, individual_stats), sestava `zalohy_zamestnanci` v `ucetni_sestavy.php`
+- Sklad produktů (`products.php`): naskladňovací formulář má tři režimy — `product` / `accessory` / `component` (JS `MODE`, přepínač `#pcModeSwitch`). Kolonky PC komponent řídí definice v `includes/product_catalog.php` (`afxProductComponentTypes()` → `fields`), skladbu názvu `afxProductAssembleComponent()`; ukládá `api/product_create.php` (`catalog_mode`, `comp[klíč]`, sloupec `products.catalog_kind`). Záložka Komponenty = `?cat=komponenty`.
+- Detail produktu (klik na název): `api/product_detail.php` (GET detail, POST `action=pcr_check`) + modal `#prodPreviewModal` v `products.php`; historie kontrol PČR v tabulce `product_pcr_checks` (`includes/pcr.php`: `afxPcrLogCheck`, `afxPcrHistory`).
 - Výdej zakázky vyžaduje podpis `vydej` (`crmOrderPickupSignatureRequired`, `crmOrderHasSignature`) — hlídá `update_order_status.php` i `update_order_full.php`
 
 ### Integrace

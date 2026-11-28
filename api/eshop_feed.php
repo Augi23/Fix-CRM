@@ -146,6 +146,10 @@ try {
             'manufacturer'         => $p['manufacturer'] !== null ? (string)$p['manufacturer'] : null,
             'category_code'        => $p['category_code'] !== null ? (string)$p['category_code'] : null,
             'product_type'         => $productType !== '' ? $productType : null,
+            // PC komponenta naskladněná formulářem „PC komponenty" (v4.7.0): skupina pro
+            // strom e-shopu (Ostatní zařízení › Komponenty › …); u ostatních kusů null.
+            'component_group'      => (string)($raw['KATALOG_REZIM'] ?? '') === 'component'
+                                        ? (trim((string)($raw['KOMPONENTA_SKUPINA'] ?? '')) ?: 'Další komponenty') : null,
             'model'                => $p['model'] !== null ? (string)$p['model'] : null,
             'accessory_for_model'  => $accessoryForModel !== '' ? $accessoryForModel : null,
             'accessory_property'   => $accessoryProperty !== '' ? $accessoryProperty : null,

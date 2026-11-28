@@ -478,8 +478,11 @@ function skladBranchIdForStockKey(string $stockKey): int {
 function afxProductAccessoryCond(): array {
     $acc = 'kryt|pouzdr|obal|kabel|adaptér|adapter|redukce|nabíj|charger|řemín|pásek|strap|sklo|fólie|folie|dock|stojan|držák|čtečk|reader|box|externí|case|cover|glass|pencil|stylus|klávesnic|keyboard|myš|mouse|sluchátk|airpods|beats|headphone|earphone|repro|speaker|powerbank|magsafe|airtag|gembird|axagon';
     $dev = 'iphone|ipad|macbook|notebook|laptop|počítač|pocitac|computer|desktop|\bpc\b|thinkpad|thinkbook|ideapad|vivobook|zenbook|aspire|latitude|pavilion|elitebook|probook|imac|mac ?mini|mac ?studio|mac ?pro|watch|[0-9]+ ?mm|playstation|nintendo|xbox|samsung|galaxy|xiaomi|redmi|poco|huawei|honor|asus|doogee|realme|oppo|oneplus|vivo|motorola|nokia|sony|lenovo|garmin|instinct|forerunner|fenix|venu|amazfit|fitbit|dji|pixel|tcl|zte|ulefone|cubot|umidigi';
+    // PC komponenty (v4.7.0) mají vlastní záložku — „Kingston 16 GB DDR4" by jinak spadlo
+    // sem, protože název neodpovídá žádnému zařízení. Sloupec zakládá ensureProductsCrmColumns().
+    if (function_exists('ensureProductsCrmColumns')) { ensureProductsCrmColumns(); }
     return [
-        'sql' => "(LOWER(CONCAT(title,' ',COALESCE(model,''))) REGEXP ? OR LOWER(CONCAT(title,' ',COALESCE(model,''))) NOT REGEXP ?)",
+        'sql' => "(COALESCE(catalog_kind,'') <> 'component' AND (LOWER(CONCAT(title,' ',COALESCE(model,''))) REGEXP ? OR LOWER(CONCAT(title,' ',COALESCE(model,''))) NOT REGEXP ?))",
         'params' => [$acc, $dev],
     ];
 }
@@ -2229,6 +2232,9 @@ function ensureProductsCrmColumns(): void {
             'show_studio'  => "ALTER TABLE products ADD COLUMN show_studio TINYINT(1) NOT NULL DEFAULT 1",
             'show_gallery' => "ALTER TABLE products ADD COLUMN show_gallery TINYINT(1) NOT NULL DEFAULT 1",
             'show_360'     => "ALTER TABLE products ADD COLUMN show_360 TINYINT(1) NOT NULL DEFAULT 1",
+            // Druh zboží z naskladňovacího formuláře: NULL = zařízení/příslušenství (pozná se
+            // z názvu jako dřív), 'component' = PC komponenta (v4.7.0, záložka Komponenty).
+            'catalog_kind' => "ALTER TABLE products ADD COLUMN catalog_kind VARCHAR(16) NULL DEFAULT NULL",
         ];
         foreach ($add as $col => $ddl) {
             if (!$pdo->query("SHOW COLUMNS FROM products LIKE '" . $col . "'")->fetch()) {
@@ -7640,6 +7646,7 @@ function crmAuditActionLabel(string $action): string {
         'complaint.media_upload' => 'Příloha k reklamaci', 'complaint.media_delete' => 'Smazání přílohy reklamace',
         'complaint.result_email' => 'Vyrozumění o reklamaci e-mailem',
         'products.create' => 'Naskladnění produktu', 'products.update' => 'Úprava produktu (e-shop)',
+        'products.pcr_check' => 'Kontrola PČR u produktu',
         'product_image.upload' => 'Nahrání fotky produktu',
         'procurement.assign_order' => 'Přiřazení dílu k zakázce', 'procurement.delete' => 'Smazání požadavku na díl',
         'inventory.create' => 'Naskladnění dílu', 'inventory.update' => 'Úprava skladového dílu',

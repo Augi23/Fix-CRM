@@ -130,6 +130,11 @@ if ($action === 'get') {
         'pcr_status' => (string)($p['pcr_status'] ?? ''),
         'pcr_result' => (string)($p['pcr_result'] ?? ''),
         'source' => (string)($p['source'] ?? 'app'),
+        // PC komponenta (v4.7.0): režim formuláře + surové kolonky pro editaci
+        'catalog_kind' => (string)($p['catalog_kind'] ?? '') !== '' ? (string)$p['catalog_kind']
+            : (in_array((string)($raw['KATALOG_REZIM'] ?? ''), ['component', 'accessory'], true) ? (string)$raw['KATALOG_REZIM'] : ''),
+        'comp_model' => (string)($raw['KOMPONENTA_MODEL'] ?? ''),
+        'component' => json_decode((string)($raw['KOMPONENTA_POLE'] ?? ''), true) ?: new stdClass(),
     ]], JSON_UNESCAPED_UNICODE);
     exit;
 }
@@ -183,7 +188,10 @@ $in = [
 ];
 $serial = trim((string)($_POST['serial'] ?? ''));
 $catalogMode = (string)($_POST['catalog_mode'] ?? 'product');
+if (!in_array($catalogMode, ['product', 'accessory', 'component'], true)) { $catalogMode = 'product'; }
 $in['catalog_mode'] = $catalogMode;
+// kolonky PC komponenty: comp[klíč] = hodnota (klíče a délky hlídá afxProductComponentValues)
+$in['component'] = (isset($_POST['comp']) && is_array($_POST['comp'])) ? $_POST['comp'] : [];
 $force = !empty($_POST['force']);
 $editId = (int)($_POST['id'] ?? 0);
 
@@ -217,7 +225,26 @@ if ($catalogMode === 'accessory') {
     $in['generace'] = '';
 }
 
-if ($in['model'] === '') {
+if ($catalogMode === 'component') {
+    // PC komponenta: vlastní kolonky podle typu, nic z „telefonních" polí (baterie, RAM
+    // zařízení, procesor notebooku…). Model je nepovinný — paměť bez označení řady se
+    // popíše výrobcem a parametry.
+    if ($in['typ'] === '') {
+        echo json_encode(['success' => false, 'message' => 'Vyber typ komponenty.'], JSON_UNESCAPED_UNICODE); exit;
+    }
+    $compDef = afxProductComponentTypeById($in['typ']);
+    $in['typ'] = (string)$compDef['id'];
+    foreach (['cap', 'battery', 'ram', 'processor_family', 'processor_model', 'cpu', 'gpu', 'gpu_model', 'rocnik', 'generace',
+              'accessory_for_model', 'accessory_property', 'accessory_note',
+              'watch_size', 'watch_conn', 'watch_case', 'watch_glass'] as $__k) { $in[$__k] = ''; }
+    if (empty($compDef['color'])) { $in['color'] = ''; }
+    if (mb_strlen($in['model']) > 120) {
+        echo json_encode(['success' => false, 'message' => 'Model je moc dlouhý. Zkrať ho prosím na max. 120 znaků.'], JSON_UNESCAPED_UNICODE); exit;
+    }
+    if ($in['manufacturer'] === '' && $in['model'] === '' && !afxProductComponentValues($compDef, $in['component'])) {
+        echo json_encode(['success' => false, 'message' => 'Vyplň aspoň výrobce, model nebo některý parametr komponenty — jinak by název nic neřekl.'], JSON_UNESCAPED_UNICODE); exit;
+    }
+} elseif ($in['model'] === '') {
     echo json_encode(['success' => false, 'message' => 'Vyplň model.']); exit;
 }
 if (mb_strlen($in['manufacturer']) > 64) {
@@ -325,7 +352,7 @@ try {
             $where = (int)$d['is_vykup'] === 1 ? 'je ve Skladu → Produkty → záložka Výkupy (naskladnil ho výkupní list)' : 'je ve Skladu → Produkty';
             $existingUrl = 'products.php?branch=' . ((int)$d['branch_id'] ?: 1) . ((int)$d['is_vykup'] === 1 ? '&cat=vykupy' : '') . '&search=' . rawurlencode($code);
             echo json_encode(['success' => false, 'duplicate' => true, 'existing_url' => $existingUrl,
-                'message' => 'Zařízení se SN/IMEI „' . $code . '" už naskladněné je: '
+                'message' => 'Kus se SN/IMEI „' . $code . '" už naskladněný je: '
                     . $d['title'] . ' (přidáno ' . ($d['added_at'] ? date('d.m.Y', strtotime((string)$d['added_at'])) : '—') . ', skladem ' . (int)$d['stock_qty'] . ' ks) — ' . $where . '. Nepřidávám ho znovu.'], JSON_UNESCAPED_UNICODE);
             exit;
         }
@@ -333,7 +360,10 @@ try {
 
     // ── PČR — autoritativně na serveru ── (u editace jen při změně SN)
     $codeChanged = $existing === null || $code !== $existingCode;
-    if ($codeChanged) {
+    if ($catalogMode === 'component') {
+        // disk ani paměť nemají IMEI — dlouhé číselné SN by se jinak zbytečně ptalo PČR
+        $pcr = ['status' => '', 'text' => ''];
+    } elseif ($codeChanged) {
         $pcr = afxPcrCheckImei($serial);
         if ($pcr['status'] === 'stolen' && !$force) {
             echo json_encode(['success' => false, 'needs_confirmation' => true,
@@ -576,6 +606,17 @@ try {
                 . ($pcr['status'] === 'stolen' ? ' — POZOR: PČR hlásí ODCIZENÉ, přidáno po potvrzení' : ''),
         ]);
     }
+
+    // Historie kontrol PČR (v4.7.0): kontrola při naskladnění / při změně SN se zapíše
+    // jako první řádek časové osy v detailu produktu. „Není IMEI" se zapisuje také —
+    // je z toho vidět, že kus zkontrolovat nešel.
+    if ($catalogMode !== 'component' && $codeChanged && $pcr['status'] !== '' && $serial !== '') {
+        afxPcrLogCheck($productId, $serial, (string)$pcr['status'], (string)$pcr['text'], $action === 'update' ? 'edit' : 'stock', $who);
+    }
+
+    // Druh zboží (PC komponenta / nic) — samostatný UPDATE ze stejného důvodu jako popis níže.
+    $pdo->prepare("UPDATE products SET catalog_kind = ? WHERE id = ?")
+        ->execute([$catalogMode === 'component' ? 'component' : null, $productId]);
 
     // Popis pro e-shop — schválně SAMOSTATNÝ UPDATE mimo hlavní INSERT/UPDATE:
     // jejich parametrové seznamy jsou dlouhé a křehké (viz varování u update výš).

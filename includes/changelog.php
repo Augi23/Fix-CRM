@@ -11,6 +11,22 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.7.0',
+        'date' => '2026-11-28',
+        'time' => '21:00',
+        'title' => 'Sklad: naskladnění PC komponent s vlastními kolonkami, nový detail produktu a historie kontrol PČR',
+        'items' => [
+            '<b>Naskladňovací formulář má nahoře přepínač „Co naskladňuješ“</b> — Zařízení, Příslušenství nebo PC komponenty. Podle volby a typu se ukážou <b>jen kolonky, které k danému zboží patří</b>: u klávesnice už není RAM ani baterie, u paměti zase není barva ani ročník. Přepínač je ve formuláři vždy, ať se otevře z kterékoli záložky skladu.',
+            '<b>Nové typy PC komponent</b>, každý se svými parametry: operační paměť (kapacita, počet modulů, DDR, DIMM/SO-DIMM, frekvence, časování), SSD a HDD disk (kapacita, formát, rozhraní, otáčky, zdraví SMART, naběhané hodiny), grafická karta (čip, VRAM, napájení, výstupy), procesor (patice, jádra, vlákna, frekvence), základní deska, napájecí zdroj, chladič, počítačová skříň, rozšiřující karta a optická mechanika. Vlastní typ jde dopsat přes „Vlastní…“.',
+            'Název se skládá sám, např. <i>„Operační paměť Kingston Fury Beast 16 GB (kit 2 ks) DDR4 SO-DIMM 3200 MHz“</i> nebo <i>„Grafická karta ASUS GeForce RTX 3060 TUF Gaming OC 12 GB“</i>. Model je nepovinný a našeptává dřív zadané řady; vlastní hodnoty kolonek (např. neobvyklá frekvence) se zapamatují do nabídky.',
+            'Ve skladu přibyla záložka <b>Komponenty</b>. Komponenty se nepletou do Příslušenství a na e-shopu se řadí do <i>Ostatní zařízení › Komponenty</i> podle typu (paměti, disky, grafické karty…). Sériové číslo jde vyplnit, na PČR ani IMEI službu se u komponent nic neposílá.',
+            '<b>Detail produktu</b> (klik na název ve skladu) má nový přehledný vzhled: fotka, název, štítky se stavem (skladem / vyprodáno / zapůjčeno / v opravě / e-shop), cena s nákupní cenou a marží, karty Parametry a Sklad a prodej, popis pro e-shop, fotky, prodeje na kase a přehled, co se s kusem dělo. Detail teď otevře každý přihlášený, nejen kdo naskladňuje.',
+            '<b>Kontrola v databázi Policie ČR jako časová osa</b>: první řádek ukazuje, jak dopadla kontrola při naskladnění (kdy a kdo). Tlačítkem <b>„Zkontrolovat teď“</b> se IMEI ověří znovu a na osu <b>přibude nový řádek s datem, jménem a výsledkem</b>. U kusu vedeného pod sériovým číslem jde IMEI pro kontrolu dopsat ručně. Odcizený kus vyvolá výrazné varování. U počítačů, příslušenství a komponent se karta PČR neukazuje — evidence se týká jen mobilních telefonů.',
+            'Při úpravě kusu se formulář sám přepne na správný druh zboží (komponenta, příslušenství, zařízení), takže se doplněk otevřený ze záložky Produkty už neuloží jako telefon.',
+            'Drobnosti ve formuláři: na tabletu je okno naskladnění přes celou šířku (kolonky se nemačkají), „Popis pro e-shop“ má vlastní řádek, při naskladnění je vidět jen tlačítko „Přidat a vytisknout štítek“, náhled názvu u hodinek ukazuje i velikost a konektivitu a náhled popisu je čitelný i ve světlém vzhledu.',
+        ],
+    ],
+    [
         'version' => '4.6.2',
         'date' => '2026-11-28',
         'time' => '10:00',

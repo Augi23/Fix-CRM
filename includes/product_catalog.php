@@ -409,6 +409,329 @@ function afxProductAccessoryTypes(): array {
     return $types;
 }
 
+/* ── PC KOMPONENTY (v4.7.0) ────────────────────────────────────────────────
+   Třetí režim naskladnění vedle Zařízení a Příslušenství: paměti, disky, grafické
+   karty, procesory, desky, zdroje… Každý typ má VLASTNÍ sadu kolonek ('fields'),
+   formulář vykreslí jen ty (klávesnice tak nikdy neuvidí RAM a paměť nikdy baterii).
+   Definice pole: key (klíč v POSTu comp[key]), label (= název [PARAMETER "…"] i řádek
+   popisu), options (nabídka; prázdné = volný text), custom (smí „✏️ Vlastní…"),
+   title (jde do názvu), titleFmt ('%s' = hodnota), titleSkip (hodnoty, které do
+   názvu nepatří), before (v názvu PŘED modelem), suffix (jednotka volného textu),
+   width (šířka sloupce 2–6). 'prefix' začíná název („Operační paměť Kingston…"),
+   'group' je skupina na e-shopu (Ostatní zařízení › Komponenty › …).
+   Názvy typů a prefixů jsou volené tak, aby je e-shop poznal i sám z názvu. */
+const AFX_COMPONENT_MANUFACTURERS = ['ADATA', 'AMD', 'Apple', 'Arctic', 'ASRock', 'ASUS', 'be quiet!', 'Cooler Master',
+    'Corsair', 'Crucial', 'DeepCool', 'Dell', 'EVGA', 'Fractal Design', 'G.Skill', 'Gainward', 'Gigabyte', 'Goodram',
+    'HP', 'Intel', 'Kingston', 'Kioxia', 'Lenovo', 'Lexar', 'Lian Li', 'Micron', 'MSI', 'Noctua', 'NVIDIA', 'NZXT',
+    'Palit', 'Patriot', 'PNY', 'PowerColor', 'Samsung', 'SanDisk', 'Sapphire', 'Seagate', 'Seasonic', 'SK Hynix',
+    'Thermaltake', 'Toshiba', 'TP-Link', 'Transcend', 'Verbatim', 'WD', 'XFX', 'Zotac'];
+const AFX_COMPONENT_SOCKETS = ['LGA 775', 'LGA 1150', 'LGA 1151', 'LGA 1155', 'LGA 1156', 'LGA 1200', 'LGA 1366',
+    'LGA 1700', 'LGA 1851', 'LGA 2011', 'LGA 2011-3', 'LGA 2066', 'AM2+', 'AM3', 'AM3+', 'AM4', 'AM5', 'FM2+', 'TR4', 'sTRX4'];
+const AFX_COMPONENT_GPU_CHIPS = [
+    'GeForce GT 710', 'GeForce GT 730', 'GeForce GT 1030',
+    'GeForce GTX 750 Ti', 'GeForce GTX 960', 'GeForce GTX 970', 'GeForce GTX 980', 'GeForce GTX 980 Ti',
+    'GeForce GTX 1050', 'GeForce GTX 1050 Ti', 'GeForce GTX 1060', 'GeForce GTX 1070', 'GeForce GTX 1070 Ti', 'GeForce GTX 1080', 'GeForce GTX 1080 Ti',
+    'GeForce GTX 1650', 'GeForce GTX 1650 Super', 'GeForce GTX 1660', 'GeForce GTX 1660 Super', 'GeForce GTX 1660 Ti',
+    'GeForce RTX 2060', 'GeForce RTX 2060 Super', 'GeForce RTX 2070', 'GeForce RTX 2070 Super', 'GeForce RTX 2080', 'GeForce RTX 2080 Super', 'GeForce RTX 2080 Ti',
+    'GeForce RTX 3050', 'GeForce RTX 3060', 'GeForce RTX 3060 Ti', 'GeForce RTX 3070', 'GeForce RTX 3070 Ti', 'GeForce RTX 3080', 'GeForce RTX 3080 Ti', 'GeForce RTX 3090', 'GeForce RTX 3090 Ti',
+    'GeForce RTX 4060', 'GeForce RTX 4060 Ti', 'GeForce RTX 4070', 'GeForce RTX 4070 Super', 'GeForce RTX 4070 Ti', 'GeForce RTX 4070 Ti Super', 'GeForce RTX 4080', 'GeForce RTX 4080 Super', 'GeForce RTX 4090',
+    'GeForce RTX 5060', 'GeForce RTX 5060 Ti', 'GeForce RTX 5070', 'GeForce RTX 5070 Ti', 'GeForce RTX 5080', 'GeForce RTX 5090',
+    'Radeon RX 460', 'Radeon RX 470', 'Radeon RX 480', 'Radeon RX 550', 'Radeon RX 560', 'Radeon RX 570', 'Radeon RX 580', 'Radeon RX 590',
+    'Radeon RX 5500 XT', 'Radeon RX 5600 XT', 'Radeon RX 5700', 'Radeon RX 5700 XT',
+    'Radeon RX 6500 XT', 'Radeon RX 6600', 'Radeon RX 6600 XT', 'Radeon RX 6650 XT', 'Radeon RX 6700 XT', 'Radeon RX 6750 XT', 'Radeon RX 6800', 'Radeon RX 6800 XT', 'Radeon RX 6900 XT', 'Radeon RX 6950 XT',
+    'Radeon RX 7600', 'Radeon RX 7600 XT', 'Radeon RX 7700 XT', 'Radeon RX 7800 XT', 'Radeon RX 7900 GRE', 'Radeon RX 7900 XT', 'Radeon RX 7900 XTX',
+    'Radeon RX 9060 XT', 'Radeon RX 9070', 'Radeon RX 9070 XT',
+    'Arc A380', 'Arc A580', 'Arc A750', 'Arc A770', 'Arc B570', 'Arc B580',
+    'Quadro P620', 'Quadro P1000', 'Quadro P2000', 'Quadro RTX 4000', 'RTX A2000', 'RTX A4000',
+];
+
+/** Pole pro VLASTNÍ (neznámý) typ komponenty — jedna volná kolonka do názvu. */
+function afxProductComponentGenericFields(): array {
+    return [
+        ['key' => 'spec', 'label' => 'Specifikace', 'options' => [], 'title' => true, 'width' => 6,
+            'placeholder' => 'např. rozhraní, velikost, kapacita…'],
+    ];
+}
+
+function afxProductComponentTypes(): array {
+    static $types = null;
+    if ($types !== null) return $types;
+    $yesNo = ['Ano', 'Ne'];
+    $health = ['key' => 'health', 'label' => 'Zdraví disku (SMART)', 'options' => [], 'suffix' => '%', 'width' => 3, 'placeholder' => 'např. 98'];
+    $defs = [
+        ['id' => 'Operační paměť (RAM)', 'prefix' => 'Operační paměť', 'group' => 'Operační paměti', 'icon' => 'fa-memory', 'fields' => [
+            ['key' => 'capacity', 'label' => 'Kapacita', 'title' => true, 'custom' => true,
+                'options' => ['1 GB', '2 GB', '4 GB', '8 GB', '16 GB', '32 GB', '48 GB', '64 GB', '96 GB', '128 GB']],
+            ['key' => 'modules', 'label' => 'Počet modulů', 'title' => true, 'titleFmt' => '(kit %s)', 'titleSkip' => ['1 ks'],
+                'options' => ['1 ks', '2 ks', '4 ks', '8 ks']],
+            ['key' => 'mem_type', 'label' => 'Typ paměti', 'title' => true, 'custom' => true,
+                'options' => ['DDR', 'DDR2', 'DDR3', 'DDR3L', 'DDR4', 'DDR5']],
+            ['key' => 'mem_form', 'label' => 'Provedení', 'title' => true,
+                'options' => ['DIMM', 'SO-DIMM', 'ECC DIMM', 'ECC SO-DIMM']],
+            ['key' => 'mem_speed', 'label' => 'Frekvence', 'title' => true, 'custom' => true,
+                'options' => ['800 MHz', '1066 MHz', '1333 MHz', '1600 MHz', '1866 MHz', '2133 MHz', '2400 MHz', '2666 MHz', '2933 MHz',
+                    '3000 MHz', '3200 MHz', '3600 MHz', '4000 MHz', '4800 MHz', '5200 MHz', '5600 MHz', '6000 MHz', '6400 MHz', '7200 MHz']],
+            ['key' => 'mem_cl', 'label' => 'Časování', 'custom' => true,
+                'options' => ['CL9', 'CL10', 'CL11', 'CL14', 'CL15', 'CL16', 'CL17', 'CL18', 'CL19', 'CL20', 'CL22', 'CL30', 'CL32', 'CL36', 'CL38', 'CL40']],
+        ]],
+        ['id' => 'Pevný disk SSD', 'prefix' => 'Pevný disk SSD', 'group' => 'Disky a úložiště', 'icon' => 'fa-hard-drive', 'fields' => [
+            ['key' => 'capacity', 'label' => 'Kapacita', 'title' => true, 'custom' => true,
+                'options' => ['120 GB', '128 GB', '240 GB', '250 GB', '256 GB', '480 GB', '500 GB', '512 GB', '960 GB', '1 TB', '2 TB', '4 TB', '8 TB']],
+            ['key' => 'disk_form', 'label' => 'Formát', 'title' => true, 'custom' => true,
+                'options' => ['2,5″', 'M.2 2230', 'M.2 2242', 'M.2 2260', 'M.2 2280', 'M.2 22110', 'mSATA', 'U.2', 'Apple (proprietární)']],
+            ['key' => 'disk_iface', 'label' => 'Rozhraní', 'title' => true, 'custom' => true,
+                'options' => ['SATA III', 'NVMe PCIe 3.0', 'NVMe PCIe 4.0', 'NVMe PCIe 5.0', 'USB (externí)']],
+            $health,
+            ['key' => 'tbw', 'label' => 'Zapsáno (TBW)', 'options' => [], 'suffix' => 'TB', 'width' => 3, 'placeholder' => 'např. 12'],
+        ]],
+        ['id' => 'Pevný disk HDD', 'prefix' => 'Pevný disk HDD', 'group' => 'Disky a úložiště', 'icon' => 'fa-hard-drive', 'fields' => [
+            ['key' => 'capacity', 'label' => 'Kapacita', 'title' => true, 'custom' => true,
+                'options' => ['160 GB', '250 GB', '320 GB', '500 GB', '750 GB', '1 TB', '2 TB', '3 TB', '4 TB', '6 TB', '8 TB', '10 TB', '12 TB', '14 TB', '16 TB', '18 TB', '20 TB']],
+            ['key' => 'disk_form', 'label' => 'Formát', 'title' => true, 'options' => ['2,5″', '3,5″']],
+            ['key' => 'disk_iface', 'label' => 'Rozhraní', 'title' => true, 'custom' => true,
+                'options' => ['SATA III', 'SATA II', 'SAS', 'IDE (PATA)', 'USB (externí)']],
+            ['key' => 'rpm', 'label' => 'Otáčky', 'title' => true,
+                'options' => ['5400 ot./min', '5900 ot./min', '7200 ot./min', '10000 ot./min', '15000 ot./min']],
+            ['key' => 'cache', 'label' => 'Vyrovnávací paměť', 'options' => ['8 MB', '16 MB', '32 MB', '64 MB', '128 MB', '256 MB', '512 MB']],
+            $health,
+            ['key' => 'hours', 'label' => 'Naběháno hodin', 'options' => [], 'suffix' => 'h', 'width' => 3, 'placeholder' => 'např. 5400'],
+        ]],
+        ['id' => 'Grafická karta', 'prefix' => 'Grafická karta', 'group' => 'Grafické karty', 'icon' => 'fa-display', 'fields' => [
+            ['key' => 'gpu_chip', 'label' => 'Grafický čip', 'title' => true, 'before' => true, 'custom' => true, 'width' => 4,
+                'options' => AFX_COMPONENT_GPU_CHIPS],
+            ['key' => 'vram', 'label' => 'Paměť (VRAM)', 'title' => true, 'custom' => true,
+                'options' => ['1 GB', '2 GB', '3 GB', '4 GB', '6 GB', '8 GB', '10 GB', '11 GB', '12 GB', '16 GB', '20 GB', '24 GB', '32 GB']],
+            ['key' => 'vram_type', 'label' => 'Typ paměti', 'options' => ['GDDR3', 'GDDR5', 'GDDR5X', 'GDDR6', 'GDDR6X', 'GDDR7']],
+            ['key' => 'gpu_power', 'label' => 'Přídavné napájení', 'custom' => true,
+                'options' => ['bez přídavného', '6-pin', '8-pin', '6+8-pin', '2× 8-pin', '3× 8-pin', '12VHPWR (16-pin)']],
+            ['key' => 'gpu_out', 'label' => 'Výstupy', 'options' => [], 'width' => 5, 'placeholder' => 'např. HDMI, 3× DisplayPort'],
+        ]],
+        ['id' => 'Procesor', 'prefix' => 'Procesor', 'group' => 'Procesory', 'icon' => 'fa-microchip', 'fields' => [
+            ['key' => 'socket', 'label' => 'Patice', 'title' => true, 'custom' => true, 'options' => AFX_COMPONENT_SOCKETS],
+            ['key' => 'cores', 'label' => 'Počet jader', 'options' => ['2', '4', '6', '8', '10', '12', '14', '16', '20', '24', '32', '64'], 'custom' => true],
+            ['key' => 'threads', 'label' => 'Počet vláken', 'options' => ['2', '4', '8', '12', '16', '20', '24', '28', '32', '48', '64', '128'], 'custom' => true],
+            ['key' => 'freq', 'label' => 'Frekvence', 'options' => [], 'suffix' => 'GHz', 'width' => 3, 'placeholder' => 'např. 3,6'],
+            ['key' => 'igpu', 'label' => 'Integrovaná grafika', 'options' => $yesNo],
+            ['key' => 'cpu_pack', 'label' => 'Balení', 'options' => ['Box s chladičem', 'Box bez chladiče', 'Tray (bez krabice)']],
+        ]],
+        ['id' => 'Základní deska', 'prefix' => 'Základní deska', 'group' => 'Základní desky', 'icon' => 'fa-server', 'fields' => [
+            ['key' => 'socket', 'label' => 'Patice', 'title' => true, 'custom' => true, 'options' => AFX_COMPONENT_SOCKETS],
+            ['key' => 'chipset', 'label' => 'Čipset', 'title' => true, 'options' => [], 'width' => 3, 'placeholder' => 'např. B550, Z690'],
+            ['key' => 'mb_form', 'label' => 'Formát', 'title' => true, 'options' => ['ATX', 'Micro-ATX', 'Mini-ITX', 'E-ATX']],
+            ['key' => 'mem_type', 'label' => 'Typ pamětí', 'title' => true, 'options' => ['DDR2', 'DDR3', 'DDR4', 'DDR5']],
+            ['key' => 'mem_slots', 'label' => 'Počet slotů RAM', 'options' => ['2', '4', '8']],
+            ['key' => 'wifi', 'label' => 'Wi-Fi', 'options' => $yesNo],
+        ]],
+        ['id' => 'Napájecí zdroj', 'prefix' => 'Napájecí zdroj', 'group' => 'Zdroje', 'icon' => 'fa-plug-circle-bolt', 'fields' => [
+            ['key' => 'power', 'label' => 'Výkon', 'title' => true, 'custom' => true,
+                'options' => ['300 W', '350 W', '400 W', '450 W', '500 W', '550 W', '600 W', '650 W', '700 W', '750 W', '850 W', '1000 W', '1200 W', '1600 W']],
+            ['key' => 'psu_cert', 'label' => 'Certifikace', 'title' => true, 'titleSkip' => ['bez certifikace'],
+                'options' => ['bez certifikace', '80 PLUS', '80 PLUS Bronze', '80 PLUS Silver', '80 PLUS Gold', '80 PLUS Platinum', '80 PLUS Titanium']],
+            ['key' => 'psu_form', 'label' => 'Formát', 'title' => true, 'titleSkip' => ['ATX'], 'options' => ['ATX', 'SFX', 'SFX-L', 'TFX', 'Flex ATX']],
+            ['key' => 'psu_mod', 'label' => 'Modularita', 'options' => ['nemodulární', 'semi-modulární', 'plně modulární']],
+        ]],
+        ['id' => 'Chladič / chlazení', 'prefix' => 'Chladič', 'group' => 'Chlazení', 'icon' => 'fa-fan', 'fields' => [
+            ['key' => 'cool_kind', 'label' => 'Druh', 'title' => true, 'custom' => true,
+                'options' => ['vzduchový na procesor', 'vodní AIO', 'ventilátor do skříně', 'pasivní (M.2 / čipset)', 'pro notebook']],
+            ['key' => 'cool_size', 'label' => 'Velikost', 'title' => true, 'custom' => true,
+                'options' => ['80 mm', '92 mm', '120 mm', '140 mm', '240 mm', '280 mm', '360 mm', '420 mm']],
+            ['key' => 'cool_sockets', 'label' => 'Kompatibilní patice', 'options' => [], 'width' => 6, 'placeholder' => 'např. AM4, AM5, LGA 1700'],
+        ]],
+        ['id' => 'Počítačová skříň', 'prefix' => 'Počítačová skříň', 'group' => 'Počítačové skříně', 'icon' => 'fa-computer', 'color' => true, 'fields' => [
+            ['key' => 'case_form', 'label' => 'Typ skříně', 'title' => true,
+                'options' => ['Mini Tower', 'Midi Tower', 'Big Tower', 'Mini-ITX / SFF', 'Desktop (ležatá)', 'Rack']],
+            ['key' => 'case_mb', 'label' => 'Největší deska', 'options' => ['Mini-ITX', 'Micro-ATX', 'ATX', 'E-ATX']],
+            ['key' => 'case_side', 'label' => 'Bočnice', 'options' => ['tvrzené sklo', 'plexi', 'plná']],
+        ]],
+        ['id' => 'Rozšiřující karta', 'prefix' => 'Rozšiřující karta', 'group' => 'Rozšiřující karty', 'icon' => 'fa-ethernet', 'fields' => [
+            ['key' => 'card_kind', 'label' => 'Druh karty', 'title' => true, 'custom' => true, 'width' => 4,
+                'options' => ['síťová (LAN)', 'Wi-Fi / Bluetooth', 'zvuková', 'USB řadič', 'SATA / RAID řadič', 'Thunderbolt', 'střihová / capture', 'M.2 adaptér']],
+            ['key' => 'card_iface', 'label' => 'Rozhraní', 'title' => true, 'custom' => true,
+                'options' => ['PCIe x1', 'PCIe x4', 'PCIe x16', 'M.2', 'Mini PCIe', 'PCI', 'USB']],
+        ]],
+        ['id' => 'Optická mechanika (DVD / Blu-ray)', 'prefix' => 'Optická mechanika', 'group' => 'Externí boxy a mechaniky', 'icon' => 'fa-compact-disc', 'fields' => [
+            ['key' => 'odd_kind', 'label' => 'Druh', 'title' => true,
+                'options' => ['DVD-ROM', 'DVD vypalovačka', 'Blu-ray', 'Blu-ray vypalovačka']],
+            ['key' => 'odd_form', 'label' => 'Provedení', 'title' => true,
+                'options' => ['interní 5,25″', 'interní slim (notebook)', 'externí USB']],
+            ['key' => 'odd_iface', 'label' => 'Rozhraní', 'options' => ['SATA', 'IDE (PATA)', 'USB']],
+        ]],
+    ];
+    $types = array_map(static function (array $d): array {
+        return $d + ['manuf' => '', 'k' => '', 'cap' => false, 'ram' => false, 'gen' => false,
+            'colors' => AFX_COMPUTER_COLORS, 'models' => [], 'component' => true, 'color' => false];
+    }, $defs);
+    return $types;
+}
+
+/** Def typu komponenty; neznámý (vlastní) typ dostane obecnou kolonku „Specifikace". */
+function afxProductComponentTypeById(string $id): array {
+    $id = trim($id);
+    foreach (afxProductComponentTypes() as $t) {
+        if (mb_strtolower($t['id']) === mb_strtolower($id)) return $t;
+    }
+    // vlastní typ zapsaný dřív jinou velikostí písmen („kabel napájecí" × „Kabel napájecí")
+    // → použít uloženou podobu, ať se název shoduje s náhledem ve formuláři
+    if ($id !== '' && function_exists('afxCatalogCustomAll')) {
+        foreach ((afxCatalogCustomAll()['component_type'][''] ?? []) as $known) {
+            if (mb_strtolower((string)$known) === mb_strtolower($id)) { $id = (string)$known; break; }
+        }
+    }
+    return ['id' => $id, 'prefix' => $id, 'group' => 'Další komponenty', 'icon' => 'fa-puzzle-piece',
+        'manuf' => '', 'k' => '', 'cap' => false, 'ram' => false, 'gen' => false,
+        'colors' => AFX_COMPUTER_COLORS, 'models' => [], 'component' => true, 'color' => true, 'custom' => true,
+        'fields' => afxProductComponentGenericFields()];
+}
+
+/** Očistí hodnoty kolonek komponenty podle defu typu: jen známé klíče, ořez délky,
+ *  jednotka u volného textu („98" → „98 %"). Vrací [key => hodnota] jen neprázdné. */
+function afxProductComponentValues(array $def, $raw): array {
+    $out = [];
+    if (!is_array($raw)) return $out;
+    foreach ($def['fields'] ?? [] as $f) {
+        $key = (string)$f['key'];
+        $v = isset($raw[$key]) && is_scalar($raw[$key]) ? trim((string)$raw[$key]) : '';
+        $v = trim(preg_replace('/\s+/u', ' ', str_replace(['|', "\r", "\n"], ' ', $v)) ?? '');
+        if ($v === '' || str_contains($v, 'Vlastní…')) continue;
+        $v = mb_substr($v, 0, 80);
+        $suffix = (string)($f['suffix'] ?? '');
+        if ($suffix !== '') {
+            // jednotka vždy stejně: „5400h" i „5400 h" → „5400 h"
+            $v = trim(preg_replace('/\s*' . preg_quote($suffix, '/') . '$/iu', '', $v) ?? $v);
+            if ($v === '') continue;
+            $v = $v . ' ' . $suffix;
+        }
+        $out[$key] = $v;
+    }
+    return $out;
+}
+
+/** Části názvu komponenty: ['before' => […], 'after' => […]] podle 'title' polí. */
+function afxProductComponentTitleParts(array $def, array $values, bool $withCapacity = true): array {
+    $before = []; $after = [];
+    foreach ($def['fields'] ?? [] as $f) {
+        if (empty($f['title'])) continue;
+        $key = (string)$f['key'];
+        $v = (string)($values[$key] ?? '');
+        if ($v === '' || in_array($v, $f['titleSkip'] ?? [], true)) continue;
+        if (!$withCapacity && $key === 'capacity') continue;
+        $part = isset($f['titleFmt']) ? sprintf((string)$f['titleFmt'], $v) : $v;
+        if (!empty($f['before'])) $before[] = $part; else $after[] = $part;
+    }
+    return ['before' => $before, 'after' => $after];
+}
+
+/** Složení řádku KOMPONENTY — stejný tvar výstupu jako afxProductAssemble().
+ *  Název: „{prefix} {výrobce} {čip} {model} {parametry} {barva}", např.
+ *  „Operační paměť Kingston Fury Beast 16 GB DDR4 SO-DIMM 3200 MHz". */
+function afxProductAssembleComponent(array $in): array {
+    $def = afxProductComponentTypeById(trim((string)($in['typ'] ?? '')));
+    $manuf = trim((string)($in['manufacturer'] ?? ''));
+    // „|" odděluje položky popisu — v modelu by ho rozbilo
+    $model = trim(preg_replace('/\s+/u', ' ', str_replace('|', ' ', (string)($in['model'] ?? ''))) ?? '');
+    $values = afxProductComponentValues($def, $in['component'] ?? []);
+    $color = !empty($def['color']) ? trim((string)($in['color'] ?? '')) : '';
+    $sold = !empty($in['sold']);
+    $priceStr = trim((string)($in['price'] ?? ''));
+    $gradeRaw = trim((string)($in['grade'] ?? ''));
+    $gradeToken = $gradeRaw !== '' ? trim(explode(' ', $gradeRaw)[0]) : 'A';
+
+    $lc = static fn(string $s): string => mb_strtolower($s);
+    // model bez zopakovaného výrobce/prefixu („Kingston Fury" při výrobci Kingston)
+    $modelClean = $model;
+    if ($manuf !== '' && $lc($modelClean) === $lc($manuf)) {
+        $modelClean = '';
+    } elseif ($manuf !== '' && str_starts_with($lc($modelClean), $lc($manuf) . ' ')) {
+        $modelClean = trim(mb_substr($modelClean, mb_strlen($manuf)));
+    }
+    $prefix = trim((string)($def['prefix'] ?? $def['id']));
+    $parts = afxProductComponentTitleParts($def, $values, true);
+    $core = array_merge($manuf !== '' ? [$manuf] : [], $parts['before'], $modelClean !== '' ? [$modelClean] : [], $parts['after']);
+    $coreText = trim(implode(' ', $core));
+    $titleParts = [];
+    if ($prefix !== '' && !str_contains($lc($coreText), $lc($prefix))) $titleParts[] = $prefix;
+    if ($coreText !== '') $titleParts[] = $coreText;
+    if ($color !== '') $titleParts[] = $color;
+    $title = trim(implode(' ', $titleParts));
+
+    // products.model (cenovka, hledání, řádek v tabulce): bez výrobce a bez kapacity —
+    // výrobce i kapacitu mají vlastní sloupec a cenovka by je tiskla dvakrát.
+    $partsNoCap = afxProductComponentTitleParts($def, $values, false);
+    $displayModel = trim(implode(' ', array_merge($partsNoCap['before'], $modelClean !== '' ? [$modelClean] : [], $partsNoCap['after'])));
+    if ($displayModel === '') $displayModel = $prefix;
+
+    $sd = [];
+    if ($gradeToken !== '') $sd[] = 'Stav: ' . $gradeToken;
+    $sd[] = 'Typ: ' . $def['id'];
+    if ($manuf !== '') $sd[] = 'Výrobce: ' . $manuf;
+    if ($modelClean !== '') $sd[] = 'Model: ' . $modelClean;
+    $params = [];
+    foreach ($def['fields'] ?? [] as $f) {
+        $v = (string)($values[(string)$f['key']] ?? '');
+        if ($v === '') continue;
+        $sd[] = $f['label'] . ': ' . $v;
+        $params[] = ['key' => (string)$f['key'], 'label' => (string)$f['label'], 'value' => $v];
+    }
+    if ($color !== '') $sd[] = 'Barva: ' . $color;
+    $sd[] = 'Neplátce DPH — cena je konečná';
+    $shortDesc = implode(' | ', $sd);
+
+    $stockVal = $sold ? '0' : '1';
+    $stockKey = (string)($in['stock_key'] ?? '');
+    $code = (string)($in['code'] ?? '');
+    $added = (string)($in['added'] ?? date('Y-m-d H:i'));
+    $cap = (string)($values['capacity'] ?? '');
+
+    $assoc = [
+        '[PRODUCT_CODE]' => $code,
+        '[ACTIVE_YN]' => '1',
+        '[TITLE]' => $title,
+        '[MANUFACTURER]' => $manuf,
+        '[CATEGORIES]' => '',
+        '[AVAILABILITY]' => $sold ? 'Vyprodáno' : 'Skladem',
+        '[STOCK]' => $stockVal,
+        '[PRICE_ORIGINAL "Výchozí"]' => $priceStr,
+        '[IS_PRICES_WITH_VAT_YN]' => '1',
+        '[VAT]' => '0',
+        '[SHORT_DESCRIPTION]' => $shortDesc,
+        '[PARAMETER "Výrobce"]' => $manuf,
+        '[PARAMETER "Typ zařízení"]' => (string)$def['id'],
+        '[PARAMETER "Model"]' => $displayModel,
+        '[PARAMETER "Kapacita"]' => $cap,
+        '[PARAMETER "Barva"]' => $color,
+        '[PARAMETER "Stav"]' => $gradeToken,
+        '[STOCK_STOCK "karlin"]' => $stockKey === 'karlin' ? $stockVal : '',
+        '[STOCK_STOCK "vaclavak"]' => $stockKey === 'vaclavak' ? $stockVal : '',
+        'PRIDANO' => $added,
+        'PRODUKT_TYP' => (string)$def['id'],
+        'PCR_DATUM' => '',
+        'PCR_VYSLEDEK' => '',
+        '[IMAGES]' => (string)($in['image_url'] ?? ''),
+        // režim + surová data pro editaci (formulář z nich kolonky zase naplní)
+        'KATALOG_REZIM' => 'component',
+        'KOMPONENTA_SKUPINA' => (string)($def['group'] ?? 'Další komponenty'),
+        'KOMPONENTA_MODEL' => $modelClean,
+        'KOMPONENTA_POLE' => json_encode($values, JSON_UNESCAPED_UNICODE),
+    ];
+    foreach ($params as $p) {
+        if ($p['key'] === 'capacity') continue;   // už je v „Kapacita"
+        $assoc['[PARAMETER "' . $p['label'] . '"]'] = $p['value'];
+    }
+
+    return [
+        'title' => $title,
+        'short_desc' => $shortDesc,
+        'assoc' => $assoc,
+        'manuf' => $manuf,
+        'k' => '',
+        'grade_token' => $gradeToken,
+        'display_model' => $displayModel,
+        'battery_csv' => '',
+        'component_values' => $values,
+        'component_def' => $def,
+    ];
+}
+
 /** Typy zařízení: id → [výrobce, K-kód kategorie, cap?, ram?, gen?, barvy, modely]
  *  POZOR: 'ram' už NEznamená „má RAM pole" (RAM/jádra bere každý typ) — znamená
  *  „macový formát názvu" (32 GB/512 GB SSD). Ne-Macy skládají „8 GB RAM 256 GB". */
@@ -702,6 +1025,8 @@ function afxProductAccessoryModelText(array $t, string $model, string $forModel,
  * Vrací: ['title', 'short_desc', 'assoc' => klíče raw_csv, 'manuf', 'k', 'grade_token', 'display_model']
  */
 function afxProductAssemble(array $in): array {
+    // PC komponenty mají vlastní kolonky i skladbu názvu (v4.7.0)
+    if ((string)($in['catalog_mode'] ?? '') === 'component') return afxProductAssembleComponent($in);
     $t = afxProductTypeById(trim((string)($in['typ'] ?? '')), trim((string)($in['manufacturer'] ?? '')));
     if ((string)($in['catalog_mode'] ?? '') === 'accessory') {
         $t['accessory'] = true;
@@ -880,6 +1205,9 @@ function afxProductAssemble(array $in): array {
         'PCR_VYSLEDEK' => $pcrText,
         '[IMAGES]' => (string)($in['image_url'] ?? ''),
     ];
+    // Příslušenství si nese příznak (v4.7.0): editace i detail pak nemusí hádat z typu —
+    // „Sluchátka" jsou typ příslušenství i zařízení a podle názvu se rozlišit nedají.
+    if (!empty($t['accessory'])) { $assoc['KATALOG_REZIM'] = 'accessory'; }
 
     return [
         'title' => $title,
@@ -970,6 +1298,39 @@ function afxCatalogCustomAdd(string $kind, string $context, string $value): void
 function afxCatalogRegisterCustomValues(array $in, string $catalogMode): void {
     $typ = trim((string)($in['typ'] ?? ''));
     $color = trim((string)($in['color'] ?? ''));
+    if ($catalogMode === 'component') {
+        // Komponenty: výrobce, typ, model (našeptávač) a vlastní hodnoty kolonek.
+        $def = afxProductComponentTypeById($typ);
+        $typ = (string)$def['id'];   // kanonická podoba vestavěného typu
+        $manuf = trim((string)($in['manufacturer'] ?? ''));
+        $model = trim((string)($in['model'] ?? ''));
+        if ($manuf !== '' && !afxCatalogListHas(AFX_COMPONENT_MANUFACTURERS, $manuf)) {
+            afxCatalogCustomAdd('component_manufacturer', '', $manuf);
+        }
+        if ($typ === '' || str_contains($typ, '|')) return;
+        if (!empty($def['custom'])) afxCatalogCustomAdd('component_type', '', $typ);
+        // našeptávač modelů bez zopakovaného výrobce („Kingston Fury Beast" → „Fury Beast")
+        $model = trim(preg_replace('/\s+/u', ' ', str_replace('|', ' ', $model)) ?? '');
+        if ($manuf !== '' && mb_strtolower($model) === mb_strtolower($manuf)) {
+            $model = '';
+        } elseif ($manuf !== '' && str_starts_with(mb_strtolower($model), mb_strtolower($manuf) . ' ')) {
+            $model = trim(mb_substr($model, mb_strlen($manuf)));
+        }
+        if ($model !== '') afxCatalogCustomAdd('component_model', $typ, $model);
+        $values = afxProductComponentValues($def, $in['component'] ?? []);
+        foreach ($def['fields'] ?? [] as $f) {
+            // jen kolonky s nabídkou a povoleným „Vlastní…" — volný text se nepamatuje
+            if (empty($f['options']) || empty($f['custom'])) continue;
+            $v = (string)($values[(string)$f['key']] ?? '');
+            if ($v !== '' && !afxCatalogListHas($f['options'], $v)) {
+                afxCatalogCustomAdd('component_field', $typ . '|' . $f['key'], $v);
+            }
+        }
+        if ($color !== '' && !empty($def['color']) && !afxCatalogListHas(AFX_COMPUTER_COLORS, $color)) {
+            afxCatalogCustomAdd('component_color', '', $color);
+        }
+        return;
+    }
     if ($catalogMode === 'accessory') {
         if ($typ !== '' && !afxCatalogListHas(array_column(afxProductAccessoryTypes(), 'id'), $typ)) {
             afxCatalogCustomAdd('accessory_type', '', $typ);
@@ -1119,7 +1480,38 @@ function afxProductCatalogMerged(): array {
         if (!afxCatalogListHas($gpuModels, $v)) $gpuModels[] = $v;
     }
 
+    // ── PC komponenty: vestavěné typy + vlastní typy, výrobci, hodnoty kolonek, modely ──
+    $componentManufacturers = AFX_COMPONENT_MANUFACTURERS;
+    foreach (($custom['component_manufacturer'][''] ?? []) as $v) {
+        if (!afxCatalogListHas($componentManufacturers, $v)) $componentManufacturers[] = $v;
+    }
+    $componentColors = AFX_COMPUTER_COLORS;
+    foreach (($custom['component_color'][''] ?? []) as $v) {
+        if (!afxCatalogListHas($componentColors, $v)) $componentColors[] = $v;
+    }
+    $componentTypes = afxProductComponentTypes();
+    foreach (($custom['component_type'][''] ?? []) as $v) {
+        if (!afxCatalogListHas(array_column($componentTypes, 'id'), $v)) $componentTypes[] = afxProductComponentTypeById($v);
+    }
+    foreach ($componentTypes as &$ct) {
+        $ct['colors'] = $componentColors;
+        foreach ($ct['fields'] as &$cf) {
+            foreach (($custom['component_field'][$ct['id'] . '|' . $cf['key']] ?? []) as $v) {
+                if (!empty($cf['options']) && !afxCatalogListHas($cf['options'], $v)) $cf['options'][] = $v;
+            }
+        }
+        unset($cf);
+    }
+    unset($ct);
+    $componentModels = [];
+    foreach (($custom['component_model'] ?? []) as $ctx => $vals) { $componentModels[(string)$ctx] = array_values($vals); }
+
     return [
+        'componentManufacturers' => $componentManufacturers,
+        'componentTypes' => $componentTypes,
+        'componentColors' => $componentColors,
+        'componentModels' => $componentModels,
+        'componentGenericFields' => afxProductComponentGenericFields(),
         'manufacturers' => $manufacturers,
         'types' => $types,
         'accessoryTypes' => $accessoryTypes,
