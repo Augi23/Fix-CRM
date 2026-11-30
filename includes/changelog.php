@@ -11,6 +11,17 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.7.2',
+        'date' => '2026-11-30',
+        'time' => '19:30',
+        'title' => 'Push notifikace nezdržují: rezervace z webu a nové zakázky se ukládají hned',
+        'items' => [
+            '<b>Rezervace z webu se založí za zlomek sekundy místo 11–15 s.</b> Celé zdržení dělalo odeslání push notifikace „Nová zakázka“: CRM ji posílalo na každé přihlášené zařízení (teď 29 tokenů) jedno po druhém a ke každému otevíralo nové spojení s Applem (~0,5 s). Zákazník na webu mezitím čekal na potvrzení a web hlásil chybu, i když zakázka vznikla.',
+            '<b>Pushe jdou naráz</b> přes jedno sdílené spojení HTTP/2 — 29 zařízení za ~1 s místo ~15–18 s. Když Apple spojení předčasně zavře a požadavek se neodešle, CRM ho zopakuje (při vypršení času ne, aby notifikace nepřišla dvakrát).',
+            '<b>A posílají se až po odpovědi</b> (fastcgi_finish_request): web, appka i prohlížeč dostanou výsledek hned a notifikace se dopošlou na pozadí. Zrychlí se tím i ruční založení zakázky, zprávy v chatu, reklamace a e-shop objednávky. Skripty z cronu posílají jako dřív.',
+        ],
+    ],
+    [
         'version' => '4.7.1',
         'date' => '2026-11-30',
         'time' => '12:00',

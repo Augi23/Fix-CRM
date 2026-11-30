@@ -141,6 +141,92 @@ function apnsCurlOne(string $env, string $token, string $payload, array $headers
 }
 
 /**
+ * Víc requestů na APNs NAJEDNOU (v4.7.2). Vstup: seznam [token, prostředí].
+ * Vrací seznam [http_code, reason] ve stejném pořadí.
+ *
+ * PROČ: dřív se každý token posílal zvlášť přes nové spojení (TLS handshake
+ * ~0,5 s) a jeden po druhém. Při 29 přihlášených zařízeních tak „Nová zakázka"
+ * zdržela založení webové rezervace o ~14,5 s (změřeno 30. 11. 2026).
+ * Teď jdou všechny requesty paralelně přes jedno HTTP/2 spojení na host
+ * (multiplex), celé odeslání trvá zhruba jako jeden request.
+ */
+function apnsCurlMany(array $jobs, string $payload, array $headers, int $attempt = 1): array {
+    $out = [];
+    if (!$jobs) return $out;
+    if (!function_exists('curl_multi_init')) {
+        foreach ($jobs as [$tok, $env]) { $out[] = apnsCurlOne($env, $tok, $payload, $headers); }
+        return $out;
+    }
+    $mh = curl_multi_init();
+    if (defined('CURLMOPT_PIPELINING') && defined('CURLPIPE_MULTIPLEX')) {
+        curl_multi_setopt($mh, CURLMOPT_PIPELINING, CURLPIPE_MULTIPLEX);
+    }
+    $handles = [];
+    foreach ($jobs as $i => [$tok, $env]) {
+        $ch = curl_init(apnsHostFor($env) . '/3/device/' . $tok);
+        $opts = [
+            CURLOPT_HTTP_VERSION   => CURL_HTTP_VERSION_2_0,
+            CURLOPT_POST           => true,
+            CURLOPT_POSTFIELDS     => $payload,
+            CURLOPT_HTTPHEADER     => $headers,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_TIMEOUT        => 10,
+        ];
+        // počkat na první spojení a sdílet ho (jinak by každý handle otevřel vlastní)
+        if (defined('CURLOPT_PIPEWAIT')) { $opts[CURLOPT_PIPEWAIT] = true; }
+        curl_setopt_array($ch, $opts);
+        curl_multi_add_handle($mh, $ch);
+        $handles[$i] = $ch;
+    }
+    $curlErr = [];   // spl_object_id(handle) => CURLE_* výsledek přenosu
+    $collect = static function () use ($mh, &$curlErr) {
+        while ($m = curl_multi_info_read($mh)) {
+            if (($m['msg'] ?? 0) === CURLMSG_DONE) { $curlErr[spl_object_id($m['handle'])] = (int)$m['result']; }
+        }
+    };
+    $deadline = microtime(true) + 12;
+    do {
+        $st = curl_multi_exec($mh, $running);
+        $collect();
+        if ($running && $st === CURLM_OK && curl_multi_select($mh, 0.5) === -1) { usleep(5000); }
+    } while ($running && $st === CURLM_OK && microtime(true) < $deadline);
+    $collect();
+
+    $retry = [];
+    foreach ($handles as $i => $ch) {
+        $body = curl_multi_getcontent($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $reason = '';
+        if (is_string($body) && $body !== '') {
+            $j = json_decode($body, true);
+            if (is_array($j) && isset($j['reason'])) $reason = (string)$j['reason'];
+        }
+        $err = $curlErr[spl_object_id($ch)] ?? -1;
+        if ($code === 0) {
+            $reason = 'curl ' . $err;
+            // APNs občas zavře sdílené spojení dřív, než se request odeslal
+            // („Failed sending data to the peer", odmítnutý stream) → bezpečné zopakovat.
+            // Při vypršení času (28) neopakovat: Apple mohl push už doručit.
+            if ($err !== CURLE_OPERATION_TIMEOUTED) { $retry[] = $i; }
+        }
+        $out[$i] = [$code, $reason];
+        curl_multi_remove_handle($mh, $ch);
+        curl_close($ch);
+    }
+    curl_multi_close($mh);
+
+    if ($retry && $attempt < 3) {
+        $again = apnsCurlMany(array_map(static fn($i) => $jobs[$i], $retry), $payload, $headers, $attempt + 1);
+        foreach ($retry as $k => $i) { $out[$i] = $again[$k] ?? $out[$i]; }
+    } elseif ($retry) {
+        // poslední pokus po jednom (vlastní spojení) — jako před v4.7.2
+        foreach ($retry as $i) { $out[$i] = apnsCurlOne($jobs[$i][1], $jobs[$i][0], $payload, $headers); }
+    }
+    return $out;
+}
+
+/**
  * Nízkoúrovňové odeslání na dané tokeny. Vrací [token => http_code].
  *
  * Prostředí per token: kabelové dev buildy mají sandbox tokeny, TestFlight/App
@@ -182,16 +268,34 @@ function apnsSend(array $tokens, array $aps, array $custom = [], ?string $collap
     ];
     if ($collapseId) $headers[] = 'apns-collapse-id: ' . substr($collapseId, 0, 64);
 
+    // 1. kolo: všechny tokeny naráz v jejich (naučeném) prostředí
+    $jobs = [];
+    foreach ($tokens as $tok) {
+        $tok = (string)$tok;
+        $jobs[] = [$tok, $envMap[$tok] ?? $defaultEnv];
+    }
+    $first = apnsCurlMany($jobs, $payload, $headers);
+
+    // 2. kolo: tokeny s BadDeviceToken naráz zkusit v druhém prostředí
+    $retryJobs = [];
+    foreach ($jobs as $i => [$tok, $env]) {
+        [$c, $r] = $first[$i] ?? [0, ''];
+        if ($c === 400 && $r === 'BadDeviceToken') {
+            $retryJobs[] = [$tok, $env === 'production' ? 'sandbox' : 'production'];
+        }
+    }
+    $second = [];
+    foreach (apnsCurlMany($retryJobs, $payload, $headers) as $i => $res) { $second[$retryJobs[$i][0]] = $res; }
+
     $results = [];
     $invalid = [];
-    foreach ($tokens as $tok) {
-        $primary = $envMap[$tok] ?? $defaultEnv;
-        [$code, $reason] = apnsCurlOne($primary, $tok, $payload, $headers);
+    foreach ($jobs as $i => [$tok, $primary]) {
+        [$code, $reason] = $first[$i] ?? [0, ''];
 
-        // Token patří do druhého prostředí? Zkus ho tam a nauč se výsledek.
-        if ($code === 400 && $reason === 'BadDeviceToken') {
+        // Token patří do druhého prostředí? Výsledek z 2. kola, nauč se ho.
+        if ($code === 400 && $reason === 'BadDeviceToken' && isset($second[$tok])) {
             $other = $primary === 'production' ? 'sandbox' : 'production';
-            [$code2, $reason2] = apnsCurlOne($other, $tok, $payload, $headers);
+            [$code2, $reason2] = $second[$tok];
             if ($code2 === 200 || $code2 === 410 || $reason2 !== 'BadDeviceToken') {
                 $code = $code2;
                 $reason = $reason2;
@@ -233,7 +337,44 @@ function pushToTokens(array $tokens, string $title, string $body, array $opts = 
     ];
     if (isset($opts['badge']))     $aps['badge'] = (int)$opts['badge'];
     if (!empty($opts['thread']))   $aps['thread-id'] = (string)$opts['thread'];
-    apnsSend($tokens, $aps, $opts['data'] ?? [], $opts['collapse'] ?? null);
+    $data = $opts['data'] ?? [];
+    $collapse = $opts['collapse'] ?? null;
+    apnsDefer(static function () use ($tokens, $aps, $data, $collapse) {
+        apnsSend($tokens, $aps, $data, $collapse);
+    });
+}
+
+/**
+ * Odeslání pushů AŽ PO ODPOVĚDI (v4.7.2). Pod PHP-FPM se úloha zařadí do fronty
+ * a pošle se při ukončení skriptu po fastcgi_finish_request() — klient (web
+ * s rezervací, appka, prohlížeč) dostane odpověď hned a na Apple nečeká.
+ * Mimo FPM (CLI skripty, cron) se pošle hned, jako dřív.
+ * Volání bez argumentu = spuštění fronty (registruje se jako shutdown funkce).
+ */
+function apnsDefer(?callable $job = null): void {
+    static $jobs = [];
+    static $registered = false;
+    if ($job === null) {
+        if (!$jobs) return;
+        $run = $jobs;
+        $jobs = [];
+        if (function_exists('fastcgi_finish_request')) { @fastcgi_finish_request(); }
+        ignore_user_abort(true);
+        @set_time_limit(60);
+        foreach ($run as $j) {
+            try { $j(); } catch (Throwable $e) { error_log('apnsDefer: ' . $e->getMessage()); }
+        }
+        return;
+    }
+    if (PHP_SAPI !== 'fpm-fcgi' || !function_exists('fastcgi_finish_request')) {
+        try { $job(); } catch (Throwable $e) { error_log('apnsDefer: ' . $e->getMessage()); }
+        return;
+    }
+    $jobs[] = $job;
+    if (!$registered) {
+        $registered = true;
+        register_shutdown_function('apnsDefer');
+    }
 }
 
 /** Push konkrétnímu PRACOVNÍKOVI podle jeho klíče z crmStaffKey() („tech:15" / „user:3").
