@@ -11,6 +11,18 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.7.1',
+        'date' => '2026-11-30',
+        'time' => '12:00',
+        'title' => 'Světlý vzhled: čitelná barevná tlačítka a patičky oken',
+        'items' => [
+            '<b>Barevná tlačítka jsou ve světlém vzhledu čitelná</b> — zelená, oranžová, modrá i červená tlačítka (Uložit, Upravit, Cenový štítek, Storno…) měla zářivý text na světlém podkladu a skoro nebyla vidět, nejhůř v patičkách oken. Teď mají tmavý odstín své barvy. Týká se celého CRM, ne jen skladu; tmavý vzhled se nemění.',
+            '<b>Záhlaví a patička oken</b> už ve světlém vzhledu nejsou šedý pruh, ale světlá plocha s jemnou linkou. Stejně tak vnořené karty v oknech (např. „Přidat klienta“ v nové zakázce).',
+            '<b>Převzetí pokladny a zámek kasy</b>: karta byla ve světlém vzhledu tmavá s tmavým textem — nadpis, popis ani kolonka hesla nebyly čitelné. Teď je světlá, ve všech třech krocích převzetí. Totéž karta „Přihlášení vypršelo“.',
+            'Rozpis služeb: přepínač poboček a text uzávěrky zápisu jsou ve světlém vzhledu vidět (dřív bílý text na bílém panelu).',
+        ],
+    ],
+    [
         'version' => '4.7.0',
         'date' => '2026-11-28',
         'time' => '21:00',

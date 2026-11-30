@@ -279,6 +279,12 @@ $weekMinutesOf = static function (array $days) use ($entries): array {
 .rz-branch { border: 1px solid rgba(13,202,240,.35); color: rgba(255,255,255,.7); background: transparent; }
 .rz-branch:hover { color: #fff; border-color: #0dcaf0; background: rgba(13,202,240,.1); }
 .rz-branch.is-active { background: #0dcaf0; border-color: #0dcaf0; color: #04222a; font-weight: 700; }
+/* světlý vzhled: bílý text přepínače poboček a uzávěrky na světlém panelu nebyl vidět */
+html[data-lg-theme="light"] .rz-branch { color: #0a5a6e; border-color: rgba(10,120,150,.45); }
+html[data-lg-theme="light"] .rz-branch:hover { color: #063f4d; border-color: #0a8fb0; background: rgba(13,202,240,.14); }
+html[data-lg-theme="light"] .rz-branch.is-active { color: #04222a; border-color: #0dcaf0; }
+html[data-lg-theme="light"] .rz .rz-deadline { color: rgba(0,0,0,.58); }
+html[data-lg-theme="light"] .rz .rz-deadline.is-open { color: #156c30; }
 .rz-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
 @media (max-width: 1400px) { .rz-week { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 992px)  { .rz-week { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

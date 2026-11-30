@@ -457,6 +457,16 @@ html[data-lg-theme="light"] .pos-eshop-bar b { color: #1e7e38 !important; }
 .pos-lock-card .lk-btn:hover { filter: brightness(1.15); }
 .pos-lock-card .lk-other { display: inline-block; margin-top: 14px; font-size: 13px; color: rgba(255,255,255,.5); text-decoration: none; }
 .pos-lock-card .lk-other:hover { color: #5fd2ff; }
+/* světlý vzhled: karta zámku / převzetí pokladny je světlá. Dřív zůstala tmavá, ale
+   texty, kolonky i tlačítka uvnitř už braly barvy světlého vzhledu → tmavé na tmavém. */
+html[data-lg-theme="light"] .pos-lock-card { background: rgba(255,255,255,.97); border-color: rgba(0,0,0,.08); box-shadow: 0 30px 80px rgba(16,24,40,.30); color: #1d1d1f; }
+html[data-lg-theme="light"] .pos-lock-card .lk-icon { color: #0a84ff; }
+html[data-lg-theme="light"] .pos-lock-card .lk-who { color: rgba(0,0,0,.6); }
+html[data-lg-theme="light"] .pos-lock-card .lk-who strong { color: #1d1d1f; }
+html[data-lg-theme="light"] .pos-lock-card .lk-err { color: #b0142e; }
+html[data-lg-theme="light"] .pos-lock-card .lk-btn { color: #fff; background: linear-gradient(135deg, #0058bd, #0a74e4); box-shadow: 0 6px 18px rgba(10,116,228,.28); }
+html[data-lg-theme="light"] .pos-lock-card .text-info { color: #0055b3 !important; }
+html[data-lg-theme="light"] .pos-lock-card .text-white-50 { color: rgba(0,0,0,.64) !important; }
 @keyframes lkshake { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
 .pos-lock-card.shake { animation: lkshake .4s; }
 /* Pokladní kniha — hustý účetní výpis, ať se do obrazovky vejde celý měsíc */

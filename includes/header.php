@@ -399,6 +399,13 @@ try {
     .afx-reauth-btn:hover { filter: brightness(1.15); }
     .afx-reauth-other { display: inline-block; margin-top: 13px; font-size: 12.5px; color: rgba(255,255,255,.5); text-decoration: none; }
     .afx-reauth-other:hover { color: #5fd2ff; }
+    /* světlý vzhled: světlá karta (tmavá karta + tmavý text kolonky hesla = nečitelné) */
+    html[data-lg-theme="light"] .afx-reauth-card { background: rgba(255,255,255,.97); border-color: rgba(0,0,0,.08); box-shadow: 0 30px 80px rgba(16,24,40,.30); }
+    html[data-lg-theme="light"] .afx-reauth-ic { color: #0a84ff; }
+    html[data-lg-theme="light"] .afx-reauth-card h4, html[data-lg-theme="light"] .afx-reauth-name { color: #1d1d1f; }
+    html[data-lg-theme="light"] .afx-reauth-who { color: rgba(0,0,0,.6); }
+    html[data-lg-theme="light"] .afx-reauth-err { color: #b0142e; }
+    html[data-lg-theme="light"] .afx-reauth-btn { color: #fff; background: linear-gradient(135deg, #0058bd, #0a74e4); box-shadow: 0 6px 18px rgba(10,116,228,.28); }
     </style>
     <?php endif; ?>
     <script>

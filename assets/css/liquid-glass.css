@@ -714,6 +714,110 @@ html[data-lg-theme="light"] .crm-v2-icon-btn:hover {
   border-color: rgba(0,0,0,0.22) !important;
 }
 
+/* ── světlý vzhled: čitelná barevná tlačítka ──────────────────────────────
+   v2 barví zelená / oranžová / modrá / červená tlačítka zářivým akcentem na
+   10% podkladu — na tmavé to svítí, na světlé má text kontrast 1,0–2,5 : 1.
+   Tady dostávají tmavý odstín téže barvy (≥ 4,5 : 1). Základ je v :where(),
+   takže vlastní pravidla komponent (kasa, podpisový pad…) dál vyhrávají.
+   Výjimka: ostrůvky, které zůstávají tmavé i ve světlém vzhledu (mobilní
+   panel .afx-sheet, karty fotek .mp-card) — tam
+   platí původní zářivé barvy. Nový tmavý ostrůvek stačí označit .afx-on-dark. */
+html[data-lg-theme="light"] :where(.btn-secondary, .btn-light, .btn-white):where(:not(.afx-on-dark *, .afx-sheet *, .mp-card *)) {
+  background: rgba(255,255,255,0.55) !important;
+  border: 1px solid rgba(0,0,0,0.14) !important;
+  color: #1d1d1f !important;
+}
+html[data-lg-theme="light"] :where(.btn-secondary, .btn-light, .btn-white):hover:not(.afx-on-dark *, .afx-sheet *, .mp-card *, .afx-signpad *, .pos-top-actions *) {
+  background: rgba(255,255,255,0.90) !important;
+  border-color: rgba(0,0,0,0.24) !important;
+  color: #000 !important;
+}
+html[data-lg-theme="light"] :where(.btn-success, .btn-outline-success):where(:not(.afx-on-dark *, .afx-sheet *, .mp-card *)) {
+  background: rgba(52,199,89,0.16) !important;
+  border: 1px solid rgba(26,127,55,0.45) !important;
+  color: #136a2d !important;
+}
+html[data-lg-theme="light"] :where(.btn-success, .btn-outline-success):hover:not(.afx-on-dark *, .afx-sheet *, .mp-card *, .afx-signpad *, .pos-top-actions *) {
+  background: rgba(52,199,89,0.28) !important;
+  border-color: rgba(26,127,55,0.70) !important;
+  color: #0d5222 !important;
+}
+html[data-lg-theme="light"] :where(.btn-warning, .btn-outline-warning):where(:not(.afx-on-dark *, .afx-sheet *, .mp-card *)) {
+  background: rgba(255,159,10,0.18) !important;
+  border: 1px solid rgba(194,106,0,0.50) !important;
+  color: #874600 !important;
+}
+html[data-lg-theme="light"] :where(.btn-warning, .btn-outline-warning):hover:not(.afx-on-dark *, .afx-sheet *, .mp-card *, .afx-signpad *, .pos-top-actions *) {
+  background: rgba(255,159,10,0.32) !important;
+  border-color: rgba(194,106,0,0.75) !important;
+  color: #6b3700 !important;
+}
+html[data-lg-theme="light"] :where(.btn-info, .btn-outline-info):where(:not(.afx-on-dark *, .afx-sheet *, .mp-card *)) {
+  background: rgba(10,132,255,0.12) !important;
+  border: 1px solid rgba(10,110,220,0.45) !important;
+  color: #0055b3 !important;
+}
+html[data-lg-theme="light"] :where(.btn-info, .btn-outline-info):hover:not(.afx-on-dark *, .afx-sheet *, .mp-card *, .afx-signpad *, .pos-top-actions *) {
+  background: rgba(10,132,255,0.22) !important;
+  border-color: rgba(10,110,220,0.70) !important;
+  color: #00418a !important;
+}
+html[data-lg-theme="light"] :where(.btn-danger, .btn-outline-danger):where(:not(.afx-on-dark *, .afx-sheet *, .mp-card *)) {
+  background: rgba(255,55,95,0.12) !important;
+  border: 1px solid rgba(200,20,55,0.42) !important;
+  color: #b0142e !important;
+}
+html[data-lg-theme="light"] :where(.btn-danger, .btn-outline-danger):hover:not(.afx-on-dark *, .afx-sheet *, .mp-card *, .afx-signpad *, .pos-top-actions *) {
+  background: rgba(255,55,95,0.22) !important;
+  border-color: rgba(200,20,55,0.68) !important;
+  color: #8c0f24 !important;
+}
+/* tlačítka obarvená utilitou (ikony v řádcích tabulek, „odebrat“…) */
+html[data-lg-theme="light"] .btn.text-success:not(.afx-on-dark *, .afx-sheet *, .mp-card *) { color: #136a2d !important; }
+html[data-lg-theme="light"] .btn.text-warning:not(.afx-on-dark *, .afx-sheet *, .mp-card *) { color: #874600 !important; }
+html[data-lg-theme="light"] .btn.text-info:not(.afx-on-dark *, .afx-sheet *, .mp-card *),
+html[data-lg-theme="light"] .btn.text-primary:not(.afx-on-dark *, .afx-sheet *, .mp-card *) { color: #0055b3 !important; }
+html[data-lg-theme="light"] .btn.text-danger:not(.afx-on-dark *, .afx-sheet *, .mp-card *)  { color: #b0142e !important; }
+/* …a ikony obarvené utilitou uvnitř tlačítka (akce v řádcích skladu, umístění…) */
+html[data-lg-theme="light"] .btn:not(.afx-on-dark *, .afx-sheet *, .mp-card *) > .text-success { color: #136a2d !important; }
+html[data-lg-theme="light"] .btn:not(.afx-on-dark *, .afx-sheet *, .mp-card *) > .text-warning { color: #874600 !important; }
+html[data-lg-theme="light"] .btn:not(.afx-on-dark *, .afx-sheet *, .mp-card *) > .text-info,
+html[data-lg-theme="light"] .btn:not(.afx-on-dark *, .afx-sheet *, .mp-card *) > .text-primary { color: #0055b3 !important; }
+html[data-lg-theme="light"] .btn:not(.afx-on-dark *, .afx-sheet *, .mp-card *) > .text-danger  { color: #b0142e !important; }
+/* mazací křížek položený přes fotku / video: plná červená, čitelná na světlé i tmavé fotce */
+html[data-lg-theme="light"] .btn-danger.position-absolute,
+html[data-lg-theme="light"] .btn-danger.position-absolute:hover {
+  background: #d11a3a !important;
+  border-color: rgba(255,255,255,0.65) !important;
+  color: #fff !important;
+}
+html[data-lg-theme="light"] .btn-danger.position-absolute:hover { background: #b0142e !important; }
+/* tlačítko s vlastní barevnou plochou (style="background:…") a bílým textem */
+html[data-lg-theme="light"] .btn.text-white[style*="background"] { color: #fff !important; }
+
+/* ── světlý vzhled: záhlaví a patička oken ───────────────────────────────
+   v2 je ztmavuje černou 15–30 % — na bílém okně z toho byl šedý pruh,
+   ve kterém tlačítka zapadla. Světlý pruh s jemnou linkou. */
+html[data-lg-theme="light"] .modal-header,
+html[data-lg-theme="light"] .modal-content.glass-card .modal-header {
+  background: rgba(0,0,0,0.035) !important;
+  background-color: rgba(0,0,0,0.035) !important;
+  border-bottom: 1px solid rgba(0,0,0,0.08) !important;
+}
+html[data-lg-theme="light"] .modal-footer,
+html[data-lg-theme="light"] .modal-content.glass-card .modal-footer {
+  background: rgba(0,0,0,0.025) !important;
+  border-top: 1px solid rgba(0,0,0,0.08) !important;
+}
+/* vnořené „tmavé“ karty v oknech (bg-dark bg-opacity-25 apod.) — na bílém okně
+   z nich byl šedý blok; ve světlém vzhledu jen jemně odlišená plocha */
+html[data-lg-theme="light"] .modal .bg-dark[class*="bg-opacity-"],
+html[data-lg-theme="light"] .collapse .card.border-secondary.bg-dark.bg-opacity-25,
+html[data-lg-theme="light"] .modal .crm-wizard-step .collapse .card {
+  background: rgba(0,0,0,0.035) !important;
+  border-color: rgba(0,0,0,0.10) !important;
+}
+
 /* login stránka */
 html[data-lg-theme="light"] .login-headline,
 html[data-lg-theme="light"] .login-copy,
