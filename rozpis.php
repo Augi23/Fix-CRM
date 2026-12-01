@@ -351,6 +351,28 @@ html[data-lg-theme="light"] .rz .rz-deadline.is-open { color: #156c30; }
     border: 1px solid color-mix(in srgb, var(--c) 30%, transparent); }
 .rz-sum b { font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .rz-day, .rz-add, .rz-acts { transition: none; } }
+
+/* světlý vzhled: karty dnů byly tmavé, ale den a datum braly tmavou barvu
+   světlého vzhledu (1,15 : 1). Teď jsou karty světlé a všechny texty v nich
+   tmavé (≥ 4,5 : 1). Minulé dny odlišuje šedá plocha místo silného ztlumení. */
+html[data-lg-theme="light"] .rz-day { background: #fff; border-color: rgba(0,0,0,.10); box-shadow: 0 1px 3px rgba(0,0,0,.05); }
+html[data-lg-theme="light"] .rz-day:hover { border-color: rgba(0,0,0,.22); }
+html[data-lg-theme="light"] .rz-day.is-today { background: #ebf9fd; border-color: rgba(8,145,178,.6); box-shadow: 0 0 0 1px rgba(8,145,178,.22) inset; }
+html[data-lg-theme="light"] .rz-day.is-past { background: #f2f2f4; }
+html[data-lg-theme="light"] .rz-day.is-past > * { opacity: .9; }
+html[data-lg-theme="light"] .rz-dow,
+html[data-lg-theme="light"] .rz-date { color: #1d1d1f; }
+html[data-lg-theme="light"] .rz-hours { color: rgba(0,0,0,.75); }
+html[data-lg-theme="light"] .rz-hours i { color: rgba(0,0,0,.5); }
+html[data-lg-theme="light"] .rz-time { color: rgba(0,0,0,.75); }
+html[data-lg-theme="light"] .rz-role { color: rgba(0,0,0,.68); }
+html[data-lg-theme="light"] .rz-note { color: rgba(0,0,0,.68); }
+html[data-lg-theme="light"] .rz-you { background: rgba(0,0,0,.08); }
+html[data-lg-theme="light"] .rz-empty { color: rgba(0,0,0,.66); }
+html[data-lg-theme="light"] .rz-add { border-color: rgba(0,0,0,.26); color: rgba(0,0,0,.74); }
+html[data-lg-theme="light"] .rz-add:hover { border-color: #0a8fb0; color: #0a5a6e; background: rgba(13,202,240,.10); }
+html[data-lg-theme="light"] .rz-add.is-set { border-color: rgba(0,0,0,.14); background: rgba(0,0,0,.035); }
+html[data-lg-theme="light"] .rz-locked { color: rgba(0,0,0,.62); }
 </style>
 
 <script>

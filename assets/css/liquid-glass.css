@@ -818,6 +818,92 @@ html[data-lg-theme="light"] .modal .crm-wizard-step .collapse .card {
   border-color: rgba(0,0,0,0.10) !important;
 }
 
+/* ── světlý vzhled: ikony v záhlaví oken ─────────────────────────────────
+   Zářivá barevná ikona v nadpisu okna měla na světlém pruhu 1,5–2,4 : 1. */
+html[data-lg-theme="light"] .modal-header:not(.afx-on-dark *) :is(.text-info, .text-primary) { color: #0055b3 !important; }
+html[data-lg-theme="light"] .modal-header:not(.afx-on-dark *) .text-success { color: #136a2d !important; }
+html[data-lg-theme="light"] .modal-header:not(.afx-on-dark *) .text-warning { color: #874600 !important; }
+html[data-lg-theme="light"] .modal-header:not(.afx-on-dark *) .text-danger  { color: #b0142e !important; }
+
+/* ── světlý vzhled: přepínače (.btn-check) a aktivní tlačítko ve skupině ──
+   v2 dává zaškrtnutému štítku azurový gradient s bílým textem (1,89 : 1)
+   a při najetí ho světlé :hover pravidlo vybělí (bílá na bílé). Barevné
+   varianty zase vypadaly zaškrtnuté stejně jako nezaškrtnuté. Ve světlém
+   vzhledu je zvolená volba plná tmavá barva s bílým textem (≥ 4,5 : 1). */
+html[data-lg-theme="light"] .btn-check:checked + :is(.btn-outline-primary, .btn-outline-secondary, .btn-outline-light):not(.afx-on-dark *, .afx-sheet *, .mp-card *),
+html[data-lg-theme="light"] :is(.btn-outline-primary, .btn-outline-secondary, .btn-outline-light).active:not(.afx-on-dark *, .afx-sheet *, .mp-card *) {
+  background: linear-gradient(135deg, #0058bd 0%, #0a6fd6 100%) !important;
+  border-color: #0058bd !important;
+  color: #fff !important;
+  box-shadow: 0 2px 8px rgba(0,88,189,0.22) !important;
+}
+html[data-lg-theme="light"] .btn-check:checked + :is(.btn-outline-primary, .btn-outline-secondary, .btn-outline-light):hover:not(.afx-on-dark *, .afx-sheet *, .mp-card *),
+html[data-lg-theme="light"] :is(.btn-outline-primary, .btn-outline-secondary, .btn-outline-light).active:hover:not(.afx-on-dark *, .afx-sheet *, .mp-card *) {
+  background: linear-gradient(135deg, #004a9f 0%, #0a5fb8 100%) !important;
+  border-color: #004a9f !important;
+  color: #fff !important;
+}
+html[data-lg-theme="light"] .btn-check:checked + .btn-outline-success:not(.afx-on-dark *, .afx-sheet *, .mp-card *),
+html[data-lg-theme="light"] .btn-outline-success.active:not(.afx-on-dark *, .afx-sheet *, .mp-card *) {
+  background: #1a7f37 !important; border-color: #1a7f37 !important; color: #fff !important;
+}
+html[data-lg-theme="light"] .btn-check:checked + .btn-outline-warning:not(.afx-on-dark *, .afx-sheet *, .mp-card *),
+html[data-lg-theme="light"] .btn-outline-warning.active:not(.afx-on-dark *, .afx-sheet *, .mp-card *) {
+  background: #a35400 !important; border-color: #a35400 !important; color: #fff !important;
+}
+html[data-lg-theme="light"] .btn-check:checked + .btn-outline-info:not(.afx-on-dark *, .afx-sheet *, .mp-card *),
+html[data-lg-theme="light"] .btn-outline-info.active:not(.afx-on-dark *, .afx-sheet *, .mp-card *) {
+  background: #0055b3 !important; border-color: #0055b3 !important; color: #fff !important;
+}
+html[data-lg-theme="light"] .btn-check:checked + .btn-outline-danger:not(.afx-on-dark *, .afx-sheet *, .mp-card *),
+html[data-lg-theme="light"] .btn-outline-danger.active:not(.afx-on-dark *, .afx-sheet *, .mp-card *) {
+  background: #b0142e !important; border-color: #b0142e !important; color: #fff !important;
+}
+html[data-lg-theme="light"] .btn-check:checked + :is(.btn-outline-success, .btn-outline-warning, .btn-outline-info, .btn-outline-danger):hover:not(.afx-on-dark *, .afx-sheet *, .mp-card *),
+html[data-lg-theme="light"] :is(.btn-outline-success, .btn-outline-warning, .btn-outline-info, .btn-outline-danger).active:hover:not(.afx-on-dark *, .afx-sheet *, .mp-card *) {
+  filter: brightness(0.9);
+  color: #fff !important;
+}
+/* ikona uvnitř zvolené volby (např. „Klient z CRM“) jde s textem */
+html[data-lg-theme="light"] .btn-check:checked + .btn:not(.afx-on-dark *, .afx-sheet *, .mp-card *) > i { color: inherit !important; }
+
+/* ── světlý vzhled: tmavé ostrůvky (.afx-on-dark) ────────────────────────
+   Plocha, která zůstává tmavá i ve světlém vzhledu (studiové fotky modelů,
+   LCD karta platby v pokladně…). Uvnitř se vrací tmavé tokeny v2, takže
+   text, kolonky a tlačítka vypadají stejně jako v tmavém vzhledu. */
+html[data-lg-theme="light"] .afx-on-dark {
+  --s1: #0B0B0D; --s2: #131316; --s3: #1A1A1E; --s4: #232329;
+  --b1: rgba(255,255,255,0.06); --b2: rgba(255,255,255,0.10); --b3: rgba(255,255,255,0.16);
+  --fg1: #ffffff; --fg2: rgba(255,255,255,0.55); --fg3: rgba(255,255,255,0.42);
+  --card-bg: rgba(18,18,22,0.95);
+  color: #fff;
+}
+html[data-lg-theme="light"] .afx-on-dark .text-white    { color: #fff !important; }
+html[data-lg-theme="light"] .afx-on-dark .text-white-50 { color: rgba(255,255,255,0.55) !important; }
+html[data-lg-theme="light"] .afx-on-dark .text-white-75 { color: rgba(255,255,255,0.75) !important; }
+html[data-lg-theme="light"] .afx-on-dark :is(.form-control, .form-select) {
+  background: rgba(255,255,255,0.06) !important;
+  border: 1px solid rgba(255,255,255,0.16) !important;
+  color: #fff !important;
+  box-shadow: none !important;
+}
+html[data-lg-theme="light"] .afx-on-dark .form-control::placeholder { color: rgba(255,255,255,0.45); }
+html[data-lg-theme="light"] .afx-on-dark :is(.btn-outline-light, .btn-outline-secondary, .btn-light) {
+  background: rgba(255,255,255,0.05) !important;
+  border: 1px solid rgba(255,255,255,0.14) !important;
+  color: rgba(255,255,255,0.72) !important;
+  box-shadow: none !important;
+}
+html[data-lg-theme="light"] .afx-on-dark :is(.btn-outline-light, .btn-outline-secondary, .btn-light):hover {
+  background: rgba(255,255,255,0.10) !important;
+  color: #fff !important;
+}
+html[data-lg-theme="light"] .afx-on-dark :is(.btn-outline-light, .btn-outline-secondary, .btn-light).active {
+  background: rgba(255,255,255,0.16) !important;
+  border-color: rgba(255,255,255,0.32) !important;
+  color: #fff !important;
+}
+
 /* login stránka */
 html[data-lg-theme="light"] .login-headline,
 html[data-lg-theme="light"] .login-copy,

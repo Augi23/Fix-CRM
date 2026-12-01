@@ -11,6 +11,21 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.7.4',
+        'date' => '2026-12-01',
+        'time' => '14:00',
+        'title' => 'Světlý vzhled: čitelný rozpis služeb, návody, fotky modelů, přepínače a pokladna',
+        'items' => [
+            '<b>Rozpis služeb</b>: karty dnů zůstávaly ve světlém vzhledu tmavé a den s datem byly tmavé na tmavém — skoro neviditelné. Karty jsou teď světlé, dnešek jemně modrý, minulé dny šedé; dny, data, otvírací doba, jména, časy i poznámky jsou čitelné.',
+            '<b>Návody</b>: názvy návodů, jednotlivé kroky a upozornění byly bílé na bílém. Teď tmavý text, ikony návodů v tmavším odstínu své barvy a nepřečtený návod svítí barvou návodu (bílá záře na bílém nebyla vidět).',
+            '<b>Studiové fotky modelů</b> zůstávají tmavé i ve světlém vzhledu, ale čísla v přehledu, názvy modelů a popisky v nich byly tmavé. Teď mají bílý text jako v tmavém vzhledu a panel je plně tmavý (dřív šedivý). Na úzkém telefonu se filtry Vše / Jen bez fotky / Jen s fotkou vejdou do panelu.',
+            '<b>Přepínače</b> (např. Soukromá osoba / Firma v okně klienta, Klient z CRM / ručně u faktury): zvolená možnost byla bílá na azurové, při najetí myší bílá na bílé. Teď je zvolená možnost plná tmavě modrá (u barevných přepínačů zelená, oranžová, modrá, červená) s bílým textem a od nezvolené je jasně odlišená.',
+            '<b>Ikony v záhlaví oken</b> (Přesun hotovosti, Uzávěrka, Objednat díl…) mají tmavý odstín své barvy, dřív na světlém pruhu skoro zanikaly.',
+            '<b>Pokladna</b>: tlačítka Vklad a Výběr, ikony dlaždic (Ruční položka, Rezervace e-shopu, Výplata výkupu, Výdaj z kasy), popisky plateb, „Vysypat“ a šedé popisky jsou tmavší a čitelné. Karta „Platba hotově“ je celá tmavá včetně tlačítka „Bez evidence“ (dřív na ní bylo světlé tlačítko).',
+            'Tmavý vzhled se nemění. Pro plochy, které mají zůstat tmavé i ve světlém vzhledu, je třída <code>afx-on-dark</code> — vrací uvnitř tmavé barvy textu, kolonek a tlačítek.',
+        ],
+    ],
+    [
         'version' => '4.7.3',
         'date' => '2026-12-01',
         'time' => '10:30',

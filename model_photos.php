@@ -38,7 +38,7 @@ $CSRF = $_SESSION['csrf_token'] ?? '';
         <a href="products.php" class="btn btn-outline-light btn-sm"><i class="fas fa-arrow-left me-1"></i>Zpět na Produkty</a>
     </div>
 
-    <div id="mpWrap">
+    <div id="mpWrap" class="afx-on-dark"><!-- tmavý ostrůvek i ve světlém vzhledu (viz liquid-glass.css) -->
     <!-- Coverage přehled -->
     <div id="mpStats" class="row g-2 mb-3"></div>
 
@@ -68,6 +68,14 @@ $CSRF = $_SESSION['csrf_token'] ?? '';
 /* klidné neprůhledné podklady i pod přehledem a filtry */
 #mpStats .glass-panel{background:#111419 !important;border-color:rgba(255,255,255,.08) !important}
 #mpWrap{background:rgba(10,12,16,.72);border:1px solid rgba(255,255,255,.06);border-radius:18px;padding:18px 18px 6px}
+/* světlý vzhled: obal je tmavý ostrůvek (.afx-on-dark) — plný podklad, ať přes
+   72% závoj neprosvítá světlá stránka a z panelu není šedivá plocha */
+html[data-lg-theme="light"] #mpWrap{background:#0c0e12;border-color:rgba(0,0,0,.14)}
+/* …a na úzkém telefonu filtry z ostrůvku přetékaly (bílý text na světlé stránce) — vejdou se */
+@media (max-width:480px){
+  html[data-lg-theme="light"] #mpWrap .btn-group{width:100%}
+  html[data-lg-theme="light"] #mpWrap .btn-group>.btn{flex:1 1 0;min-width:0;white-space:normal;line-height:1.15 !important;font-size:14px !important;padding:8px 6px !important}
+}
 .mp-badge-count{font-variant-numeric:tabular-nums}
 </style>
 

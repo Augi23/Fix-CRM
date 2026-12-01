@@ -180,7 +180,7 @@ $cbCanEdit = crmCanManageInvoices();   // počáteční zůstatek a storna = jen
   --pos-fg: #fff !important; --pos-fg2: rgba(255,255,255,.64); --pos-fg3: rgba(255,255,255,.42); --pos-soft: rgba(255,255,255,.055) !important;
   --pos-accent: #0A84FF !important; --pos-ok: #30D158 !important; --pos-warn: #FF9F0A !important; --pos-bad: #FF453A !important; --pos-vio: #BF5AF2 !important; }
 html[data-lg-theme="light"] .pos-app { --pos-card: #ffffff !important; --pos-card2: rgba(0,0,0,.025); --pos-line: rgba(0,0,0,.09) !important;
-  --pos-fg: #111 !important; --pos-fg2: rgba(0,0,0,.62); --pos-fg3: rgba(0,0,0,.45); --pos-soft: rgba(0,0,0,.045) !important;
+  --pos-fg: #111 !important; --pos-fg2: rgba(0,0,0,.70); --pos-fg3: rgba(0,0,0,.60); /* fg3 .45 = 3,2–3,35 : 1 (popisky, Vysypat, platby) */ --pos-soft: rgba(0,0,0,.045) !important;
   --pos-ok: #1f9d45 !important; --pos-warn: #c26a00 !important; --pos-bad: #d70015 !important; --pos-vio: #8e3fc0 !important; }
 .pos-app { color: var(--pos-fg) !important; }
 /* CRM má globálně span/small/label/.btn/.form-control na 18 px (!important) — kasa si drží vlastní stupnici */
@@ -218,8 +218,8 @@ html[data-lg-theme="light"] .pos-app { --pos-card: #ffffff !important; --pos-car
 .pos-top-actions { display: flex !important; gap: 8px !important; flex-wrap: wrap !important; margin-left: auto !important; }
 .pos-top-actions .btn { min-height: 40px !important; border-radius: 11px !important; font-weight: 600 !important; display: inline-flex !important; align-items: center !important; gap: 6px !important; }
 html[data-lg-theme="light"] .pos-top-actions .btn { opacity: 1 !important; filter: none !important; }
-html[data-lg-theme="light"] .pos-top-actions .btn-outline-success { color: #1a7f37 !important; border-color: rgba(26,127,55,.45) !important; background: rgba(52,199,89,.10) !important; }
-html[data-lg-theme="light"] .pos-top-actions .btn-outline-warning { color: #a35400 !important; border-color: rgba(194,106,0,.45) !important; background: rgba(255,159,10,.12) !important; }
+html[data-lg-theme="light"] .pos-top-actions .btn-outline-success { color: #136a2d !important; border-color: rgba(26,127,55,.45) !important; background: rgba(52,199,89,.10) !important; }
+html[data-lg-theme="light"] .pos-top-actions .btn-outline-warning { color: #874600 !important; border-color: rgba(194,106,0,.45) !important; background: rgba(255,159,10,.12) !important; }
 html[data-lg-theme="light"] .pos-top-actions .btn-outline-info { color: #0a5a8a !important; border-color: rgba(10,132,255,.45) !important; background: rgba(10,132,255,.10) !important; }
 .pos-feed-row .badge.rcpt-missing { font-size: 10.5px !important; vertical-align: middle; }
 #posPrintFailBar { top: 12px; z-index: 2000; max-width: 680px; width: calc(100% - 24px); }
@@ -279,6 +279,9 @@ html[data-lg-theme="light"] .pos-type.expense { color: #a35400 !important; }
 .pos-tile:hover { background: var(--pos-soft) !important; }
 .pos-tile.t-manual i { color: #ffc46b !important; } .pos-tile.t-eshop i { color: #6fe08d !important; }
 .pos-tile.t-vykup i { color: #ff8f88 !important; } .pos-tile.t-expense i { color: #ffb84d !important; }
+/* světlý vzhled: zářivé ikony dlaždic měly na bílé 1,5–2,1 : 1 — tmavší odstín téže barvy */
+html[data-lg-theme="light"] .pos-tile.t-manual i { color: #9a5800 !important; } html[data-lg-theme="light"] .pos-tile.t-eshop i { color: #1a7f37 !important; }
+html[data-lg-theme="light"] .pos-tile.t-vykup i { color: #c4162f !important; } html[data-lg-theme="light"] .pos-tile.t-expense i { color: #a34a00 !important; }
 .pos-tile.active { border-color: var(--pos-accent) !important; background: rgba(10,132,255,.12) !important; box-shadow: inset 0 0 0 1px var(--pos-accent) !important; }
 .pos-panel { margin-top: 10px !important; padding: 12px !important; border-radius: 14px !important; background: var(--pos-card2) !important; border: 1px solid var(--pos-line) !important; }
 .pos-panel .form-control { font-size: 16px !important; padding: 11px 12px !important; min-height: 46px !important; }
@@ -1605,7 +1608,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
 <!-- ── PLATBA HOTOVĚ — kalkulačkový displej (K úhradě / Přijato / Vrátit) ── -->
 <div class="lcd-overlay" id="lcdOverlay">
-    <div class="lcd-card">
+    <div class="lcd-card afx-on-dark">
         <div class="lcd-head">
             <span><i class="fas fa-money-bill-wave me-2"></i>Platba hotově</span>
             <button type="button" class="lcd-x" id="lcdClose" title="Zavřít">&times;</button>

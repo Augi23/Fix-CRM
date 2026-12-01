@@ -810,6 +810,26 @@ $guides['opravy'] = [];
     0%, 100% { box-shadow: 0 0 6px rgba(255,255,255,.45); }
     50%      { box-shadow: 0 0 18px rgba(255,255,255,.95); }
 }
+
+/* světlý vzhled: názvy, kroky i podmínky byly bílé na bílém panelu (1,0 : 1)
+   a zářivé ikony návodů 1,6–3 : 1. Tmavý text, ikony v tmavším odstínu své barvy. */
+html[data-lg-theme="light"] .afx-guide-head { color: #1d1d1f !important; }
+html[data-lg-theme="light"] .afx-guide-head::after { filter: none; opacity: .65; }
+html[data-lg-theme="light"] .afx-guide-ico {
+    color: color-mix(in srgb, var(--gcol) 58%, #000);
+    background: color-mix(in srgb, var(--gcol) 12%, #fff);
+    border-color: color-mix(in srgb, var(--gcol) 50%, transparent);
+}
+html[data-lg-theme="light"] .afx-steps li { color: #1d1d1f; }
+html[data-lg-theme="light"] .afx-steps li + li { border-top-color: rgba(0,0,0,.10); }
+html[data-lg-theme="light"] .afx-steps li::before { color: #0055b3; background: rgba(10,132,255,.12); border-color: rgba(10,110,220,.45); }
+html[data-lg-theme="light"] .afx-cond { color: #1d1d1f; }
+/* nepřečtený návod: bílá záře na bílém není vidět — svítí barvou návodu */
+html[data-lg-theme="light"] .afx-guide-new .afx-guide-ico { border-color: color-mix(in srgb, var(--gcol) 85%, #000); animation-name: afxGuideGlowLight; }
+@keyframes afxGuideGlowLight {
+    0%, 100% { box-shadow: 0 0 4px color-mix(in srgb, var(--gcol) 35%, transparent); }
+    50%      { box-shadow: 0 0 14px color-mix(in srgb, var(--gcol) 75%, transparent); }
+}
 </style>
 
 <script>
