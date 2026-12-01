@@ -15,6 +15,16 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.8.2',
+        'date' => '2026-12-01',
+        'time' => '19:25',
+        'title' => 'Zákaznický displej: náhodné produkty z e-shopu, každý údaj na vlastním řádku',
+        'items' => [
+            '<b>Prezentace produktů na druhém monitoru</b> už neukazuje pořád dokola 10 naposledy přidaných kusů. Při každém načtení (a znovu každých 10 minut) vybere <b>náhodně až 40 produktů</b> ze všech, které jsou na e-shopu — skladem, nerezervované, s cenou a fotkou — a po každém kole je zamíchá.',
+            '<b>Přehlednější karta</b>: nahoře název (např. „MacBook Pro 14″ M2 Max (2023)“), pod ním <b>každý údaj na vlastním řádku</b> — jádra CPU / GPU, RAM, úložiště, barva, stav, baterie — a dole cena ve tvaru <b>20.000,-</b>. U starších kusů se parametry dočtou z názvu, u komponent a příslušenství zůstává celý název.',
+        ],
+    ],
+    [
         'version' => '4.8.1',
         'date' => '2026-12-01',
         'time' => '19:14',

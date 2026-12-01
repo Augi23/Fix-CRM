@@ -76,9 +76,12 @@ if ($preview === '') {
             opacity: 0; transition: opacity .6s ease; }
   #adCard.show { opacity: 1; }
   #adImg { height: 30vh; max-width: 24vw; object-fit: contain; border-radius: 18px; }
-  #adTitle { font-size: 2.2vw; font-weight: 800; line-height: 1.2; }
-  #adMan { color: var(--dim); font-size: 1.3vw; margin-top: .7vh; }
-  #adPrice { color: var(--cyan); font-size: 3.2vw; font-weight: 900; margin-top: 1.6vh; }
+  #adTitle { font-size: 2.3vw; font-weight: 800; line-height: 1.2; }
+  /* parametry: každý údaj na vlastním řádku (v4.8.2) — čitelné na dálku od pultu */
+  #adSpecs { margin-top: 1.4vh; font-size: 1.55vw; line-height: 1.5; color: #d9dee7; font-weight: 500; }
+  #adSpecs div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #adCard > div { min-width: 0; }   /* jinak dlouhý řádek roztáhne kartu místo „…“ */
+  #adPrice { color: var(--cyan); font-size: 3.4vw; font-weight: 900; margin-top: 2vh; letter-spacing: .01em; }
 
   /* ── FORMULÁŘ ── */
   /* nižší monitor (768 px) + firemní pole: karta je vyšší než obrazovka a body má
@@ -142,7 +145,7 @@ if ($preview === '') {
     <img id="adImg" alt="">
     <div>
       <div id="adTitle"></div>
-      <div id="adMan"></div>
+      <div id="adSpecs"></div>
       <div id="adPrice"></div>
     </div>
   </div>
@@ -279,19 +282,30 @@ if ($preview === '') {
 
   /* ── reklamní kolotoč ── */
   var products = [], adIx = 0, adTimer = null;
+  // náhodné pořadí (server posílá náhodnou várku, po každém kole se zamíchá znovu)
+  function shuffle(a) {
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  // cena po česku jako na cenovce v obchodě: 20.000,-
+  function fmtAd(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',-'; }
   function nextAd() {
     if (!products.length) {
       adCard.style.display = 'none';
       document.getElementById('vIdle').classList.remove('adOn');
       return;
     }
-    var p = products[adIx % products.length]; adIx++;
+    if (adIx >= products.length) { adIx = 0; shuffle(products); }
+    var p = products[adIx]; adIx++;
     document.getElementById('vIdle').classList.add('adOn');
     adCard.classList.remove('show');
     setTimeout(function () {
       adImg.src = p.image; adTitle.textContent = p.title;
-      adMan.textContent = p.manufacturer || '';
-      adPrice.textContent = fmt(p.price);
+      adSpecs.textContent = '';
+      (p.lines || []).forEach(function (l) {
+        var d = document.createElement('div'); d.textContent = l; adSpecs.appendChild(d);
+      });
+      adPrice.textContent = fmtAd(p.price);
       adCard.style.display = 'flex';
       void adCard.offsetWidth;   // reflow místo requestAnimationFrame — ten v okně
       adCard.classList.add('show');   // na pozadí nejede a karta by zůstala neviditelná
@@ -300,16 +314,18 @@ if ($preview === '') {
   function loadProducts() {
     if (PREVIEW) {
       products = [
-        { title: 'iPhone 15 Pro 128 GB', manufacturer: 'Apple', price: 21990,
-          image: 'https://placehold.co/480x480/101319/2ed0eb?text=iPhone' },
-        { title: 'MacBook Air M3 13″', manufacturer: 'Apple', price: 27990,
-          image: 'https://placehold.co/480x480/101319/2ed0eb?text=MacBook' }
+        { title: 'MacBook Pro 14″ M2 Max (2023)', price: 20000,
+          lines: ['12 core CPU / 30 core GPU', '32 GB RAM', '512 GB SSD', 'Space Gray', 'Stav A', 'Baterie 91 %'],
+          image: 'https://placehold.co/480x480/101319/2ed0eb?text=MacBook' },
+        { title: 'iPhone 15 Pro', price: 21990,
+          lines: ['128 GB', 'Natural Titanium', 'Stav A', 'Baterie 96 %'],
+          image: 'https://placehold.co/480x480/101319/2ed0eb?text=iPhone' }
       ];
-      nextAd(); return;
+      adIx = 0; nextAd(); return;
     }
     fetch(API + '?token=' + encodeURIComponent(TOKEN) + '&action=products')
       .then(function (r) { return r.json(); })
-      .then(function (d) { products = (d && d.products) || []; nextAd(); })
+      .then(function (d) { products = shuffle((d && d.products) || []); adIx = 0; nextAd(); })
       .catch(function () {});
   }
   adTimer = setInterval(nextAd, 8000);
