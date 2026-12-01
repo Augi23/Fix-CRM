@@ -305,3 +305,11 @@ html[data-lg-theme="light"] #dsh .dsh-o .dsh-call { background: rgba(255,255,255
     #dsh .dsh-seg--tabs { flex: 1 1 auto !important; }
     #dsh .dsh-seg--tabs > button { flex: 1 1 0 !important; justify-content: center !important; }
 }
+
+/* Dotykový tablet (iPad 1024 px): mobilní blok výš se nezapne (šířka), tlačítko
+   volání mělo klikací plochu 32 × 32 a řádky návštěvnosti webů 34 px → dotykový cíl ≥ 40 px */
+@media (pointer: coarse) {
+  /* sloupec mřížky má 32 px → tlačítko zůstává 32 × 32, klikací plocha 40 × 40 je neviditelný ::after */
+  #dsh .dsh-call::after { content: ''; position: absolute; inset: -4px; border-radius: inherit; }
+  #dsh .dsh-web { min-height: 40px !important; align-items: center !important; }
+}

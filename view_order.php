@@ -1177,6 +1177,9 @@ html[data-lg-theme="light"] .ord-card-title i { color: #0a66c2; }
    „Zaplatit předem 4 990 Kč", „Naskladnit jako díl", hlavní tlačítko stavu ap. vyjížděly ze sloupce.
    Tlačítka se v pravém sloupci zalamují; při úzkém sloupci (container query) se zmenší písmo. */
 .vo-detail > [class*="col-"] { min-width: 0; }
+/* telefon: mezera 1,5rem = 27 px (kořenové písmo 18 px) → okraj řádku −13,5 px při
+   odsazení obsahu 12 px = přesah 1,5 px na obě strany → mezera 24 px */
+@media (max-width: 575.98px) { .row.vo-detail { --bs-gutter-x: 24px; } }
 .ord-side { container-type: inline-size; container-name: ordside; }
 .ord-side .btn { white-space: normal !important; min-width: 0; max-width: 100%; text-align: center; overflow-wrap: break-word; }
 /* řádky podpisů: tlačítka se nesmí smáčknout (dřív se „Podepsat" lámalo po písmenech) — při nedostatku místa jdou pod popisek */
