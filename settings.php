@@ -366,6 +366,9 @@ if (isset($_POST['delete_tech']) && $is_admin_check) {
     try { $ns = $pdo->prepare("SELECT name FROM technicians WHERE id = ?"); $ns->execute([$_POST['delete_tech']]); $__tn = (string)$ns->fetchColumn(); } catch (Throwable $e) {}
     $stmt = $pdo->prepare("DELETE FROM technicians WHERE id = ?");
     $stmt->execute([$_POST['delete_tech']]);
+    // jeho telefony už nesmí dostávat notifikace (nesou jména zákazníků)
+    require_once __DIR__ . '/includes/push.php';
+    pushForgetStaff($pdo, 'tech:' . (int)$_POST['delete_tech']);
     // smazaný zaměstnanec nesmí dál pracovat ve své otevřené relaci
     crmBumpStaffPermsRev();
     crmAuditLog('staff.delete', [
@@ -484,6 +487,8 @@ if (isset($_POST['delete_admin']) && $is_admin_check) {
         header("Location: settings.php?tab=admins&error=admin_self_delete"); exit;
     }
     $pdo->prepare("DELETE FROM users WHERE id = ?")->execute([$delId]);
+    require_once __DIR__ . '/includes/push.php';
+    pushForgetStaff($pdo, 'user:' . $delId);
     // smazaný administrátor musí přijít o relaci hned, ne až za 8 hodin
     crmBumpStaffPermsRev();
     crmAuditLog('admin.delete', [

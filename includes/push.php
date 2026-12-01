@@ -377,6 +377,58 @@ function apnsDefer(?callable $job = null): void {
     }
 }
 
+/** Je technik účet pro recenzenty Applu (App Review)? Ten nesmí dostávat data zákazníků. */
+function pushIsReviewAccount(?string $username, ?string $name): bool {
+    return strtolower(trim((string)$username)) === 'apple.review'
+        || (bool)preg_match('/apple\s*review/iu', (string)$name);
+}
+
+/** Klíče pracovníků, kterým se smí posílat push: aktivní technici („tech:N“) a administrátoři
+ *  („user:N“). Bez $includeReview vynechá účet App Review. null = nepodařilo se zjistit. */
+function pushAllowedStaffKeys(PDO $pdo, bool $includeReview): ?array {
+    try {
+        $keys = [];
+        foreach ($pdo->query("SELECT id, username, name FROM technicians WHERE is_active = 1")->fetchAll(PDO::FETCH_ASSOC) as $t) {
+            if (!$includeReview && pushIsReviewAccount($t['username'] ?? '', $t['name'] ?? '')) continue;
+            $keys['tech:' . (int)$t['id']] = true;
+        }
+        foreach ($pdo->query("SELECT id FROM users")->fetchAll(PDO::FETCH_COLUMN) as $id) {
+            $keys['user:' . (int)$id] = true;
+        }
+        return $keys;
+    } catch (Throwable $e) {
+        error_log('pushAllowedStaffKeys: ' . $e->getMessage());
+        return null;
+    }
+}
+
+/** Úklid adres zařízení, aby se nehromadily (jednou za běh skriptu, je to pár řádků tabulky):
+ *  - adresy bez pracovníka a adresy smazaných pracovníků,
+ *  - staré adresy (od reinstalace / jiného buildu), když má pracovník novější adresu
+ *    a ta stará se 60 dní neozvala. Jedinou adresu pracovníka nemaže nikdy podle stáří:
+ *    appka se ohlašuje jen při spuštění, takže i živá adresa může být týdny „stará“.
+ *  Co se smaže omylem, appka při dalším spuštění zaregistruje znovu. */
+function pushPruneTokens(PDO $pdo): void {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    try {
+        $pdo->exec("DELETE FROM push_tokens WHERE staff_key IS NULL OR staff_key = ''
+            OR (staff_key LIKE 'tech:%' AND NOT EXISTS (SELECT 1 FROM technicians t WHERE CONCAT('tech:', t.id) = push_tokens.staff_key))
+            OR (staff_key LIKE 'user:%' AND NOT EXISTS (SELECT 1 FROM users u WHERE CONCAT('user:', u.id) = push_tokens.staff_key))");
+        $pdo->exec("DELETE p FROM push_tokens p
+            JOIN (SELECT staff_key, MAX(updated_at) AS posl FROM push_tokens GROUP BY staff_key) n ON n.staff_key = p.staff_key
+            WHERE p.updated_at < n.posl AND p.updated_at < NOW() - INTERVAL 60 DAY");
+    } catch (Throwable $e) { error_log('pushPruneTokens: ' . $e->getMessage()); }
+}
+
+/** Smaže adresy zařízení pracovníka (při jeho smazání). $staffKey = „tech:N“ / „user:N“. */
+function pushForgetStaff(PDO $pdo, string $staffKey): void {
+    if (trim($staffKey) === '') return;
+    try { $pdo->prepare("DELETE FROM push_tokens WHERE staff_key = ?")->execute([$staffKey]); }
+    catch (Throwable $e) { /* tabulka nemusí existovat */ }
+}
+
 /** Push konkrétnímu PRACOVNÍKOVI podle jeho klíče z crmStaffKey() („tech:15" / „user:3").
  *
  *  PROČ NE user_id: technik má v session user_id ve tvaru „t15", takže (int) z něj
@@ -386,6 +438,9 @@ function apnsDefer(?callable $job = null): void {
 function pushToStaff(PDO $pdo, string $staffKey, string $title, string $body, array $opts = []): void {
     if (!apnsConfigured() || trim($staffKey) === '') return;
     ensurePushTokensTable($pdo);
+    pushPruneTokens($pdo);
+    $allowed = pushAllowedStaffKeys($pdo, true);
+    if ($allowed !== null && !isset($allowed[$staffKey])) return;   // smazaný / neaktivní pracovník
     try {
         $stmt = $pdo->prepare("SELECT device_token FROM push_tokens WHERE staff_key = ? AND platform = 'ios'");
         $stmt->execute([$staffKey]);
@@ -404,14 +459,20 @@ function pushToTechnician(PDO $pdo, int $techId, string $title, string $body, ar
 function pushToAll(PDO $pdo, string $title, string $body, array $opts = [], array $excludeStaffKeys = []): void {
     if (!apnsConfigured()) return;
     ensurePushTokensTable($pdo);
+    pushPruneTokens($pdo);
     try {
         $rows = $pdo->query("SELECT device_token, staff_key FROM push_tokens WHERE platform = 'ios'")
                     ->fetchAll(PDO::FETCH_ASSOC);
     } catch (Throwable $e) { return; }
     $exclude = array_values(array_filter(array_map('strval', $excludeStaffKeys), static fn($v) => $v !== ''));
+    // Jen aktivní zaměstnanci a nikdy účet pro recenzenty Applu: hromadné notifikace nesou
+    // jména zákazníků. Když se seznam nedá zjistit, radši se nepošle nic než všem.
+    $allowed = pushAllowedStaffKeys($pdo, false);
+    if ($allowed === null) return;
     $tokens = [];
     foreach ($rows as $r) {
-        if (!in_array((string)($r['staff_key'] ?? ''), $exclude, true)) { $tokens[] = $r['device_token']; }
+        $k = (string)($r['staff_key'] ?? '');
+        if (isset($allowed[$k]) && !in_array($k, $exclude, true)) { $tokens[] = $r['device_token']; }
     }
     pushToTokens($tokens, $title, $body, $opts);
 }

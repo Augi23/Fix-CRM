@@ -11,6 +11,17 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.7.3',
+        'date' => '2026-12-01',
+        'time' => '10:30',
+        'title' => 'Push notifikace jen aktivním zaměstnancům, staré adresy zařízení se samy uklízí',
+        'items' => [
+            '<b>Notifikace s daty zákazníků chodí jen aktivním zaměstnancům.</b> Hromadné pushe (nová zakázka, reklamace, chat, e-shop) šly na všechny adresy v tabulce, tedy i na telefony smazaného technika a na zařízení recenzentů Applu (účet Apple Review). Teď jdou jen aktivním technikům a administrátorům a účtu Apple Review nikdy; cílený push na konkrétního pracovníka jde jen aktivnímu.',
+            '<b>Adresy zařízení se nehromadí.</b> Každá reinstalace nebo nový build appky přinese novou adresu a Apple staré dál přijímá, takže se jich za 4 měsíce nasbíralo 29 (skutečně používaných zařízení je 5). CRM teď před odesláním maže adresy smazaných pracovníků a adresy bez pracovníka a starou adresu, když má pracovník novější a ta stará se 60 dní neozvala. Jedinou adresu pracovníka podle stáří nemaže: appka se ohlašuje jen při spuštění.',
+            '<b>Smazání zaměstnance nebo administrátora smaže i adresy jeho zařízení.</b> 23 mrtvých adres (smazaný technik 11, Apple Review 10, 2 bez pracovníka z prvních testů) jsem smazala ručně 1. 12. 2026, záloha je na serveru v /home/augi/push_tokens_zaloha_2026-12-01.json.',
+        ],
+    ],
+    [
         'version' => '4.7.2',
         'date' => '2026-11-30',
         'time' => '19:30',
