@@ -365,6 +365,11 @@ tr.complaint-row--new-client:hover { animation-play-state: paused; }
 .cmpl-table .cmpl-actions { padding-left: .15rem !important; padding-right: .15rem !important; }
 .cmpl-table .cmpl-actions .btn { display: block; width: 100%; padding: .12rem .2rem !important; font-size: .7rem !important; line-height: 1.3 !important; margin: 0 0 3px; min-height: 0 !important; }
 .cmpl-table .cmpl-actions .btn:last-child { margin-bottom: 0; }
+/* dotyk / telefon: kompaktní tlačítka v řádku (35 × 19 px) a výběr stavu → dotykový cíl 40 px */
+@media (max-width: 575.98px), (pointer: coarse) {
+  .cmpl-table .cmpl-actions .btn { min-height: 40px !important; display: flex; align-items: center; justify-content: center; }
+  .cmpl-table .cmpl-status .form-select { min-height: 40px !important; }
+}
 /* Pod 1000 px šířky tabulka posouvá vodorovně (mobil/tablet); na široké obrazovce se vejde celá
    a posuvník se neukáže. Rozhoduje skutečná šířka obalu (container query), ne šířka okna:
    s lupou CRM 150/200 % je okno pořád 1440 px, ale obal jen 870/634 px → sloupce měly

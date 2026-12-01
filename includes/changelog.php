@@ -11,6 +11,15 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.7.13',
+        'date' => '2026-12-02',
+        'time' => '11:15',
+        'title' => 'Reklamace: větší tlačítka v řádcích na telefonu a tabletu',
+        'items' => [
+            '<b>Tabulka reklamací na telefonu a dotykovém tabletu</b>: malá tlačítka v řádku (35 × 19 px) a výběr stavu mají aspoň 40 px na výšku, takže se netrefíte do vedlejšího. Na počítači s myší zůstávají kompaktní.',
+        ],
+    ],
+    [
         'version' => '4.7.12',
         'date' => '2026-12-02',
         'time' => '10:30',
