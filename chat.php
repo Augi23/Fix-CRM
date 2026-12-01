@@ -201,6 +201,22 @@ html[data-lg-theme="light"] .afx-chat-chip .sz { color: rgba(0,0,0,.6); }
 html[data-lg-theme="light"] .chat-att-doc i { color: #0a5fc2; }
 html[data-lg-theme="light"] .afx-chat-chip button { color: rgba(0,0,0,.55); }
 html[data-lg-theme="light"] .afx-chat-chip button:hover { color: #c62828; }
+/* QA 12/2026 — odesílací tlačítko: bílá ikona na horní zastávce #52A0FF měla 2,68 : 1
+   (oba vzhledy) → tmavší modrý gradient, bílá ≥ 3,9 : 1 po celé ploše. */
+.afx-chat-inputbar button { background: linear-gradient(180deg, #2f7cf6, #0a5fc2); }
+/* Dotyk / telefon: koš u vlastní zprávy (20 × 15 px) a ✕ u vybrané přílohy (15 × 18 px)
+   → cíl 40 × 40 px. Záporné okraje drží řádek s časem / čip přílohy skoro stejně vysoký. */
+@media (pointer: coarse), (max-width: 575.98px) {
+  .chat-delete-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 40px; min-height: 40px; margin: -10px -8px -10px -4px; padding: 0;
+  }
+  .afx-chat-chip { padding-right: 0; }
+  .afx-chat-chip button {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 40px; min-height: 40px; margin: -10px 0 -10px -4px; padding: 0; font-size: 1.05rem;
+  }
+}
 </style>
 
 <script>
@@ -252,11 +268,31 @@ html[data-lg-theme="light"] .afx-chat-chip button:hover { color: #c62828; }
         var vh = vv ? vv.height : window.innerHeight;
         var off = vv ? vv.offsetTop : 0;
         var top = chatBox.getBoundingClientRect().top - off;
-        var h = Math.max(240, Math.round(vh - top - chatBottomGap()));
+        // Lupa CRM (style.zoom na <html>, 50–200 %): měření je v pixelech obrazovky, ale
+        // CSS výška se lupou ještě násobí → při 200 % byl chat 2× vyšší než okno, stránka
+        // odrolovala a psací pole i horní lišta zmizely. Proto výšku vydělit lupou.
+        var z = parseFloat(document.documentElement.style.zoom) || 1;
+        // minimum 240 px obrazovky; CSS fallback min-height 260 px by se lupou zdvojil
+        // (při 200 % 520 px) a na 1440 × 900 vytlačil psací pole pod okraj okna
+        var minH = Math.round(240 / z);
+        var h = Math.max(minH, Math.round((vh - top - chatBottomGap()) / z));
+        if (chatBox.style.minHeight !== minH + 'px') { chatBox.style.minHeight = minH + 'px'; }
         if (chatBox.style.height !== h + 'px') { chatBox.style.height = h + 'px'; }
+        // stránka chatu nemá rolovat — kdyby po změně lupy odjela, vrátit nahoru
+        // (jen při lupě ≠ 100 %, ta je jen na desktopu; na mobilu s klávesnicí nesahat)
+        var se = document.scrollingElement;
+        if (z !== 1 && se && se.scrollTop) { se.scrollTop = 0; }
     }
 
     afxSizeChat();
+    // první měření běží ještě před dokončením rozvržení (horní lišta, písma) — dorovnat
+    window.addEventListener('load', afxSizeChat);
+    setTimeout(afxSizeChat, 300);
+    // změna lupy ovladačem #crmUiZoom (mění style.zoom na <html>) → přepočítat výšku
+    if (window.MutationObserver) {
+        new MutationObserver(function () { afxSizeChat(); })
+            .observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+    }
     window.addEventListener('resize', afxSizeChat);
     window.addEventListener('orientationchange', function () { setTimeout(afxSizeChat, 250); });
     if (window.visualViewport) {

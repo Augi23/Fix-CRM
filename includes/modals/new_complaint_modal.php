@@ -12,15 +12,15 @@
                 <input type="hidden" name="order_id" id="complaintOrderId" value="">
                 <input type="hidden" name="return_order_id" id="complaintReturnOrderId" value="">
                 <div class="modal-header bg-transparent border-secondary py-3">
-                    <h5 class="modal-title mb-0"><i class="fas fa-rotate-left me-2" style="color:#f97316"></i><?php echo __('new_complaint'); ?>
-                        <span id="complaintOrderNote" class="badge rounded-pill ms-2" style="background:rgba(249,115,22,.18);color:#fdba74;font-weight:600" hidden></span>
+                    <h5 class="modal-title mb-0"><i class="fas fa-rotate-left me-2 afx-cmpl-ico"></i><?php echo __('new_complaint'); ?>
+                        <span id="complaintOrderNote" class="badge rounded-pill ms-2 afx-cmpl-note" hidden></span>
                     </h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
 
                     <div class="d-flex align-items-center mb-2">
-                        <i class="fas fa-user me-2" style="color:#f97316"></i>
+                        <i class="fas fa-user me-2 afx-cmpl-ico"></i>
                         <span class="fw-semibold small text-uppercase"><?php echo __('client'); ?></span>
                     </div>
                     <div class="row g-3 mb-2">
@@ -31,7 +31,7 @@
                             </select>
                         </div>
                         <div class="col-md-6 d-flex align-items-end">
-                            <button type="button" class="btn btn-outline-secondary w-100" data-bs-toggle="collapse" data-bs-target="#complaintNewCustomer">
+                            <button type="button" class="btn btn-outline-secondary w-100 afx-cmpl-newcust" data-bs-toggle="collapse" data-bs-target="#complaintNewCustomer">
                                 <i class="fas fa-user-plus me-1"></i> <?php echo __('new_customer_btn'); ?>
                             </button>
                         </div>
@@ -52,7 +52,7 @@
 
                     <hr class="border-secondary">
                     <div class="d-flex align-items-center mb-2">
-                        <i class="fas fa-mobile-screen me-2" style="color:#f97316"></i>
+                        <i class="fas fa-mobile-screen me-2 afx-cmpl-ico"></i>
                         <span class="fw-semibold small text-uppercase"><?php echo __('section_device'); ?></span>
                     </div>
                     <div class="row g-3 mb-2">
@@ -84,7 +84,7 @@
 
                     <hr class="border-secondary">
                     <div class="d-flex align-items-center mb-2">
-                        <i class="fas fa-clipboard-list me-2" style="color:#f97316"></i>
+                        <i class="fas fa-clipboard-list me-2 afx-cmpl-ico"></i>
                         <span class="fw-semibold small text-uppercase"><?php echo __('complaint'); ?></span>
                     </div>
                     <div class="row g-3 mb-2">
@@ -104,7 +104,7 @@
 
                     <hr class="border-secondary">
                     <div class="d-flex align-items-center mb-2">
-                        <i class="fas fa-camera me-2" style="color:#f97316"></i>
+                        <i class="fas fa-camera me-2 afx-cmpl-ico"></i>
                         <span class="fw-semibold small text-uppercase"><?php echo __('photo_documentation'); ?></span>
                     </div>
                     <input type="file" id="complaintPhotos" name="photos[]" accept="image/*" capture="environment" multiple class="d-none">
@@ -119,7 +119,7 @@
                 </div>
                 <div class="modal-footer bg-transparent border-secondary">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><?php echo __('cancel'); ?></button>
-                    <button type="submit" class="btn fw-semibold" style="background:#f97316;color:#fff">
+                    <button type="submit" class="btn fw-semibold afx-complaint-btn">
                         <i class="fas fa-rotate-left me-1"></i> <?php echo __('create_complaint'); ?>
                     </button>
                 </div>
@@ -127,6 +127,25 @@
         </div>
     </div>
 </div>
+
+<style>
+/* QA 12/2026 — oranžová reklamací: bílý text na #f97316 jen 2,8 : 1 → #c2410c (5,2 : 1),
+   hover #9a3412 (7,3 : 1) — stejně jako tlačítko Reklamace v detailu zakázky. Třídu
+   .afx-complaint-btn používá i tlačítko „Nová reklamace" na reklamace.php. */
+.btn.afx-complaint-btn { background: #c2410c !important; border-color: #c2410c !important; color: #fff !important; }
+.btn.afx-complaint-btn:hover, .btn.afx-complaint-btn:focus-visible, .btn.afx-complaint-btn:active { background: #9a3412 !important; border-color: #9a3412 !important; color: #fff !important; }
+.btn.afx-complaint-btn i { color: inherit !important; }
+/* ikony sekcí: #f97316 v tmavém OK; ve světlém na bílé 2,6–2,8 : 1 → #c2410c (5,2 : 1) */
+.afx-cmpl-ico { color: #f97316; }
+html[data-lg-theme="light"] .afx-cmpl-ico { color: #c2410c; }
+.afx-cmpl-note { background: rgba(249,115,22,.18) !important; color: #fdba74 !important; font-weight: 600; }
+html[data-lg-theme="light"] .afx-cmpl-note { background: rgba(249,115,22,.14) !important; color: #9a3412 !important; }
+/* dotyk / telefon: „+ Nový klient" 38 px → 40 px */
+@media (pointer: coarse), (max-width: 575.98px) {
+  #newComplaintModal .afx-cmpl-newcust,
+  #newComplaintModal .btn.afx-complaint-btn { min-height: 40px !important; }
+}
+</style>
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {

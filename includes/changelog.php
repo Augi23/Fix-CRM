@@ -11,6 +11,22 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.7.10',
+        'date' => '2026-12-02',
+        'time' => '02:00',
+        'title' => 'Reklamace se zakládá bez falešné chyby; podpis a tisk při zvětšení CRM, ovladač lupy nic nezakrývá, chat při lupě, větší dotyková tlačítka',
+        'items' => [
+            '<b>Založení reklamace hlásilo chybu, i když se reklamace uložila</b> („Reklamaci se nepodařilo založit: There is no active transaction“). Příprava tabulky pro fotky běžela uprostřed ukládání a databáze tím ukládání předčasně potvrdila. Reklamace se tak uložila, ale obsluha viděla chybu a mohla ji založit podruhé — <b>doporučuji projít reklamace z posledních dnů, jestli tam nejsou dvojice</b>. Teď se příprava tabulek dělá před ukládáním a hlásí se „založeno“.',
+            '<b>Podpis klienta při zvětšení CRM</b> (lupa 150–200 %): plátno bylo dvojnásobné, vyjelo z okna, „Smazat“ a „Uložit“ byly mimo obrazovku a podepsat nešlo. Teď se plátno drží velikosti okna, čára jde přesně pod prstem/myší a okno se dá odscrollovat k tlačítkům.',
+            '<b>Zakázkový list → Tisk</b>: náhled tisku se otevíral POD okno Zakázkový list a jeho tlačítka (Tisk, Zavřít) nešla kliknout. Teď je náhled nahoře; potvrzovací a upozorňovací okna jsou vždy úplně navrchu. Po zavření náhledu už nejde rolovat stránka pod oknem, které zůstalo otevřené.',
+            '<b>Ovladač lupy</b> (vlevo dole) je úzký svislý sloupek v levém okraji a už nezakrývá sponku v chatu ani jiné ovládání. <b>Pilulka „Režim recepce“</b> na nástěnce nerůstá s lupou a nepřekrývá dlaždice; na počítači je to kulaté tlačítko, které se rozbalí po najetí myší; na telefonu je nad spodní lištou (dřív zakrývala Zakázky, „+“, Reklamace a Menu).',
+            '<b>Chat při zvětšení CRM</b>: okno chatu bylo vyšší než obrazovka a psací pole zmizelo dole. Teď se výška počítá i s lupou. Ikona odeslání je výraznější; na telefonu jsou koš u zprávy a křížek u přílohy větší.',
+            '<b>Reklamace</b>: „Nová reklamace“ a „Vytvořit reklamaci“ mají tmavší oranžovou (bílý text byl skoro nečitelný), stejně jako v detailu zakázky; oranžové ikony v okně jsou čitelné i ve světlém vzhledu.',
+            '<b>Produkty a sklad</b>: ikona „bez fotky“, čas přidání, legenda, „Prodáno na kase“, „Vráceno“, adresa pobočky a počty v záložkách jsou čitelné v obou vzhledech. Aktivní položka ve filtrech zakázek je ve světlém vzhledu čitelná.',
+            '<b>Telefon a tablet</b>: křížky všech oken, zavření notifikací, tlačítka v panelu notifikací a v patičce menu, telefon a e-mail klienta v detailu zakázky, Upravit u klientů, Přepnout pobočku a Použít ve filtrech produktů mají aspoň 40 px. Ve světlém vzhledu jsou ikony notifikací a ikony záložek výraznější.',
+        ],
+    ],
+    [
         'version' => '4.7.9',
         'date' => '2026-12-01',
         'time' => '23:30',

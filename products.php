@@ -366,11 +366,32 @@ html[data-lg-theme="light"] #pcImeiInfo[data-tone="bad"], html[data-lg-theme="li
 html[data-lg-theme="light"] #pcImeiInfo .pc-ii-muted { color: rgba(16,22,34,.62); }
 /* Dotyk / telefon: akční tlačítka v řádku tabulky byla 32 px široká a zavírací křížek
    a malá tlačítka v okně naskladnění 32–34 px — cíl aspoň 40 × 40 px. */
+/* QA 12/2026 — čitelnost seznamu produktů (oba vzhledy):
+   - ikona „bez fotky" měla text-muted + opacity .25 → 1,4–1,5 : 1; teď ≥ 3 : 1
+   - čas přidání ve světlém 4,45 : 1, „Prodáno na kase" 4,49 : 1 → ≥ 4,5
+   - vysvětlivky ikon v pruhu nad záložkami (includes/inventory_tabs.php) ve světlém 3,9 : 1
+   - ikona Reklamace #f97316 ve světlém 2,5 : 1 → #c2410c; fialová zápůjčky ve světlém
+     (#8B5CF6 4,2 : 1 u textu „Vráceno") → #6d28d9 */
+.afx-prod-table .pt-nophoto-ico { color: rgba(255,255,255,.62); }
+html[data-lg-theme="light"] .afx-prod-table .pt-nophoto-ico { color: rgba(0,0,0,.5); }
+/* prázdný seznam: ikona s opacity .25 měla 1,7–2,2 : 1 → ≥ 3 : 1 */
+.afx-prod-table .afx-empty-ico { color: rgba(255,255,255,.5); }
+html[data-lg-theme="light"] .afx-prod-table .afx-empty-ico { color: rgba(0,0,0,.45); }
+html[data-lg-theme="light"] .afx-prod-table .pt-date .afx-datetime-t { color: rgba(0,0,0,.62) !important; opacity: 1 !important; }
+html[data-lg-theme="light"] .afx-prod-table td .badge.bg-warning.text-dark { color: #8a3d00 !important; }
+html[data-lg-theme="light"] .afx-row-legend { color: rgba(0,0,0,.64); }
+html[data-lg-theme="light"] .afx-row-legend i[style*="f97316"] { color: #c2410c !important; }
+.afx-prod-table .pt-rekl-ico { color: #f97316; }
+html[data-lg-theme="light"] .afx-prod-table .pt-rekl-ico { color: #c2410c; }
+.afx-prod-table .pt-loan-ico { color: #a78bfa !important; }
+html[data-lg-theme="light"] .afx-prod-table .pt-loan-ico { color: #6d28d9 !important; }
 @media (pointer: coarse), (max-width: 575.98px) {
   .afx-prod-table .afx-row-actions > .btn,
   .afx-prod-table td.c-tight > .btn-sm { min-width: 40px !important; min-height: 40px !important; justify-content: center; }
   #productCreateModal .btn-close { width: 40px; height: 40px; padding: 0; background-size: 14px; }
   #productCreateModal .btn-sm { min-height: 40px !important; }
+  /* pruh pobočky nad záložkami (includes/inventory_tabs.php): „Přepnout pobočku" 34 px */
+  a.btn-sm[href="inventory.php"] { min-height: 40px !important; display: inline-flex; align-items: center; }
 }
 /* Okno naskladnění na iPadu/telefonu (≤ 1080 px): tělo okna mělo výšku odhadnutou
    globálně (100dvh − 210 px) bez ohledu na skutečnou hlavičku a patičku (na telefonu
@@ -396,6 +417,10 @@ html[data-lg-theme="light"] #pcImeiInfo .pc-ii-muted { color: rgba(16,22,34,.62)
   #productCreateModal #pcMsg:empty { display: none; }
   #productCreateModal .modal-footer > .btn-secondary { flex: 0 0 auto; }
   #productCreateModal #pcSavePrintBtn { flex: 1 1 0; min-width: 0; white-space: normal; line-height: 1.2; }
+}
+/* filtry seznamu: „Použít“ / „Zrušit“ měly na telefonu 32 px → dotykový cíl 40 px */
+@media (max-width: 575.98px), (pointer: coarse) {
+  form[action="products.php"] .btn-sm { min-height: 40px !important; }
 }
 </style>
 <!-- Zapůjčeno / komisní prodej: kus fyzicky není u nás, ale ve skladu zůstává -->
@@ -525,7 +550,7 @@ html[data-lg-theme="light"] #pcImeiInfo .pc-ii-muted { color: rgba(16,22,34,.62)
                             <?php if (empty($products)): ?>
                                 <tr>
                                     <td colspan="<?php echo $showLoanCol ? 10 : 9; ?>" class="text-center py-5 text-muted">
-                                        <i class="fas fa-mobile-alt fa-3x mb-3 d-block opacity-25"></i>
+                                        <i class="fas fa-mobile-alt fa-3x mb-3 d-block afx-empty-ico" aria-hidden="true"></i>
                                         Zatím žádné produkty.<?php echo $canManage ? ' Naskladni první kus tlačítkem „Naskladnit produkt" vpravo nahoře.' : ''; ?>
                                     </td>
                                 </tr>
@@ -540,7 +565,7 @@ html[data-lg-theme="light"] #pcImeiInfo .pc-ii-muted { color: rgba(16,22,34,.62)
                                             </a>
                                         <?php else: ?>
                                             <div class="bg-dark bg-opacity-25 rounded d-flex align-items-center justify-content-center shadow-sm border border-secondary" style="width: 40px; height: 40px;">
-                                                <i class="fas fa-image text-muted opacity-25"></i>
+                                                <i class="fas fa-image pt-nophoto-ico" aria-hidden="true"></i>
                                             </div>
                                         <?php endif; ?>
                                     </td>
@@ -666,11 +691,11 @@ html[data-lg-theme="light"] #pcImeiInfo .pc-ii-muted { color: rgba(16,22,34,.62)
                                             <?php endif; ?>
                                             <button type="button" class="btn btn-white border text-info product-label-btn" data-id="<?php echo (int)$p['id']; ?>" title="Vytisknout cenový štítek (Brother QL-8xx)"><i class="fas fa-tag"></i></button>
                                             <button type="button" class="btn btn-white border text-danger product-label-btn" data-id="<?php echo (int)$p['id']; ?>" data-akce="1" title="Štítek AKCE — cenovka červeně (jen s černo-červenou rolí DK-22251!)"><i class="fas fa-fire"></i></button>
-                                            <button type="button" class="btn btn-white border product-loan-btn" data-id="<?php echo (int)$p['id']; ?>" data-title="<?php echo e($p['title']); ?>" data-loaned="<?php echo productIsLoaned($p) ? '1' : '0'; ?>" data-to="<?php echo e($p['loan_to'] ?? ''); ?>" data-note="<?php echo e($p['loan_note'] ?? ''); ?>" title="<?php echo productIsLoaned($p) ? 'Vráceno — vrátit kus do skladu' : 'Zapůjčit / komisní prodej'; ?>"><?php if (productIsLoaned($p)): ?><i class="fas fa-rotate-left" style="color:#8B5CF6"></i><span class="ms-1 pt-btn-label" style="color:#8B5CF6">Vráceno</span><?php else: ?><i class="fas fa-hand-holding-heart" style="color:#8B5CF6"></i><?php endif; ?></button>
+                                            <button type="button" class="btn btn-white border product-loan-btn" data-id="<?php echo (int)$p['id']; ?>" data-title="<?php echo e($p['title']); ?>" data-loaned="<?php echo productIsLoaned($p) ? '1' : '0'; ?>" data-to="<?php echo e($p['loan_to'] ?? ''); ?>" data-note="<?php echo e($p['loan_note'] ?? ''); ?>" title="<?php echo productIsLoaned($p) ? 'Vráceno — vrátit kus do skladu' : 'Zapůjčit / komisní prodej'; ?>"><?php if (productIsLoaned($p)): ?><i class="fas fa-rotate-left pt-loan-ico"></i><span class="ms-1 pt-btn-label pt-loan-ico">Vráceno</span><?php else: ?><i class="fas fa-hand-holding-heart pt-loan-ico"></i><?php endif; ?></button>
                                             <?php if (!empty($__repairMap[(int)$p['id']])): ?>
                                             <a class="btn btn-white border" href="view_order.php?id=<?php echo (int)$__repairMap[(int)$p['id']]['id']; ?>" title="V opravě — otevřít interní zakázku <?php echo e($__repairMap[(int)$p['id']]['code']); ?>"><i class="fas fa-screwdriver-wrench" style="color:#FF9F0A"></i></a>
                                             <?php elseif (crmInternalCustomerId() > 0 && (int)$p['stock_qty'] > 0): ?>
-                                            <button type="button" class="btn btn-white border" onclick="window.afxStockReklamace && afxStockReklamace(<?php echo (int)$p['id']; ?>)" title="Reklamace — kus potřebuje před prodejem opravit: založí interní zakázku a stáhne ho z prodeje"><i class="fas fa-rotate-left" style="color:#f97316"></i></button>
+                                            <button type="button" class="btn btn-white border" onclick="window.afxStockReklamace && afxStockReklamace(<?php echo (int)$p['id']; ?>)" title="Reklamace — kus potřebuje před prodejem opravit: založí interní zakázku a stáhne ho z prodeje"><i class="fas fa-rotate-left pt-rekl-ico"></i></button>
                                             <?php endif; ?>
                                             <button type="button" class="btn btn-white border product-edit-btn" data-id="<?php echo (int)$p['id']; ?>" title="Upravit produkt"><i class="fas fa-edit text-warning"></i></button>
                                             <button type="button" class="btn btn-white border tr-add-btn" data-type="product" data-id="<?php echo (int)$p['id']; ?>" data-name="<?php echo e($p['title']); ?>" title="Přesun na druhou pobočku"><i class="fas fa-right-left text-info"></i></button>

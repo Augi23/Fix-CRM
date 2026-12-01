@@ -133,6 +133,14 @@
     </div>
   </div>
 </div>
+<script>
+/* Vnořená okna (náhled tisku nad Zakázkovým listem apod.): Bootstrap po zavření
+   horního okna sundá z <body> třídu modal-open, i když spodní okno zůstává
+   otevřené — stránka pod ním se pak dala rolovat. Vrátíme ji. (QA 12/2026) */
+document.addEventListener('hidden.bs.modal', function () {
+    if (document.querySelector('.modal.show')) { document.body.classList.add('modal-open'); }
+});
+</script>
 <?php
 /* Hláška pro Khalila: JEDNA jediná („Khalil! Less talking, more working."),
    opakuje se každých 15 minut. Stejný zvuk hraje i jako uvítání při přihlášení

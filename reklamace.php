@@ -125,7 +125,7 @@ if (!empty($rows) && isset($pdo)) {
 
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h2><?php echo __('complaints_title'); ?></h2>
-    <button class="btn fw-semibold" style="background:#f97316;color:#fff" data-bs-toggle="modal" data-bs-target="#newComplaintModal">
+    <button class="btn fw-semibold afx-complaint-btn" data-bs-toggle="modal" data-bs-target="#newComplaintModal">
         <i class="fas fa-rotate-left me-1"></i> <?php echo __('new_complaint'); ?>
     </button>
 </div>
@@ -298,6 +298,13 @@ if (!empty($rows) && isset($pdo)) {
 </div>
 
 <style>
+/* Tlačítko „Nová reklamace": bílá na #f97316 jen 2,8 : 1 → stejná oranžová jako tlačítko
+   Reklamace v detailu zakázky (#c2410c 5,2 : 1, hover #9a3412). Třída je i v okně reklamace
+   (includes/modals/new_complaint_modal.php); tady pro jistotu i přímo u stránky. */
+.btn.afx-complaint-btn { background: #c2410c !important; border-color: #c2410c !important; color: #fff !important; }
+.btn.afx-complaint-btn:hover, .btn.afx-complaint-btn:focus-visible, .btn.afx-complaint-btn:active { background: #9a3412 !important; border-color: #9a3412 !important; color: #fff !important; }
+.btn.afx-complaint-btn i { color: inherit !important; }
+@media (pointer: coarse), (max-width: 575.98px) { .btn.afx-complaint-btn { min-height: 40px !important; } }
 @keyframes complaintNewPulse {
     0%, 100% { box-shadow: inset 4px 0 0 #f97316; }
     50%      { box-shadow: inset 4px 0 0 rgba(249,115,22,0.25); }

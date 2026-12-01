@@ -10,6 +10,9 @@ ensureSkladBranchSchema();
 $skladBranch = skladSelectedBranchId();
 if ($skladBranch === 0) {
     require 'includes/sklad_branch_picker.php';
+    /* QA 12/2026 — rozcestník: adresa pobočky ve světlém (opacity .72 + globální barva spanu)
+       jen 3,2 : 1 → plná tmavá šedomodrá (≥ 7 : 1); v tmavém beze změny. */
+    echo '<style>html[data-lg-theme="light"] .sklad-branch-card .sklad-branch-addr{opacity:1;color:#3d4b5c !important;}</style>';
     require_once 'includes/footer.php';
     return;
 }
@@ -181,6 +184,21 @@ function invLocationOptionsHtml(array $allLocations, string $selected, array $po
 </div>
 
 <?php require 'includes/inventory_tabs.php'; ?>
+<style>
+/* QA 12/2026 — pruh pobočky nad záložkami (includes/inventory_tabs.php): vysvětlivky ikon ve
+   světlém 3,9 : 1 → ≥ 4,5; oranžová ikona Reklamace ve světlém 2,5 : 1 → #c2410c;
+   „Přepnout pobočku" na dotyku 34 px → 40 px. */
+html[data-lg-theme="light"] .afx-row-legend { color: rgba(0,0,0,.64); }
+html[data-lg-theme="light"] .afx-row-legend i[style*="f97316"] { color: #c2410c !important; }
+/* prázdný sklad: ikona s opacity .25 měla 1,7–2,2 : 1 → ≥ 3 : 1; počet v aktivní záložce
+   Skladem/Katalog v tmavém (oranžová na hnědé) 3,9 : 1 → bílá */
+.afx-empty-ico { color: rgba(255,255,255,.5); }
+html[data-lg-theme="light"] .afx-empty-ico { color: rgba(0,0,0,.45); }
+html:not([data-lg-theme="light"]) .nav-link.active > .badge.inv-view-cnt { color: #fff !important; }
+@media (pointer: coarse), (max-width: 575.98px) {
+  a.btn-sm[href="inventory.php"] { min-height: 40px !important; display: inline-flex; align-items: center; }
+}
+</style>
 <?php
 $__cntStock = (int)$pdo->query("SELECT COUNT(*) FROM inventory WHERE branch_id = " . (int)$skladBranch . " AND " . inventoryStockedWhereSql())->fetchColumn();
 $__cntCat   = (int)$pdo->query("SELECT COUNT(*) FROM inventory WHERE NOT " . inventoryStockedWhereSql())->fetchColumn();
@@ -191,8 +209,8 @@ $__vq = function (array $extra) use ($skladBranch, $search, $sort) {
 ?>
 <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
     <ul class="nav nav-pills mb-0">
-        <li class="nav-item"><a class="nav-link <?php echo $inv_view === 'skladem' ? 'active' : ''; ?>" href="<?php echo e($__vq([])); ?>"><i class="fas fa-boxes me-2"></i>Skladem <span class="badge bg-secondary ms-1"><?php echo $__cntStock; ?></span></a></li>
-        <li class="nav-item"><a class="nav-link <?php echo $inv_view === 'katalog' ? 'active' : ''; ?>" href="<?php echo e($__vq(['view' => 'katalog'])); ?>"><i class="fas fa-book-open me-2"></i>Katalog dodavatelů <span class="badge bg-secondary ms-1"><?php echo number_format($__cntCat, 0, ',', ' '); ?></span></a></li>
+        <li class="nav-item"><a class="nav-link <?php echo $inv_view === 'skladem' ? 'active' : ''; ?>" href="<?php echo e($__vq([])); ?>"><i class="fas fa-boxes me-2"></i>Skladem <span class="badge bg-secondary ms-1 inv-view-cnt"><?php echo $__cntStock; ?></span></a></li>
+        <li class="nav-item"><a class="nav-link <?php echo $inv_view === 'katalog' ? 'active' : ''; ?>" href="<?php echo e($__vq(['view' => 'katalog'])); ?>"><i class="fas fa-book-open me-2"></i>Katalog dodavatelů <span class="badge bg-secondary ms-1 inv-view-cnt"><?php echo number_format($__cntCat, 0, ',', ' '); ?></span></a></li>
     </ul>
     <?php if ($inv_view === 'katalog' && $__suppliers): ?>
     <select class="form-select form-select-sm w-auto" onchange="location.href=this.value" aria-label="Dodavatel">
@@ -274,7 +292,7 @@ $__vq = function (array $extra) use ($skladBranch, $search, $sort) {
                             <?php if (empty($inventory)): ?>
                                 <tr>
                                     <td colspan="12" class="text-center py-5 text-muted">
-                                        <i class="fas fa-boxes fa-3x mb-3 d-block opacity-25"></i>
+                                        <i class="fas fa-boxes fa-3x mb-3 d-block afx-empty-ico" aria-hidden="true"></i>
                                         <?php echo __('stock_real_empty'); ?>
                                     </td>
                                 </tr>

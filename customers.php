@@ -497,5 +497,14 @@ $(document).ready(function() {
 });
 </script>
 
+<style>
+/* QA 12/2026 — dotyk / telefon: tužka „Upravit" v .btn-group-sm měla 34 px na šířku
+   a počet zakázek klienta (pilulka) 32 px na výšku → cíl aspoň 40 × 40 px. */
+@media (pointer: coarse), (max-width: 575.98px) {
+  .afx-row-actions.btn-group-sm > .btn { min-width: 40px !important; min-height: 40px !important; display: inline-flex; align-items: center; justify-content: center; }
+  td > .btn.btn-sm.rounded-pill[onclick^="showCustomerOrders"] { min-height: 40px !important; min-width: 40px !important; }
+}
+</style>
+
 <?php require_once 'includes/footer.php'; ?>
 

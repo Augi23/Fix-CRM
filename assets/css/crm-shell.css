@@ -1160,3 +1160,140 @@ html[data-lg-theme="light"] .afx-page-title { color: rgba(16,21,29,.62); border-
    Platí globálně (dřív opraveno jen v detailu zakázky). ── */
 #orderDocModal .btn { white-space: normal !important; min-width: 0; max-width: 100%; text-align: center; }
 #orderDocModal .modal-title { min-width: 0; overflow-wrap: anywhere; }
+
+/* ── Podpis klienta (afxSignaturePad) při LUPĚ CRM: fit() v main.js měří už
+   zvětšený rámeček a nastaví plátnu inline šířku v CSS px → při lupě 200 %
+   bylo plátno dvojnásobné (2528 × 1520), vyjelo z okna a „Smazat“/„Uložit“
+   byly mimo obrazovku. Plátno drží velikost rámečku (kreslení sedí pod
+   kurzorem, interní rozlišení zůstává), okno se dá odscrollovat k tlačítkům. ── */
+.afx-signpad-canvaswrap > canvas { width: 100% !important; height: 100% !important; }
+.afx-signpad-overlay { align-items: flex-start; }
+.afx-signpad { margin: auto; }
+
+/* ── Náhled tisku (#universalPreviewModal) otevřený z jiného okna (Zakázkový
+   list → Tisk): obě okna měla z-index 1055 a náhled zůstal POD oknem, ze
+   kterého se otevřel — tlačítka náhledu (Tisk, Zavřít) byla zakrytá.
+   Náhled je nad běžnými okny, globální upozornění/potvrzení ještě výš. ── */
+#universalPreviewModal { z-index: 1065 !important; }   /* v2: .modal { z-index: 1055 !important } */
+#globalAlertModal, #globalConfirmModal { z-index: 1075 !important; }
+
+/* ============================================================
+   QA 12/2026 (kolo 4) — PLOVOUCÍ OVLADAČE, DOTYK, KONTRAST IKON
+   ============================================================ */
+/* ── Převrácená LUPA CRM jako proměnná --afx-uz (1 / zoom). main.js dává lupu
+   jako inline `zoom` na <html> (krok 5 %, 50–200 %, při 100 % nic) a CSS ji
+   jinak neumí přečíst. Slouží k „kontra-zoomu“ plovoucích prvků (drží stálou
+   velikost na obrazovce) a k rezervám, které mají být stejné v px obrazovky. ── */
+html[style*="zoom: 0.5;"] { --afx-uz: 2; }
+html[style*="zoom: 0.55;"] { --afx-uz: 1.8182; }
+html[style*="zoom: 0.6;"] { --afx-uz: 1.6667; }
+html[style*="zoom: 0.65;"] { --afx-uz: 1.5385; }
+html[style*="zoom: 0.7;"] { --afx-uz: 1.4286; }
+html[style*="zoom: 0.75;"] { --afx-uz: 1.3333; }
+html[style*="zoom: 0.8;"] { --afx-uz: 1.25; }
+html[style*="zoom: 0.85;"] { --afx-uz: 1.1765; }
+html[style*="zoom: 0.9;"] { --afx-uz: 1.1111; }
+html[style*="zoom: 0.95;"] { --afx-uz: 1.0526; }
+html[style*="zoom: 1.05;"] { --afx-uz: 0.9524; }
+html[style*="zoom: 1.1;"] { --afx-uz: 0.9091; }
+html[style*="zoom: 1.15;"] { --afx-uz: 0.8696; }
+html[style*="zoom: 1.2;"] { --afx-uz: 0.8333; }
+html[style*="zoom: 1.25;"] { --afx-uz: 0.8; }
+html[style*="zoom: 1.3;"] { --afx-uz: 0.7692; }
+html[style*="zoom: 1.35;"] { --afx-uz: 0.7407; }
+html[style*="zoom: 1.4;"] { --afx-uz: 0.7143; }
+html[style*="zoom: 1.45;"] { --afx-uz: 0.6897; }
+html[style*="zoom: 1.5;"] { --afx-uz: 0.6667; }
+html[style*="zoom: 1.55;"] { --afx-uz: 0.6452; }
+html[style*="zoom: 1.6;"] { --afx-uz: 0.625; }
+html[style*="zoom: 1.65;"] { --afx-uz: 0.6061; }
+html[style*="zoom: 1.7;"] { --afx-uz: 0.5882; }
+html[style*="zoom: 1.75;"] { --afx-uz: 0.5714; }
+html[style*="zoom: 1.8;"] { --afx-uz: 0.5556; }
+html[style*="zoom: 1.85;"] { --afx-uz: 0.5405; }
+html[style*="zoom: 1.9;"] { --afx-uz: 0.5263; }
+html[style*="zoom: 1.95;"] { --afx-uz: 0.5128; }
+html[style*="zoom: 2;"] { --afx-uz: 0.5; }
+
+/* 1) Ovladač lupy (#crmUiZoom, staví main.js, v2 ho kreslí 150 × 38 px vlevo
+   dole přes obsah): při lupě 150–200 % ležel na sponce chatu, „Nová zakázka“,
+   řádcích tabulek… → úzký svislý sloupek (+ / hodnota / −) 32 px v levém okraji
+   stránky, kam obsah nesahá (okraj obsahu je 24 px + mřížka ≥ 45 px obrazovky).
+   Velikost drží kontra-zoom z main.js (inline zoom 1/lupa). Mobil ho skrývá (§ 8). */
+html body #crmUiZoom.crm-ui-zoom--floating {
+  left: 6px !important; bottom: 8px !important; width: 32px !important;
+  flex-direction: column-reverse !important;   /* DOM: − hodnota + → nahoře + */
+  justify-content: flex-start !important; gap: 2px !important;
+  padding: 3px !important; margin: 0 !important; border-radius: 10px !important;
+}
+html body #crmUiZoom .crm-ui-zoom-btn { width: 24px !important; height: 24px !important; font-size: 15px !important; }
+html body #crmUiZoom .crm-ui-zoom-val {
+  flex: 0 0 auto !important; width: 24px !important; height: 30px !important; padding: 0 !important;
+  flex-direction: column !important; gap: 2px !important;
+  font-size: 9.5px !important; letter-spacing: -.3px !important; line-height: 1 !important;
+}
+html body #crmUiZoom .crm-ui-zoom-val i { font-size: 8px !important; }
+html body #crmUiZoom .crm-ui-zoom-num { font-size: 9.5px !important; line-height: 1 !important; }
+/* při lupě < 100 % se okraj obsahu zmenšuje → držet ho ≥ 44 px obrazovky */
+html[style*="zoom: 0."] .crm-main-content { padding-left: calc(44px * var(--afx-uz, 1)) !important; }
+
+/* 2) Pilulka „Režim recepce“ (#afxReceptionPill, main.js, inline styl vpravo
+   dole, z 2000): rostla s lupou (200 % = 730 × 66 px přes dlaždice Nástěnky).
+   → kontra-zoom (stálá velikost) a na desktopu s myší jen kulaté tlačítko
+   s ikonou, text se rozbalí najetím / fokusem (stejné místo, stejná funkce).
+   Obsah stránky má dole rezervu, aby šel odrolovat zpod pilulky. */
+#afxReceptionPill { zoom: var(--afx-uz, 1) !important; }
+@media (hover: hover) and (pointer: fine) {
+  #afxReceptionPill {
+    right: 12px !important; bottom: 12px !important;
+    display: inline-flex !important; align-items: center; justify-content: center;
+    min-width: 38px; height: 38px; padding: 0 !important;
+    font-size: 0 !important; white-space: nowrap;
+  }
+  #afxReceptionPill i { font-size: 15px !important; margin: 0 !important; }
+  #afxReceptionPill:hover, #afxReceptionPill:focus-visible { padding: 0 16px !important; font-size: 13px !important; }
+  #afxReceptionPill:hover i, #afxReceptionPill:focus-visible i { margin-right: .5rem !important; }
+}
+body:has(> #afxReceptionPill) .crm-main-content { padding-bottom: max(22px, calc(64px * var(--afx-uz, 1))) !important; }
+
+/* 3) Dotykové cíle ≥ 40 × 40 px (telefon, iPad, dotykový displej). Křížek oken
+   měl 32–36 px, zavření notifikací 28 px, patička mobilního menu 34 px.
+   Křížek zůstává stejně velký (background-size beze změny) — roste jen klikací
+   plocha; záporný okraj drží výšku záhlaví. */
+@media (max-width: 1080px), (pointer: coarse) {
+  .modal .btn-close {
+    width: 40px !important; height: 40px !important; flex: 0 0 40px;
+    padding: 0 !important; box-sizing: border-box !important;
+  }
+  .modal .modal-header .btn-close { margin-top: -8px !important; margin-bottom: -8px !important; margin-right: -8px !important; }
+  #notificationsPanelClose { width: 40px !important; height: 40px !important; min-height: 40px !important; margin: -6px -10px -6px 0; }
+  .afx-sheet-foot .btn { min-height: 40px !important; padding-top: 8px !important; padding-bottom: 8px !important; }
+}
+
+/* 4) Světlý vzhled — kontrast ikon (WCAG ≥ 3 : 1 pro grafické prvky).
+   Notifikace: v2 barví ikony systémovými odstíny (oranžová na světle oranžovém
+   kroužku 1,6 : 1) → tmavší odstíny téže barvy. Záložky (.nav-pills/.nav-tabs):
+   panels-modern.css tlumí ikonu neaktivní záložky opacity .72 (2,9 : 1) →
+   ikona plnou barvou textu záložky. */
+html[data-lg-theme="light"] .crm-notifications-icon.warning { color: #9a4f00 !important; }
+html[data-lg-theme="light"] .crm-notifications-icon.success { color: #1a7f37 !important; }
+html[data-lg-theme="light"] .crm-notifications-icon.error   { color: #c0183c !important; }
+html[data-lg-theme="light"] .crm-notifications-icon.info    { color: #0058d0 !important; }
+html[data-lg-theme="light"] :is(.nav-pills, .nav-tabs) .nav-link i { opacity: 1 !important; }
+/* tlačítka v panelu notifikací („Otevřít zakázky“ 36 px) — dotykový cíl ≥ 40 px */
+@media (max-width: 1080px), (pointer: coarse) {
+  #crmNotificationsPanel .btn { min-height: 40px !important; }
+}
+/* Pilulka „Režim recepce“ na telefonu/tabletu (≤ 1080 px): ležela přes spodní lištu
+   (Zakázky, „+“, Reklamace, Menu) a měla 34 px → nad lištou, dotyková výška 40 px */
+@media (max-width: 1080px) {
+  #afxReceptionPill {
+    bottom: calc(86px + env(safe-area-inset-bottom, 0px)) !important;
+    right: 12px !important; min-height: 40px;
+  }
+}
+/* Ovladač lupy leží ve sloupci 6–38 px; obsah při lupě ≥ 100 % začínal 24 px od
+   kraje a při rolování mohl zajet pod ovladač → na počítači vždy ≥ 44 px obrazovky. */
+@media (min-width: 1081px) {
+  html .crm-main-content { padding-left: max(24px, calc(44px * var(--afx-uz, 1))) !important; }
+}

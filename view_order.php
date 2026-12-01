@@ -1222,6 +1222,10 @@ html[data-lg-theme="light"] .ord-req.is-received i { color: #15803d; }
   .vo-detail .ord-date-edit i, .vo-detail .edit-attachment-date i { font-size: 15px !important; }
   .vo-detail .ord-media-del { min-width: 40px; min-height: 40px !important; padding: 0 !important; font-size: 14px !important; }
   .vo-detail .ord-head-code { min-height: 40px; }
+  /* telefon a e-mail klienta (odkazy tel:/mailto:) měly 23 px na výšku → 40 px; záporný okraj
+     -4 px drží řádek jen o 6 px vyšší a mezera mb-2 mezi řádky brání překryvu cílů */
+  .vo-detail .osh-contact > a[href^="tel:"], .vo-detail .osh-contact > a[href^="mailto:"] {
+    display: inline-flex; align-items: center; min-height: 40px; margin: -4px 0; vertical-align: middle; max-width: 100%; overflow-wrap: anywhere; }
 }
 </style>
     </div>

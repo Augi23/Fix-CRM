@@ -268,6 +268,10 @@ html[data-lg-theme="light"] .orders-center-table { --ord-sec: rgba(0, 0, 0, .7);
 html:not([data-lg-theme="light"]) .orders-table-wrap .orders-center-table .afx-branch-tag { color: var(--ord-sec) !important; }
 html[data-lg-theme="light"] .orders-table-wrap .orders-center-table td .badge.bg-warning.text-dark { color: #8a3d00 !important; }
 html[data-lg-theme="light"] .orders-center-table th.ts-th .ts-arrow { opacity: 1 !important; }
+/* světlý vzhled: aktivní položka v menu filtrů (Stav / Technik / …) — globální modrá
+   rgba(10,132,255,.92) s bílým textem jen 3,32 : 1 → #0a5fc2 (6,1 : 1, při najetí 4,9 : 1) */
+html[data-lg-theme="light"] .orders-status-filter .crm-filter-dd-menu .dropdown-item.crm-filter-dd-item.active,
+html[data-lg-theme="light"] .orders-status-filter .crm-filter-dd-menu .dropdown-item.crm-filter-dd-item:active { background: #0a5fc2 !important; color: #fff !important; }
 /* světlý vzhled: odkazy v řádku (č. zakázky, telefon, e-mail) — globální #0A66CC měl na tónu
    řádku při najetí myší jen 4,1–4,4 : 1 → o stupeň tmavší modrá (≥ 5,2 : 1 na všech tónech) */
 html[data-lg-theme="light"] .orders-table-wrap .orders-center-table tbody tr.order-row > td a:not(.btn):not(.dropdown-item):not(:hover) { color: #0055b8 !important; }
