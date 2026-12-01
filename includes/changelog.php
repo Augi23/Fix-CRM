@@ -15,6 +15,16 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.8.3',
+        'date' => '2026-12-01',
+        'time' => '22:05',
+        'title' => 'Zákaznický displej: karta produktu ve stylu Apple Liquid Glass',
+        'items' => [
+            '<b>Karta produktu je ze skla</b> jako v iOS 26: tmavě tónované matné sklo se světlým okrajem a odleskem, na Chrome i se skutečným lomem světla na hraně (jinde čisté matné sklo). Text zůstává čitelný na dálku.',
+            '<b>Za kartou pomalu plyne barevná záře v barvě produktu</b> — modrý iPhone svítí modře, zlatý teple; šedé a černé kusy mají firemní tyrkysovou. Cena je ve skleněné „pilulce“, karta se objevuje plynulým vyjetím.',
+        ],
+    ],
+    [
         'version' => '4.8.2',
         'date' => '2026-12-01',
         'time' => '19:25',

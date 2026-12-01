@@ -69,19 +69,57 @@ if ($preview === '') {
      karta sedí NATVRDO v levém spodním rohu (absolutně — nezávisle na flexu) */
   #vIdle.adOn .brand, #vIdle.adOn #idleClaim { display: none; }
   #vIdle.adOn { gap: 0; }
-  #vIdle.adOn #adCard { position: absolute; left: 3vw; bottom: 5vh; margin: 0; max-width: 46vw; }
-  #adCard { display: none; align-items: center; gap: 2.5vw;
-            background: var(--panel); border: 1px solid var(--line); border-radius: 28px;
-            padding: 4vh 2.5vw; max-width: 56vw;
-            opacity: 0; transition: opacity .6s ease; }
-  #adCard.show { opacity: 1; }
-  #adImg { height: 30vh; max-width: 24vw; object-fit: contain; border-radius: 18px; }
+  #vIdle.adOn #adCard { position: absolute; left: 3vw; bottom: 5vh; margin: 0; max-width: 48vw; }
+
+  /* ── Apple Liquid Glass karta (v4.8.3) ─────────────────────────────────────
+     Vrstvy: barevná aura (#adAura, barva z fotky produktu) → skleněná karta
+     (.liquid-glass: lom světla přes SVG mapu v Chromiu, jinde matné sklo)
+     → obsah. Sklo je tmavě tónované, aby text zůstal čitelný na dálku. */
+  #adAura { position: absolute; inset: 0; pointer-events: none; z-index: 0; opacity: 0; transition: opacity 1.2s ease; }
+  #vIdle.adOn #adAura { opacity: 1; }
+  .orb { position: absolute; border-radius: 50%; will-change: transform;
+         background: radial-gradient(circle at 50% 50%, var(--oc) 0%, transparent 66%);
+         transition: background 1.4s ease; }
+  .orb.o1 { --oc: rgba(var(--a1, 46,208,235), .55); width: 44vw; height: 44vw; left: -10vw; bottom: 12vh; animation: drift1 22s ease-in-out infinite alternate; }
+  .orb.o2 { --oc: rgba(var(--a2, 10,132,255), .45); width: 38vw; height: 38vw; left: 30vw; bottom: -14vh; animation: drift2 27s ease-in-out infinite alternate; }
+  .orb.o3 { --oc: rgba(var(--a1, 46,208,235), .22); width: 30vw; height: 30vw; left: 58vw; top: 6vh;  animation: drift1 31s ease-in-out infinite alternate-reverse; }
+  @keyframes drift1 { from { transform: translate(0,0) scale(1); } to { transform: translate(6vw,-5vh) scale(1.12); } }
+  @keyframes drift2 { from { transform: translate(0,0) scale(1.05); } to { transform: translate(-7vw,4vh) scale(.92); } }
+  @media (prefers-reduced-motion: reduce) { .orb { animation: none; } }
+
+  .liquid-glass { position: relative; border-radius: var(--lg-radius, 36px); isolation: isolate;
+                  box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 2px var(--lg-outer-shadow-blur, 24px) rgba(0,0,0,.25); }
+  .liquid-glass::before { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: inherit; pointer-events: none;
+                  box-shadow: inset 0 0 var(--lg-shadow-blur, 20px) var(--lg-shadow-spread, -5px) var(--lg-shadow-color, rgba(255,255,255,.45)),
+                              inset 0 1px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(255,255,255,.06);
+                  background-color: rgba(var(--lg-tint-color, 13,17,23), var(--lg-tint-opacity, .34)); }
+  .liquid-glass::after { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; isolation: isolate;
+                  backdrop-filter: var(--lg-filter, blur(22px) saturate(1.7));
+                  -webkit-backdrop-filter: var(--lg-filter, blur(22px) saturate(1.7)); }
+  /* odlesk na horní hraně skla (jako na iOS 26) */
+  #adSheen { position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none;
+             background: linear-gradient(135deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,.04) 28%, transparent 46%); }
+  #adCard > * { position: relative; z-index: 3; }
+  #adCard > #adSheen { position: absolute; z-index: 2; }
+  #adCard { display: none; align-items: center; gap: 2.4vw; border-radius: 36px;
+            padding: 3.6vh 2.6vw 3.6vh 2vw; max-width: 56vw;
+            opacity: 0; transform: translateY(1.6vh) scale(.985);
+            transition: opacity .7s cubic-bezier(.2,.8,.2,1), transform .8s cubic-bezier(.2,.8,.2,1); }
+  #adCard.show { opacity: 1; transform: none; }
+  #adImg { height: 30vh; max-width: 22vw; object-fit: contain; border-radius: 18px;
+           filter: drop-shadow(0 2.2vh 2.6vh rgba(0,0,0,.5)); }
   #adTitle { font-size: 2.3vw; font-weight: 800; line-height: 1.2; }
   /* parametry: každý údaj na vlastním řádku (v4.8.2) — čitelné na dálku od pultu */
-  #adSpecs { margin-top: 1.4vh; font-size: 1.55vw; line-height: 1.5; color: #d9dee7; font-weight: 500; }
+  #adSpecs { margin-top: 1.4vh; font-size: 1.55vw; line-height: 1.5; color: rgba(255,255,255,.84); font-weight: 500; }
   #adSpecs div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #adCard > div { min-width: 0; }   /* jinak dlouhý řádek roztáhne kartu místo „…“ */
-  #adPrice { color: var(--cyan); font-size: 3.4vw; font-weight: 900; margin-top: 2vh; letter-spacing: .01em; }
+  /* cena ve skleněné „pilulce" */
+  #adPrice { display: inline-block; color: #fff; font-size: 3vw; font-weight: 900; margin-top: 2.2vh; letter-spacing: .01em;
+             padding: .7vh 1.4vw .9vh; border-radius: 999px;
+             background: linear-gradient(180deg, rgba(var(--a1, 46,208,235), .34), rgba(var(--a1, 46,208,235), .16));
+             border: 1px solid rgba(255,255,255,.22);
+             box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 .8vh 2.4vh rgba(0,0,0,.25);
+             text-shadow: 0 1px 2px rgba(0,0,0,.35); transition: background 1.2s ease; }
 
   /* ── FORMULÁŘ ── */
   /* nižší monitor (768 px) + firemní pole: karta je vyšší než obrazovka a body má
@@ -141,7 +179,9 @@ if ($preview === '') {
   <img id="idleLogo" src="assets/img/applefix-logo.png" alt="AppleFix">
   <div class="brand">APPLE<span class="fx">⌁</span>FIX</div>
   <div id="idleClaim">servis se vším všudy</div>
+  <div id="adAura"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div></div>
   <div id="adCard">
+    <div id="adSheen"></div>
     <img id="adImg" alt="">
     <div>
       <div id="adTitle"></div>
@@ -287,6 +327,31 @@ if ($preview === '') {
     for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
     return a;
   }
+  // Barva aury za sklem = převládající SYTÁ barva fotky produktu (modrý iPhone → modrá
+  // záře, zlatý → teplá). Šedé/bílé/černé produkty nechají firemní tyrkysovou.
+  function tintFromImage(img) {
+    var a1 = '46,208,235', a2 = '10,132,255';
+    try {
+      var c = document.createElement('canvas'), n = 48; c.width = n; c.height = n;
+      var x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, n, n);
+      var d = x.getImageData(0, 0, n, n).data, r = 0, g = 0, b = 0, w = 0;
+      for (var i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 128) continue;
+        var mx = Math.max(d[i], d[i+1], d[i+2]), mn = Math.min(d[i], d[i+1], d[i+2]);
+        var sat = mx ? (mx - mn) / mx : 0;
+        if (sat < .28 || mx < 60) continue;           // šedá, bílá, černá — nepočítat
+        var k = sat * sat; r += d[i] * k; g += d[i+1] * k; b += d[i+2] * k; w += k;
+      }
+      if (w > 4) {
+        r /= w; g /= w; b /= w;
+        var m = 235 / Math.max(r, g, b, 1);          // rozjasnit na zářivou barvu
+        a1 = [r, g, b].map(function (v) { return Math.min(255, Math.round(v * m)); }).join(',');
+        a2 = [r * .55 + 10, g * .55 + 60, b * .55 + 120].map(function (v) { return Math.min(255, Math.round(v * m * .9)); }).join(',');
+      }
+    } catch (e) { /* cizí doména bez CORS → firemní barvy */ }
+    var st = document.getElementById('vIdle').style;
+    st.setProperty('--a1', a1); st.setProperty('--a2', a2);
+  }
   // cena po česku jako na cenovce v obchodě: 20.000,-
   function fmtAd(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',-'; }
   function nextAd() {
@@ -301,6 +366,7 @@ if ($preview === '') {
     adCard.classList.remove('show');
     setTimeout(function () {
       adImg.src = p.image; adTitle.textContent = p.title;
+      adImg.onload = function () { tintFromImage(adImg); };
       adSpecs.textContent = '';
       (p.lines || []).forEach(function (l) {
         var d = document.createElement('div'); d.textContent = l; adSpecs.appendChild(d);
@@ -316,10 +382,10 @@ if ($preview === '') {
       products = [
         { title: 'MacBook Pro 14″ M2 Max (2023)', price: 20000,
           lines: ['12 core CPU / 30 core GPU', '32 GB RAM', '512 GB SSD', 'Space Gray', 'Stav A', 'Baterie 91 %'],
-          image: 'https://placehold.co/480x480/101319/2ed0eb?text=MacBook' },
+          image: 'https://admin.applefix.cloud/media/products/macbook-pro-14-space-gray-model.png' },
         { title: 'iPhone 15 Pro', price: 21990,
           lines: ['128 GB', 'Natural Titanium', 'Stav A', 'Baterie 96 %'],
-          image: 'https://placehold.co/480x480/101319/2ed0eb?text=iPhone' }
+          image: 'https://admin.applefix.cloud/media/products/iphone_12_white-model.png' }
       ];
       adIx = 0; nextAd(); return;
     }
@@ -364,6 +430,19 @@ if ($preview === '') {
     else apply(PREVIEW, {});
   }
 })();
+</script>
+<script type="module">
+  // Apple Liquid Glass (fyzikální lom přes SVG displacement mapu; Safari/Firefox → matné sklo)
+  import { attachLiquidGlass } from './assets/js/lg-lens.js?v=1';
+  var card = document.getElementById('adCard');
+  if (card) {
+    attachLiquidGlass(card, {
+      radius: 36, thickness: 70, bezel: 30, ior: 2.4, scaleRatio: 1.0, blur: 7,
+      specularOpacity: .6, specularSaturation: 6,
+      tintColor: '#0d1117', tintOpacity: 34,
+      shadowColor: '#ffffff', shadowBlur: 18, shadowSpread: -6, outerShadowBlur: 30,
+    });
+  }
 </script>
 </body>
 </html>
