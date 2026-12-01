@@ -15,6 +15,19 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.8.0',
+        'date' => '2026-12-01',
+        'time' => '19:05',
+        'title' => 'Faktury odchází klientovi jako PDF v příloze e-mailu',
+        'items' => [
+            '<b>Faktura, dobropis i upomínka</b> se klientovi posílají jako <b>PDF příloha</b> (např. <code>Faktura_2026901.pdf</code>) — stejný vzhled jako tisk, česká diakritika, jedna stránka A4. Klient si ji uloží nebo přepošle účetní jako běžný doklad.',
+            '<b>Text e-mailu</b> je krátký průvodní dopis v jazyce klienta (čeština / angličtina): číslo dokladu, částka, splatnost, u zaplacené „Uhrazeno“. Pod ním zůstává blok <b>Platba převodem</b> s číslem účtu, VS a <b>QR platbou</b>. Upomínka má nahoře upozornění na nezaplacenou částku a fakturu znovu v příloze.',
+            '<b>QR platba je i přímo v PDF</b> u nezaplacené faktury převodem — klient ji naskenuje z papíru i z obrazovky.',
+            '<b>Tlačítko „Stáhnout PDF“</b> v náhledu faktury (vedle Tisk) — PDF stáhne kdokoli, kdo fakturu smí vidět.',
+            'Pojistka: kdyby PDF z jakéhokoli důvodu nevzniklo, faktura odejde jako dřív (celá v textu e-mailu) a do logu serveru se zapíše proč — klient o doklad nepřijde.',
+        ],
+    ],
+    [
         'version' => '4.7.15',
         'date' => '2026-12-01',
         'time' => '13:35',

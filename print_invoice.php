@@ -72,6 +72,9 @@ $S = function (string $key, string $def = '') use ($__supIsIco) {
 if (!function_exists('_l')) {
     function _l($key) { global $target_lang; return __($key, $target_lang); }
 }
+// PDF režim (v4.8.0, includes/invoice_pdf.php): stejná faktura vykreslená na serveru
+// Dompdfem — bez tlačítek, QR jako obrázek (JS se v PDF nespouští), bez „papíru" kolem.
+$__afxPdf = !empty($GLOBALS['__afxInvoicePdf']);
 ?>
 <!DOCTYPE html>
 <html lang="<?php echo htmlspecialchars($target_lang); ?>">
@@ -102,11 +105,15 @@ if (!function_exists('_l')) {
         .items-table td { border: 1px solid #000; padding: 6px; }
         .text-right { text-align: right; }
 
-        .totals-section { display: flex; justify-content: flex-end; align-items: flex-start; }
-        .vat-summary-table { width: 50%; border-collapse: collapse; margin-bottom: 20px; margin-right: 20px; }
+        /* tabulkové rozložení (ne flex) — stejně v prohlížeči i v PDF (Dompdf flex neumí) */
+        .totals-section { width: 100%; border-collapse: collapse; }
+        .totals-section td { vertical-align: top; padding: 0; }
+        .totals-section .totals-left { padding-right: 20px; }
+        .totals-section .totals-right { width: 40%; }
+        .vat-summary-table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
         .vat-summary-table th, .vat-summary-table td { border: 1px solid #000; padding: 5px; font-size: 10px; }
         
-        .grand-total-box { border: 2px solid #000; padding: 15px; width: 40%; text-align: right; background: #f9f9f9; }
+        .grand-total-box { border: 2px solid #000; padding: 15px; text-align: right; background: #f9f9f9; }
         .grand-label { font-size: 10px; text-transform: uppercase; margin-bottom: 5px; font-weight: bold; }
         .grand-value { font-size: 20px; font-weight: bold; }
 
@@ -120,13 +127,33 @@ if (!function_exists('_l')) {
             .page { margin: 0; border: none; padding: 10mm; box-shadow: none; }
         }
     </style>
+    <?php if ($__afxPdf): ?>
+    <style>
+        @page { margin: 12mm 13mm; }
+        body { background: #fff; }
+        .page { width: auto; min-height: 0; padding: 0; margin: 0; border: none; box-shadow: none; }
+        .no-print { display: none; }
+        .items-table td.text-right, .items-table th.text-right,
+        .vat-summary-table td.text-right { white-space: nowrap; }
+        /* absolutní pozice podpisu Dompdf posílal na 2. stránku → obyčejný tok */
+        .signatures { height: auto; margin-top: 30px; page-break-inside: avoid; }
+        .signatures > div:first-child { margin-top: 0 !important; float: left; padding-top: 30px; }
+        .signature-box { position: static; float: right; }
+        .signatures:after { content: ""; display: block; clear: both; }
+    </style>
+    <?php endif; ?>
 </head>
 <body>
 
+<?php if (!$__afxPdf): ?>
 <div class="no-print" style="text-align: center; margin: 20px;">
     <button onclick="window.print()" style="padding: 10px 20px; cursor: pointer; background: #007bff; color: white; border: none; border-radius: 4px;"><?php echo _l('print_btn'); ?></button>
+    <?php if (!defined('INVOICE_DOC_EMBED')): ?>
+    <a href="api/invoice_pdf.php?id=<?php echo (int)$invoice['id']; ?>&amp;dl=1<?php echo isset($_GET['lang']) ? '&amp;lang=' . rawurlencode((string)$target_lang) : ''; ?>" target="_blank" rel="noopener" style="padding: 10px 20px; text-decoration: none; background: #b0142e; color: white; border-radius: 4px; margin-left: 10px;"><?php echo $target_lang === 'en' ? 'Download PDF' : 'Stáhnout PDF'; ?></a>
+    <?php endif; ?>
     <a href="accounting.php" style="padding: 10px 20px; text-decoration: none; background: #6c757d; color: white; border-radius: 4px; margin-left: 10px;"><?php echo _l('back'); ?></a>
 </div>
+<?php endif; ?>
 
 <div class="page">
     <table class="header-table">
@@ -252,7 +279,7 @@ if (!function_exists('_l')) {
     // ── QR PLATBA (standard ČBA SPAYD) — jen u nezaplacených převodních faktur,
     //    ne v e-mail embedu (externí skript by mailový klient nenačetl)
     $__qrSpayd = '';
-    if (!defined('INVOICE_DOC_EMBED')
+    if ((!defined('INVOICE_DOC_EMBED') || $__afxPdf)
         && (string)($invoice['invoice_type'] ?? 'invoice') === 'invoice'   // ne dobropis
         && in_array((string)$invoice['status'], ['issued', 'overdue'], true)   // ne draft/paid/cancelled
         && !in_array((string)$invoice['payment_method'], ['cash', 'card', 'cod'], true)) {
@@ -273,7 +300,20 @@ if (!function_exists('_l')) {
     </div>
     <?php endif; ?>
 
-    <?php if ($__qrSpayd !== ''): ?>
+    <?php $__qrImg = ($__afxPdf && $__qrSpayd !== '' && function_exists('crmQrSvgDataUri')) ? crmQrSvgDataUri($__qrSpayd) : ''; ?>
+    <?php if ($__afxPdf): ?>
+    <?php if ($__qrImg !== ''): ?>
+    <table style="width:100%;border-collapse:separate;margin:10px 0 14px;border:1px solid #e0e0e0;border-radius:8px;">
+        <tr>
+            <td style="width:110px;padding:8px 10px;vertical-align:middle;"><img src="<?php echo $__qrImg; ?>" style="width:100px;height:100px;" alt="QR"></td>
+            <td style="padding:8px 10px 8px 4px;vertical-align:middle;">
+                <div style="font-weight:bold;font-size:12px;"><?php echo _l('inv_qr_payment'); ?></div>
+                <div style="font-size:9px;color:#666;"><?php echo _l('inv_qr_hint'); ?></div>
+            </td>
+        </tr>
+    </table>
+    <?php endif; ?>
+    <?php elseif ($__qrSpayd !== ''): ?>
     <div style="display:flex;align-items:center;gap:14px;margin:10px 0 4px;padding:10px 12px;border:1px solid #e0e0e0;border-radius:8px;">
         <div id="qrPlatba" style="line-height:0;"></div>
         <div>
@@ -338,7 +378,7 @@ if (!function_exists('_l')) {
         </tbody>
     </table>
 
-    <div class="totals-section">
+    <table class="totals-section"><tr><td class="totals-left">
         <?php if ($is_vat_payer && !empty($vat_summary)): ?>
         <table class="vat-summary-table">
             <thead>
@@ -361,16 +401,16 @@ if (!function_exists('_l')) {
             </tbody>
         </table>
         <?php else: ?>
-            <div style="flex: 1; font-weight: bold; font-size: 12px; color: #666;">
+            <div style="font-weight: bold; font-size: 12px; color: #666;">
                 <?php echo _l('inv_non_vat_payer'); ?>
             </div>
         <?php endif; ?>
-
+        </td><td class="totals-right">
         <div class="grand-total-box">
             <div class="grand-label"><?php echo $__isCredit ? _l('inv_credit_refund') : _l('inv_total_due'); ?></div>
             <div class="grand-value"><?php echo $__sgn . number_format($invoice['total_amount'], 2, ',', ' ') . ' ' . $invoice['currency']; ?></div>
         </div>
-    </div>
+    </td></tr></table>
 
     <div class="footer-note">
         <?php if (!$is_vat_payer): ?>

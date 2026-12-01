@@ -6545,8 +6545,10 @@ function crmEnsureOrderInvoice(int $orderId, string $paymentMethod = 'bank_trans
     }
 }
 
-/** Pošle klientovi fakturu e-mailem (HTML = print_invoice.php v embed módu)
- *  + blok „Platba převodem" s QR platbou (SPAYD) jako v e-shopových e-mailech. */
+/** Pošle klientovi fakturu e-mailem. Od v4.8.0 je faktura PŘÍLOHA PDF (includes/invoice_pdf.php)
+ *  a tělo mailu je krátký průvodní dopis + blok „Platba převodem" s QR platbou (SPAYD).
+ *  Když PDF nejde vytvořit, odejde faktura postaru jako HTML v těle (print_invoice.php
+ *  v embed módu) — doklad se klientovi nesmí ztratit kvůli knihovně. */
 function crmSendInvoiceEmail(int $invoiceId, ?string $toOverride = null, bool $reminder = false): array {
     global $pdo;
     afxEnsureInvoiceSupplierColumn();
@@ -6579,18 +6581,29 @@ function crmSendInvoiceEmail(int $invoiceId, ?string $toOverride = null, bool $r
     $items = $it->fetchAll();
     $is_vat_payer = $invoice['is_vat_payer'];
 
-    if (!defined('INVOICE_DOC_EMBED')) { define('INVOICE_DOC_EMBED', true); }
     // doklad se posílá v JAZYCE KLIENTA — _l() v print_invoice.php čte $target_lang
     // přes global, takže lokální proměnná uvnitř funkce by mu byla k ničemu
     // a mail by odešel v jazyce toho, kdo zrovna klikl.
     global $target_lang;
     $target_lang = crmCustomerDocLang((string)($invoice['preferred_language'] ?? 'cs'));
-    ob_start();
-    include __DIR__ . '/../print_invoice.php';
-    $html = ob_get_clean();
+    $__docLang = $target_lang;
+
+    // Faktura jako PDF příloha (v4.8.0); při selhání postaru HTML v těle mailu.
+    require_once __DIR__ . '/invoice_pdf.php';
+    [$__pdfOk, $__pdfData, $__pdfName] = crmInvoicePdfRender($invoiceId, $__docLang);
+    $target_lang = $__docLang;
+    $html = '';
+    if (!$__pdfOk) {
+        error_log('crmSendInvoiceEmail #' . $invoiceId . ': PDF nevzniklo, posílám HTML — ' . $__pdfData);
+        if (!defined('INVOICE_DOC_EMBED')) { define('INVOICE_DOC_EMBED', true); }
+        ob_start();
+        include __DIR__ . '/../print_invoice.php';
+        $html = ob_get_clean();
+    }
 
     // QR platba (jen u převodu a nezaplacené faktury) — stejný vzor jako e-shop.
     // Dobropis = peníze jdou KLIENTOVI, QR výzva k platbě k němu nepatří (v4.1.1).
+    $qrBlock = '';
     if (!in_array((string)$invoice['payment_method'], ['cash', 'card', 'cod'], true)
         && (string)$invoice['status'] !== 'paid'
         && (string)($invoice['invoice_type'] ?? 'invoice') !== 'credit_note') {
@@ -6612,9 +6625,11 @@ function crmSendInvoiceEmail(int $invoiceId, ?string $toOverride = null, bool $r
                 . '<img src="' . $qrUrl . '" width="108" height="108" alt="QR platba" style="display:block;border:0;width:108px;height:108px;"></div>'
                 . '<div style="font-size:11px;color:#86868b;text-align:center;padding-top:8px;">QR&nbsp;platba</div>'
                 . '</td></tr></table></div>';
-            $html = (stripos($html, '</body>') !== false)
-                ? str_ireplace('</body>', $qrBlock . '</body>', $html)
-                : $html . $qrBlock;
+            if (!$__pdfOk) {
+                $html = (stripos($html, '</body>') !== false)
+                    ? str_ireplace('</body>', $qrBlock . '</body>', $html)
+                    : $html . $qrBlock;
+            }
         }
     }
 
@@ -6636,11 +6651,18 @@ function crmSendInvoiceEmail(int $invoiceId, ?string $toOverride = null, bool $r
             . '<strong>Dobrý den,</strong><br>evidujeme, že faktura <strong>' . e((string)$invoice['invoice_number']) . '</strong> se splatností <strong>'
             . e(date('d.m.Y', strtotime((string)$invoice['date_due']))) . '</strong> zatím není uhrazená (zbývá <strong>' . e(formatMoney($rest)) . '</strong>). '
             . 'Prosíme o úhradu podle údajů níže. Pokud jste již zaplatili, považujte prosím tuto zprávu za bezpředmětnou — děkujeme.</div>';
-        $html = (stripos($html, '<body') !== false)
-            ? preg_replace('/(<body[^>]*>)/i', '$1' . $notice, $html, 1)
-            : $notice . $html;
+        if (!$__pdfOk) {
+            $html = (stripos($html, '<body') !== false)
+                ? preg_replace('/(<body[^>]*>)/i', '$1' . $notice, $html, 1)
+                : $notice . $html;
+        }
     }
-    [$ok, $msg] = smtpSendMail($to, $subject, $html);
+    $__attachment = null;
+    if ($__pdfOk) {
+        $html = crmInvoiceCoverEmailHtml($invoice, $__docLang, $supName, $qrBlock, $reminder ? $notice : '');
+        $__attachment = ['filename' => $__pdfName, 'mime' => 'application/pdf', 'data' => $__pdfData];
+    }
+    [$ok, $msg] = smtpSendMail($to, $subject, $html, $__attachment);
     if ($ok && $reminder) {
         try {
             foreach (['reminded_at' => 'reminded_at DATETIME NULL DEFAULT NULL', 'reminder_count' => 'reminder_count INT NOT NULL DEFAULT 0'] as $__c => $__ddl) {
