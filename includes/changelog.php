@@ -7,9 +7,22 @@
  * podle DATA A ČASU (viz konec souboru). Bez toho se pořadí rozsypalo, kdykoli
  * na CRM pracovaly dvě relace naráz — každá si připsala svůj záznam nahoru a
  * seznam pak skákal (3.38.5 → 3.39.1 → 3.38.4).
+ *
+ * DATUM A ČAS: zobrazuje se čas commitu verze z gitu (viz konec souboru),
+ * ruční 'date'/'time' jsou jen záloha. Když je píšeš, zjisti skutečný čas
+ * příkazem `date` — nikdy neodhaduj a nepiš čas v budoucnosti.
  */
 return (static function (): array {
 $entries = [
+    [
+        'version' => '4.7.14',
+        'date' => '2026-12-01',
+        'time' => '12:41',
+        'title' => 'Historie úprav: skutečné datum a čas vydání',
+        'items' => [
+            '<b>Datum a čas u verzí</b> se teď berou ze skutečného okamžiku vydání (z GitHubu), ne z ručně psaného údaje. Dřív u některých verzí stál čas v budoucnosti (např. 4.7.10 „02.12. 02:00“, ve skutečnosti 01.12. 11:00) a historie se podle něj řadila špatně.',
+        ],
+    ],
     [
         'version' => '4.7.13',
         'date' => '2026-12-02',
@@ -6174,6 +6187,40 @@ $entries = [
         ],
     ],
 ];
+
+// Datum a čas verze bereme ze SKUTEČNÉHO commitu v gitu, ne z ručně psaných
+// 'date'/'time'. Relace si je dopisovaly odhadem a v historii pak stály verze
+// „zítra ve 2:00" (1. 12. 2026: 4.7.10 → 02.12. 02:00, ve skutečnosti 01.12. 11:00).
+// Rozhoduje NEJSTARŠÍ commit, jehož předmět začíná číslem verze (= vydání).
+// Ruční 'date'/'time' zůstávají jen jako záloha (verze bez commitu, git nedostupný).
+// Mezipaměť v tmp, klíč = mtime tohoto souboru (mění se s každým vydáním).
+$gitTimes = (static function (): array {
+    $root = dirname(__DIR__);
+    if (!is_dir($root . '/.git') || !function_exists('exec')) { return []; }
+    $key = (string)@filemtime(__FILE__);
+    $cache = rtrim(sys_get_temp_dir(), '/') . '/fixcrm-changelog-times-' . md5($root) . '.json';
+    $c = @json_decode((string)@file_get_contents($cache), true);
+    if (is_array($c) && ($c['key'] ?? '') === $key && is_array($c['map'] ?? null)) { return $c['map']; }
+    $out = []; $code = 0;
+    @exec('git -c ' . escapeshellarg('safe.directory=*') . ' -C ' . escapeshellarg($root)
+        . ' log --format=%ct%x09%s -n 5000 2>/dev/null', $out, $code);
+    if ($code !== 0) { return []; }
+    $map = [];
+    foreach ($out as $line) {   // git log jde od nejnovějšího → přepisem zůstane nejstarší
+        [$ts, $subj] = array_pad(explode("\t", $line, 2), 2, '');
+        if (preg_match('/^v?(\d+\.\d+(?:\.\d+)?)\b/', $subj, $m)) { $map[$m[1]] = (int)$ts; }
+    }
+    @file_put_contents($cache, json_encode(['key' => $key, 'map' => $map]), LOCK_EX);
+    return $map;
+})();
+foreach ($entries as &$en) {
+    $v = (string)($en['version'] ?? '');
+    if ($v !== '' && !empty($gitTimes[$v])) {
+        $en['date'] = date('Y-m-d', $gitTimes[$v]);
+        $en['time'] = date('H:i', $gitTimes[$v]);
+    }
+}
+unset($en);
 
 // Seřadit sestupně podle data a času. PHP 8 řadí stabilně, takže záznamy se
 // shodným časem si zachovají pořadí ze souboru (novější zapsaný výš zůstane výš).
