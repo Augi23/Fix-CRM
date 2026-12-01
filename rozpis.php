@@ -1,7 +1,8 @@
 <?php
 /**
- * ROZPIS SLUŽEB NA PRODEJNĚ — týdenní přehled, do kterého se zaměstnanci
- * zapisují sami. Pravidla a oprávnění drží rozpis/lib.php.
+ * ROZPIS SLUŽEB NA PRODEJNĚ — přehled dvou týdnů, do kterého se zaměstnanci
+ * zapisují sami (dva týdny dopředu, uzávěrka týdne v sobotu před ním).
+ * Pravidla a oprávnění drží rozpis/lib.php.
  */
 require_once 'includes/config.php';
 require_once 'includes/functions.php';
@@ -26,9 +27,11 @@ if (!$branches) {
 $branchId = (int)($_GET['b'] ?? 0);
 if (!$branchId || !afxShiftCanSeeBranch($branchId)) { $branchId = (int)$branches[0]['id']; }
 
-$monday   = afxShiftMonday((string)($_GET['t'] ?? date('Y-m-d', strtotime('+1 day'))));
-$days     = afxShiftWeekDays($monday);
-$entries  = afxShiftEntries($branchId, $days[0], $days[6]);
+// Bez výběru se ukážou dva nejbližší týdny, na které se ještě dá zapsat.
+$monday   = afxShiftMonday((string)($_GET['t'] ?? afxShiftFirstOpenMonday()));
+$monday2  = (new DateTimeImmutable($monday))->modify('+7 day')->format('Y-m-d');
+$weeks    = [afxShiftWeekDays($monday), afxShiftWeekDays($monday2)];
+$entries  = afxShiftEntries($branchId, $weeks[0][0], $weeks[1][6]);
 $staff    = afxShiftStaff($branchId);
 $hours    = afxShiftOpeningHours($branchId);
 $meTech   = afxShiftCurrentTechId();
@@ -42,25 +45,28 @@ $link = static fn(array $q): string => 'rozpis.php?' . http_build_query($q);
 $dayNames  = ['Pondělí', 'Úterý', 'Středa', 'Čtvrtek', 'Pátek', 'Sobota', 'Neděle'];
 $dayShort  = ['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne'];
 
-/** Odpracované minuty za týden podle člověka — na souhrn dole. */
-$weekMinutes = [];
-foreach ($entries as $list) {
-    foreach ($list as $e) {
-        $m = (strtotime((string)$e['time_to']) - strtotime((string)$e['time_from'])) / 60;
-        $k = (int)$e['tech_id'];
-        $weekMinutes[$k] = ($weekMinutes[$k] ?? 0) + max(0, (int)$m);
+/** Odpracované minuty za týden podle člověka — souhrn pod každým týdnem. */
+$weekMinutesOf = static function (array $days) use ($entries): array {
+    $out = [];
+    foreach ($days as $d) {
+        foreach ($entries[$d] ?? [] as $e) {
+            $m = (strtotime((string)$e['time_to']) - strtotime((string)$e['time_from'])) / 60;
+            $k = (int)$e['tech_id'];
+            $out[$k] = ($out[$k] ?? 0) + max(0, (int)$m);
+        }
     }
-}
-arsort($weekMinutes);
+    arsort($out);
+    return $out;
+};
 
-/** Pro dialog zápisu: otvírací doba a kdo je kdy zapsaný (časová osa, návrh díry). */
+/** Pro dialog zápisu: otvírací doba a kdo je kdy zapsaný (časová osa, návrh díry) — oba týdny. */
 $rzDays = [];
-foreach ($days as $i => $d) {
+foreach (array_merge($weeks[0], $weeks[1]) as $d) {
     $cov = afxShiftCoverage($branchId, $d, $entries[$d] ?? []);
     $rzDays[$d] = [
         'open'    => $cov['open'],
         'hours'   => $cov['hours'],
-        'label'   => $dayNames[$i] . ' ' . date('j. n.', strtotime($d)),
+        'label'   => $dayNames[(int)date('N', strtotime($d)) - 1] . ' ' . date('j. n.', strtotime($d)),
         'canSelf' => afxShiftDayOpen($d)[0],
         'entries' => array_map(static fn($e) => [
             'id' => (int)$e['id'], 'tech' => (int)$e['tech_id'], 'name' => (string)($e['tech_name'] ?? '—'),
@@ -70,7 +76,6 @@ foreach ($days as $i => $d) {
     ];
 }
 $rzStaff = array_map(static fn($s) => ['id' => (int)$s['id'], 'name' => (string)$s['name']], $staff);
-
 ?>
 
 <div class="container-fluid px-3 px-md-4 py-4 rz">
@@ -105,6 +110,7 @@ $rzStaff = array_map(static fn($s) => ['id' => (int)$s['id'], 'name' => (string)
                 <a class="btn btn-sm btn-outline-light" href="<?php echo e($link(['b' => $branchId, 't' => $prev])); ?>"
                    aria-label="Předchozí týden"><i class="fas fa-chevron-left"></i></a>
                 <a class="btn btn-sm btn-outline-light" href="<?php echo e($link(['b' => $branchId, 't' => date('Y-m-d')])); ?>">Tento týden</a>
+                <a class="btn btn-sm btn-outline-info" href="<?php echo e($link(['b' => $branchId])); ?>" title="Dva nejbližší týdny, na které se ještě dá zapsat">K zápisu</a>
                 <a class="btn btn-sm btn-outline-light" href="<?php echo e($link(['b' => $branchId, 't' => $next])); ?>"
                    aria-label="Další týden"><i class="fas fa-chevron-right"></i></a>
             </div>
@@ -112,14 +118,28 @@ $rzStaff = array_map(static fn($s) => ['id' => (int)$s['id'], 'name' => (string)
 
         <div class="small text-white-50 mt-3 d-flex flex-wrap gap-3">
             <span><i class="fas fa-calendar me-1"></i>
-                <?php echo date('j. n.', strtotime($days[0])) . ' – ' . date('j. n. Y', strtotime($days[6])); ?></span>
-            <span><i class="fas fa-lock me-1"></i>Zapsat se jde nejpozději do <b>půlnoci předchozího dne</b>.</span>
+                <?php echo date('j. n.', strtotime($weeks[0][0])) . ' – ' . date('j. n. Y', strtotime($weeks[1][6])); ?></span>
+            <span><i class="fas fa-lock me-1"></i>Na týden se zapisuj nejpozději do <b>soboty předchozího týdne</b>. Zapsat se jde až dva týdny dopředu.</span>
             <span><i class="fas fa-bell me-1"></i>Před směnou ti přijde připomínka — předstih si nastavíš v <a href="upozorneni.php" class="link-info">Upozorněních</a>.</span>
             <?php if ($canOther): ?><span class="text-info"><i class="fas fa-user-shield me-1"></i>Jako vedení můžeš zapisovat i za ostatní a po uzávěrce.</span><?php endif; ?>
         </div>
     </div>
 
+    <?php foreach ($weeks as $days):
+        $weekMinutes = $weekMinutesOf($days);
+        [$weekOpen] = afxShiftDayOpen($days[0]);
+        $deadlineSat = afxShiftDeadlineSaturday($days[0]);
+        $isNowWeek = ($today >= $days[0] && $today <= $days[6]);
+    ?>
     <!-- ── Týden ─────────────────────────────────────────────────────────── -->
+    <div class="rz-weekhead d-flex flex-wrap align-items-baseline gap-2 mt-2">
+        <h5 class="mb-0"><?php echo $isNowWeek ? 'Tento týden' : 'Týden'; ?> <?php echo date('j. n.', strtotime($days[0])) . ' – ' . date('j. n.', strtotime($days[6])); ?></h5>
+        <?php if ($weekOpen): ?>
+            <span class="rz-deadline is-open"><i class="fas fa-pen-to-square me-1"></i>zápis otevřený do soboty <?php echo date('j. n.', strtotime($deadlineSat)); ?></span>
+        <?php else: ?>
+            <span class="rz-deadline"><i class="fas fa-lock me-1"></i>zápis uzavřen v sobotu <?php echo date('j. n.', strtotime($deadlineSat)); ?></span>
+        <?php endif; ?>
+    </div>
     <div class="rz-week mb-4">
         <?php foreach ($days as $i => $d):
             $list = $entries[$d] ?? [];
@@ -233,8 +253,8 @@ $rzStaff = array_map(static fn($s) => ['id' => (int)$s['id'], 'name' => (string)
 
     <!-- ── Souhrn týdne ──────────────────────────────────────────────────── -->
     <?php if ($weekMinutes): ?>
-    <div class="glass-panel border-secondary p-3 p-md-4">
-        <div class="small text-white-50 mb-3"><i class="fas fa-chart-simple me-2"></i>Hodiny v tomhle týdnu</div>
+    <div class="glass-panel border-secondary p-3 p-md-4 mb-5">
+        <div class="small text-white-50 mb-3"><i class="fas fa-chart-simple me-2"></i>Hodiny v týdnu <?php echo date('j. n.', strtotime($days[0])) . ' – ' . date('j. n.', strtotime($days[6])); ?></div>
         <div class="d-flex flex-wrap gap-2">
             <?php foreach ($weekMinutes as $tid => $min):
                 $nm = '';
@@ -249,6 +269,7 @@ $rzStaff = array_map(static fn($s) => ['id' => (int)$s['id'], 'name' => (string)
         </div>
     </div>
     <?php endif; ?>
+    <?php endforeach; ?>
 </div>
 
 <!-- ── Dialog zápisu ─────────────────────────────────────────────────────── -->
@@ -314,25 +335,51 @@ $rzStaff = array_map(static fn($s) => ['id' => (int)$s['id'], 'name' => (string)
 .rz .rz-dow span { font-size: inherit !important; }
 .rz .rz-dow .rz-today-pill { font-size: 12px !important; vertical-align: 2px; margin-left: 4px; }
 .rz .rz-sum { font-size: 12.5px !important; }
+.rz-weekhead h5 { font-weight: 700; }
+.rz .rz-deadline { font-size: 13px !important; color: rgba(255,255,255,.55); }
+.rz .rz-deadline.is-open { color: #43D667; }
 .rz-branch { border: 1px solid rgba(13,202,240,.35); color: rgba(255,255,255,.7); background: transparent; }
 .rz-branch:hover { color: #fff; border-color: #0dcaf0; background: rgba(13,202,240,.1); }
 .rz-branch.is-active { background: #0dcaf0; border-color: #0dcaf0; color: #04222a; font-weight: 700; }
-.rz-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
-@media (max-width: 1400px) { .rz-week { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@media (max-width: 992px)  { .rz-week { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 560px)  { .rz-week { grid-template-columns: minmax(0, 1fr); } }
+/* světlý vzhled: bílý text přepínače poboček a uzávěrky na světlém panelu nebyl vidět */
+html[data-lg-theme="light"] .rz-branch { color: #0a5a6e; border-color: rgba(10,120,150,.45); }
+html[data-lg-theme="light"] .rz-branch:hover { color: #063f4d; border-color: #0a8fb0; background: rgba(13,202,240,.14); }
+html[data-lg-theme="light"] .rz-branch.is-active { color: #04222a; border-color: #0dcaf0; }
+html[data-lg-theme="light"] .rz .rz-deadline { color: rgba(0,0,0,.58); }
+html[data-lg-theme="light"] .rz .rz-deadline.is-open { color: #156c30; }
+/* Počet sloupců podle šířky, kterou rozpis SKUTEČNĚ má (container query), ne
+   podle okna: lupa CRM (crmUiScale) zvětšuje přes zoom na <html>, takže media
+   queries se při ní nemění a při 150–200 % bylo pořád 7 úzkých karet, ze kterých
+   datum přetékalo do vedlejšího dne. Prahy drží kartu aspoň ~145 px a při 100 %
+   na 1440–1920 dál vychází celý týden v jedné řadě. */
+.rz { container-type: inline-size; }
+.rz-week { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 16px; }
+@container (min-width: 440px)  { .rz-week { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 640px)  { .rz-week { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container (min-width: 1300px) { .rz-week { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+@supports not (container-type: inline-size) {
+    .rz-week { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+    @media (max-width: 1400px) { .rz-week { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    @media (max-width: 992px)  { .rz-week { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 560px)  { .rz-week { grid-template-columns: minmax(0, 1fr); } }
+}
 
-.rz-day { display: flex; flex-direction: column; min-height: 190px; padding: 12px;
+.rz-day { display: flex; flex-direction: column; min-height: 190px; padding: 12px; min-width: 0;
     border: 1px solid rgba(255,255,255,.10); border-radius: 16px;
     /* plný tmavý podklad — tečkované pozadí CRM přes něj neprosvítá */
     background: rgba(28,28,30,.94); transition: border-color .2s ease, background .2s ease; }
 .rz-day:hover { border-color: rgba(255,255,255,.2); }
-.rz-day.is-past > * { opacity: .5; }
+/* Minulé dny: tmavší plocha + mírné ztlumení. Dřív opacity .5, se kterou role,
+   poznámka i „Nikdo zapsán" spadly pod 2 : 1; teď texty drží ≥ 4,5 : 1. */
+.rz-day.is-past { background: rgba(14,14,16,.94); border-color: rgba(255,255,255,.07); }
+.rz-day.is-past > * { opacity: .8; }
 .rz-day.is-today { border-color: rgba(13,202,240,.55); background: rgb(22,34,38);
     box-shadow: 0 0 0 1px rgba(13,202,240,.25) inset; }
 
-.rz-day-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
-.rz-dow { font-weight: 700; font-size: 17px; letter-spacing: -.01em; }
+/* flex-wrap: když se den a datum nevejdou vedle sebe, datum spadne pod den
+   místo aby přeteklo kartu a překrylo sousední den */
+.rz-day-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 6px; row-gap: 0; margin-bottom: 8px; }
+.rz-dow { font-weight: 700; font-size: 17px; letter-spacing: -.01em; min-width: 0; }
 .rz-dow span { font-weight: 600; opacity: .85; }
 .rz-date { font-size: 17px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rz-today-pill { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
@@ -341,7 +388,7 @@ $rzStaff = array_map(static fn($s) => ['id' => (int)$s['id'], 'name' => (string)
 .rz-hours { display: flex; align-items: center; justify-content: center; gap: 7px;
     font-size: 15px; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums;
     color: rgba(255,255,255,.78); margin: 2px 0 12px; }
-.rz-hours i { font-size: 13px; color: rgba(255,255,255,.4); }
+.rz-hours i { font-size: 13px; color: rgba(255,255,255,.6); }
 
 .rz-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .rz-chip { position: relative; display: flex; align-items: flex-start; gap: 8px; padding: 7px 8px;
@@ -356,19 +403,30 @@ $rzStaff = array_map(static fn($s) => ['id' => (int)$s['id'], 'name' => (string)
 .rz-you { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em;
     padding: 1px 5px; border-radius: 999px; background: rgba(255,255,255,.16); vertical-align: 1px; }
 .rz-time { font-size: 14.5px; font-variant-numeric: tabular-nums; color: rgba(255,255,255,.78); }
-.rz-role { font-size: 12.5px; color: rgba(255,255,255,.38); margin-left: 4px; }
-.rz-note { font-size: 13px; color: rgba(255,255,255,.5); margin-top: 2px; word-break: break-word; }
+.rz-role { font-size: 12.5px; color: rgba(255,255,255,.7); margin-left: 4px; }
+.rz-note { font-size: 13px; color: rgba(255,255,255,.74); margin-top: 2px; word-break: break-word; }
 
-.rz-acts { position: absolute; top: 4px; right: 4px; display: flex; gap: 2px; opacity: 0;
+/* pilulka akcí: nízká (line-height 1), aby na desktopu nesahala do řádku s časem */
+.rz-acts { position: absolute; top: 3px; right: 4px; display: flex; gap: 2px; opacity: 0;
     padding: 1px; border-radius: 8px; background: rgba(20,20,22,.85); transition: opacity .15s ease; }
 .rz-chip:hover .rz-acts, .rz-chip:focus-within .rz-acts { opacity: 1; }
 @media (hover: none) { .rz-acts { opacity: 1; } }
-.rz-ico { background: none; border: 0; padding: 4px 6px; border-radius: 7px; font-size: 13px;
-    color: rgba(255,255,255,.55); cursor: pointer; }
+/* Desktop: plovoucí akce (tužka, křížek) dřív při najetí překryly konec jména i odznak
+   „ty". Když jsou akce vidět, jméno si vpravo nechá místo a zkrátí se třemi tečkami.
+   Na dotyku / úzkém displeji jsou akce v řádku vedle textu (viz níž), tam rezerva není. */
+@media (hover: hover) and (pointer: fine) and (min-width: 561px) {
+    .rz-chip:has(.rz-acts):hover .rz-name,
+    .rz-chip:has(.rz-acts):focus-within .rz-name { padding-right: var(--rz-acts-w, 58px); }
+}
+@media (hover: none) and (pointer: fine) and (min-width: 561px) {
+    .rz-chip:has(.rz-acts) .rz-name { padding-right: var(--rz-acts-w, 58px); }
+}
+.rz-ico { background: none; border: 0; padding: 5px 7px; line-height: 1; border-radius: 7px; font-size: 13px;
+    color: rgba(255,255,255,.75); cursor: pointer; }
 .rz-ico:hover { background: rgba(255,255,255,.12); color: #fff; }
 .rz-del:hover { background: rgba(255,69,58,.22); color: #ff7b72; }
 
-.rz-empty { font-size: 14px; color: rgba(255,255,255,.3); padding: 6px 0 10px; }
+.rz-empty { font-size: 14px; color: rgba(255,255,255,.62); padding: 6px 0 10px; }
 .rz-add { margin-top: auto; width: 100%; display: inline-flex; align-items: center; justify-content: center;
     gap: 7px; padding: 9px; font-size: 15px; font-weight: 600; cursor: pointer;
     border-radius: 10px; border: 1px dashed rgba(255,255,255,.22);
@@ -376,7 +434,7 @@ $rzStaff = array_map(static fn($s) => ['id' => (int)$s['id'], 'name' => (string)
 .rz-add:hover { border-color: #0dcaf0; color: #0dcaf0; background: rgba(13,202,240,.09); }
 .rz-add.is-set { border-style: solid; border-color: rgba(255,255,255,.16); background: rgba(255,255,255,.05); }
 .rz-locked { margin-top: auto; display: flex; align-items: center; justify-content: center; gap: 6px;
-    padding: 9px; font-size: 14px; color: rgba(255,255,255,.28); }
+    padding: 9px; font-size: 14px; color: rgba(255,255,255,.62); }
 
 .rz-sum { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px;
     font-size: 12.5px; background: color-mix(in srgb, var(--c) 14%, transparent);
@@ -422,6 +480,24 @@ $rzStaff = array_map(static fn($s) => ['id' => (int)$s['id'], 'name' => (string)
 .rz-sum-live.gap { background: rgba(255,214,10,.08); color: #ffd60a; border: 1px solid rgba(255,214,10,.25); }
 .rz-sum-live.bad { background: rgba(255,69,58,.10); color: #ff8a80; border: 1px solid rgba(255,69,58,.3); }
 
+/* světlý vzhled: pokrytí dne, časová osa a návrhy v dialogu */
+html[data-lg-theme="light"] .rz-cov.is-empty { color: #c0271c; background: rgba(255,69,58,.10); border-color: rgba(215,0,21,.35); }
+html[data-lg-theme="light"] .rz-cov.is-gap { color: #7a4a00; background: rgba(255,214,10,.18); border-color: rgba(161,98,7,.35); }
+html[data-lg-theme="light"] .rz-cov.is-ok { color: #1a7f37; background: rgba(48,209,88,.12); border-color: rgba(26,127,55,.3); }
+html[data-lg-theme="light"] .rz-bar { background: rgba(0,0,0,.06); }
+html[data-lg-theme="light"] .rz-bell { color: #7a4a00; border-color: rgba(161,98,7,.4); background: rgba(255,214,10,.14); }
+html[data-lg-theme="light"] .rz-bell:hover { color: #1d1d1f; background: #ffd60a; }
+html[data-lg-theme="light"] .rz-day.is-uncovered:not(.is-past) .rz-add { color: #c0271c; border-color: rgba(215,0,21,.45); }
+html[data-lg-theme="light"] .rz-tl { background: rgba(0,0,0,.03); border-color: rgba(0,0,0,.08); }
+html[data-lg-theme="light"] .rz-tl-scale, html[data-lg-theme="light"] .rz-tl-label { color: rgba(0,0,0,.55); }
+html[data-lg-theme="light"] .rz-tl-open { background: rgba(0,0,0,.05); box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+html[data-lg-theme="light"] .rz-tl-bar.is-new { color: #005f7f; background: rgba(13,202,240,.14); border-color: #0a8fb0; }
+html[data-lg-theme="light"] .rz-gapchips button { color: #7a4a00; background: rgba(255,214,10,.16); border-color: rgba(161,98,7,.45); }
+html[data-lg-theme="light"] .rz-gapchips button:hover, html[data-lg-theme="light"] .rz-gapchips button.is-on { color: #1d1d1f; background: #ffd60a; }
+html[data-lg-theme="light"] #rzModal #rzHint.ok { color: #146c2e !important; background: rgba(48,209,88,.12); border-color: rgba(26,127,55,.3); }
+html[data-lg-theme="light"] #rzModal #rzHint.gap { color: #7a4a00 !important; background: rgba(255,214,10,.16); border-color: rgba(161,98,7,.35); }
+html[data-lg-theme="light"] #rzModal #rzHint.bad { color: #b3261e !important; background: rgba(255,69,58,.10); border-color: rgba(215,0,21,.3); }
+
 /* chytré pokrytí dne (upozorneni/lib.php → afxShiftCoverage) */
 .rz .rz-cov { font-size: 13px !important; }
 .rz-cov { display: flex; align-items: center; justify-content: center; gap: 6px; margin: -4px 0 10px; padding: 4px 8px;
@@ -435,6 +511,56 @@ $rzStaff = array_map(static fn($s) => ['id' => (int)$s['id'], 'name' => (string)
 .rz-bell { border: 1px solid rgba(255,214,10,.35); color: #ffd60a; background: rgba(255,214,10,.06); }
 .rz-bell:hover { border-color: #ffd60a; color: #1c1c1e; background: #ffd60a; }
 @media (prefers-reduced-motion: reduce) { .rz-day, .rz-add, .rz-acts { transition: none; } }
+
+/* Tlačítko „Smazat zápis" se u nového zápisu skrývá třídou d-none, jenže
+   globální .btn { display: inline-flex !important } (fix-crm-v2.css) ji přebíjí
+   a tlačítko bylo vidět i u nového zápisu. Id má vyšší specificitu. */
+#rzDelete.d-none { display: none !important; }
+/* Otvírací doba pod časy měla v okně 4,1 : 1 (tmavý) a 3,4 : 1 (světlý) — globální
+   .form-text { color: var(--fg3) !important } (fix-crm-v2.css), proto !important i tady. */
+#rzModal #rzHint { color: rgba(255,255,255,.7) !important; }
+html[data-lg-theme="light"] #rzModal #rzHint { color: rgba(0,0,0,.64) !important; }
+
+/* Dotykové cíle na telefonu / dotykovém displeji: aspoň 40 px. Akce na jmenovce
+   tam nejsou plovoucí přes text (hover neexistuje), ale v řádku vedle něj. */
+@media (pointer: coarse), (max-width: 560px) {
+    .rz .rz-branch, .rz .glass-panel .btn-sm { min-height: 40px !important; }
+    .rz-acts { position: static; opacity: 1; align-self: center; flex: none; background: transparent; padding: 0; }
+    .rz-ico { min-width: 40px; min-height: 40px; display: inline-flex; align-items: center; justify-content: center; font-size: 15px; }
+    .rz-add { min-height: 44px; }
+    #rzModal .modal-footer .btn { min-height: 44px !important; }
+    #rzModal .btn-close { width: 40px; height: 40px; padding: 0; background-size: 14px; }
+}
+
+/* světlý vzhled: karty dnů byly tmavé, ale den a datum braly tmavou barvu
+   světlého vzhledu (1,15 : 1). Teď jsou karty světlé a všechny texty v nich
+   tmavé (≥ 4,5 : 1). Minulé dny odlišuje šedá plocha místo silného ztlumení. */
+html[data-lg-theme="light"] .rz-day { background: #fff; border-color: rgba(0,0,0,.10); box-shadow: 0 1px 3px rgba(0,0,0,.05); }
+html[data-lg-theme="light"] .rz-day:hover { border-color: rgba(0,0,0,.22); }
+html[data-lg-theme="light"] .rz-day.is-today { background: #ebf9fd; border-color: rgba(8,145,178,.6); box-shadow: 0 0 0 1px rgba(8,145,178,.22) inset; }
+html[data-lg-theme="light"] .rz-day.is-past { background: #f2f2f4; }
+html[data-lg-theme="light"] .rz-day.is-past > * { opacity: .9; }
+html[data-lg-theme="light"] .rz-dow,
+html[data-lg-theme="light"] .rz-date { color: #1d1d1f; }
+html[data-lg-theme="light"] .rz-hours { color: rgba(0,0,0,.75); }
+html[data-lg-theme="light"] .rz-hours i { color: rgba(0,0,0,.5); }
+html[data-lg-theme="light"] .rz-time { color: rgba(0,0,0,.75); }
+html[data-lg-theme="light"] .rz-role { color: rgba(0,0,0,.68); }
+html[data-lg-theme="light"] .rz-note { color: rgba(0,0,0,.68); }
+html[data-lg-theme="light"] .rz-you { background: rgba(0,0,0,.08); }
+html[data-lg-theme="light"] .rz-empty { color: rgba(0,0,0,.66); }
+html[data-lg-theme="light"] .rz-add { border-color: rgba(0,0,0,.26); color: rgba(0,0,0,.74); }
+html[data-lg-theme="light"] .rz-add:hover { border-color: #0a8fb0; color: #0a5a6e; background: rgba(13,202,240,.10); }
+html[data-lg-theme="light"] .rz-add.is-set { border-color: rgba(0,0,0,.14); background: rgba(0,0,0,.035); }
+html[data-lg-theme="light"] .rz-locked { color: rgba(0,0,0,.62); }
+/* akce na jmenovce: světlá pilulka s tmavými ikonami (na dotyku jsou v řádku bez pilulky) */
+html[data-lg-theme="light"] .rz-acts { background: rgba(255,255,255,.94); box-shadow: 0 0 0 1px rgba(0,0,0,.08); }
+html[data-lg-theme="light"] .rz-ico { color: rgba(0,0,0,.68); }
+html[data-lg-theme="light"] .rz-ico:hover { background: rgba(0,0,0,.07); color: #1d1d1f; }
+html[data-lg-theme="light"] .rz-del:hover { background: rgba(215,0,21,.10); color: #b3001b; }
+@media (pointer: coarse), (max-width: 560px) {
+    html[data-lg-theme="light"] .rz-acts { background: transparent; box-shadow: none; }
+}
 </style>
 
 <script>

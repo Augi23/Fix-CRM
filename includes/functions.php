@@ -478,8 +478,11 @@ function skladBranchIdForStockKey(string $stockKey): int {
 function afxProductAccessoryCond(): array {
     $acc = 'kryt|pouzdr|obal|kabel|adaptér|adapter|redukce|nabíj|charger|řemín|pásek|strap|sklo|fólie|folie|dock|stojan|držák|čtečk|reader|box|externí|case|cover|glass|pencil|stylus|klávesnic|keyboard|myš|mouse|sluchátk|airpods|beats|headphone|earphone|repro|speaker|powerbank|magsafe|airtag|gembird|axagon';
     $dev = 'iphone|ipad|macbook|notebook|laptop|počítač|pocitac|computer|desktop|\bpc\b|thinkpad|thinkbook|ideapad|vivobook|zenbook|aspire|latitude|pavilion|elitebook|probook|imac|mac ?mini|mac ?studio|mac ?pro|watch|[0-9]+ ?mm|playstation|nintendo|xbox|samsung|galaxy|xiaomi|redmi|poco|huawei|honor|asus|doogee|realme|oppo|oneplus|vivo|motorola|nokia|sony|lenovo|garmin|instinct|forerunner|fenix|venu|amazfit|fitbit|dji|pixel|tcl|zte|ulefone|cubot|umidigi';
+    // PC komponenty (v4.7.0) mají vlastní záložku — „Kingston 16 GB DDR4" by jinak spadlo
+    // sem, protože název neodpovídá žádnému zařízení. Sloupec zakládá ensureProductsCrmColumns().
+    if (function_exists('ensureProductsCrmColumns')) { ensureProductsCrmColumns(); }
     return [
-        'sql' => "(LOWER(CONCAT(title,' ',COALESCE(model,''))) REGEXP ? OR LOWER(CONCAT(title,' ',COALESCE(model,''))) NOT REGEXP ?)",
+        'sql' => "(COALESCE(catalog_kind,'') <> 'component' AND (LOWER(CONCAT(title,' ',COALESCE(model,''))) REGEXP ? OR LOWER(CONCAT(title,' ',COALESCE(model,''))) NOT REGEXP ?))",
         'params' => [$acc, $dev],
     ];
 }
@@ -505,10 +508,21 @@ function crmCanManageInvoices(): bool {
 /** Kdo smí VYSTAVOVAT a odesílat faktury: vedení (admin, Boss) a nově i
  *  POBOČKOVÝ MANAŽER (v3.70.0 — manažer fakturuje zákazníkům na své prodejně).
  *  Není to totéž co crmCanManageInvoices(): ta hlídá i doklady totožnosti,
- *  storna kasy a počáteční zůstatek — tam manažer nepatří.
+ *  storna pokladních dokladů a počáteční zůstatek — tam manažer nepatří.
+ *  (Storno PRODEJE z pokladny má vlastní pravidlo crmCanCancelPosSale() a manažer
+ *  ho na své prodejně od 16. 11. 2026 smí.)
  *  Účetní sem NEspadá (má vlastní cestu přes crmCanAccountingEdit), aby se
  *  nerozbilo pravidlo „účetní nemaže a nesahá na provoz". */
 function crmCanIssueInvoices(): bool {
+    if (empty($_SESSION['user_id']) && empty($_SESSION['tech_id'])) { return false; }
+    if (function_exists('crmIsAccountant') && crmIsAccountant()) { return false; }
+    return hasPermission('admin_access') || in_array(getCurrentStaffRole(), ['boss', 'manager'], true);
+}
+
+/** Přesun hotovosti mezi pokladnami poboček („z trezoru do trezoru“, v4.2.0):
+ *  jen vedení — admin, Boss a pobočkový manažer (rozhodnutí majitele 3. 11. 2026).
+ *  Účetní hotovostí nehýbe, běžná obsluha kasy nesmí peníze „přelévat“ jinam. */
+function crmCanTransferCash(): bool {
     if (empty($_SESSION['user_id']) && empty($_SESSION['tech_id'])) { return false; }
     if (function_exists('crmIsAccountant') && crmIsAccountant()) { return false; }
     return hasPermission('admin_access') || in_array(getCurrentStaffRole(), ['boss', 'manager'], true);
@@ -529,10 +543,13 @@ function crmCanManageCatalogs(): bool {
     return hasPermission('admin_access') || getCurrentStaffRole() === 'boss';
 }
 
-/** Aktualizace CRM (kontrola + instalace + diagnostika) = celosystémový zásah
- *  (git pull + migrace) → jen admin a Boss. Pobočkový manažer NE (zjednodušeno 20.7.2026). */
+/** Aktualizace CRM (kontrola + instalace + diagnostika) smí od v4.3.6 KAŽDÝ
+ *  přihlášený zaměstnanec (rozhodnutí majitele 20. 11. 2026, dřív jen admin a Boss).
+ *  Aktualizace jen stáhne z GitHubu verzi, kterou vydal majitel (git pull --ff-only
+ *  + migrace), nic jiného nezmění — ať ji může pustit kdokoli, kdo je zrovna u CRM.
+ *  Klientský portál (applefix.help) sem nepatří: klient nemá user_id ani tech_id. */
 function crmCanRunUpdates(): bool {
-    return hasPermission('admin_access') || getCurrentStaffRole() === 'boss';
+    return !empty($_SESSION['user_id']) || !empty($_SESSION['tech_id']);
 }
 
 /** Původ zakázky: 'crm' = vznikla v našem CRM, 'legacy' = import ze zakazkovylist.cz.
@@ -587,8 +604,20 @@ function crmCanViewHistory(): bool {
     return isBranchGlobalViewer();
 }
 
-function addOrderBranchScope(array &$whereClauses, array &$params, string $orderAlias = 'o'): void {
-    if (isBranchGlobalViewer()) {
+/** Zakázky VŠECH poboček smí otevřít a upravovat admin, Boss a od v4.3.7 i pobočkový
+ *  manažer (rozhodnutí majitele 20. 11. 2026). Týká se jen zakázek — výpis, hledání,
+ *  detail a úpravy. Přehledy, tržby, pokladna, sklad a nástěnka zůstávají manažerovi
+ *  po jeho pobočce (isBranchGlobalViewer / orderBranchScopeSql se nemění). */
+function crmCanSeeAllOrders(): bool {
+    if (isBranchGlobalViewer()) { return true; }
+    if (function_exists('crmIsAccountant') && crmIsAccountant()) { return false; }
+    return getCurrentStaffRole() === 'manager';
+}
+
+/** $allOrdersForManager = true jen ve výpisu a hledání zakázek (orders.php,
+ *  api/search_orders.php): tam manažer vidí obě pobočky. Nástěnka zůstává po pobočce. */
+function addOrderBranchScope(array &$whereClauses, array &$params, string $orderAlias = 'o', bool $allOrdersForManager = false): void {
+    if ($allOrdersForManager ? crmCanSeeAllOrders() : isBranchGlobalViewer()) {
         return;
     }
     $branchId = getCurrentStaffBranchId();
@@ -629,7 +658,7 @@ function canAccessOrderBranch(array $order): bool {
     if (empty($_SESSION['user_id']) && empty($_SESSION['tech_id'])) {
         return false;
     }
-    if (isBranchGlobalViewer()) {
+    if (crmCanSeeAllOrders()) {   // admin, Boss a manažer (v4.3.7)
         return true;
     }
     $orderBranchId = (int)($order['branch_id'] ?? 0);
@@ -954,6 +983,23 @@ function getOrderStatusGroup(string $status): ?string {
     return null;
 }
 
+/**
+ * Stavy, které má ukázat filtr „?filter=<stav>" v přehledu zakázek (v4.1.3).
+ *  - výchozí: PŘESNĚ zvolený stav + jeho staré/cizojazyčné aliasy téže skupiny
+ *    („Připraveno k převzetí" = i Hotovo/Completed, ale už NE Vydáno/Nevyzvednuto,
+ *    které dřív přibalovala skupina 'done'; „Vydáno" už neukazuje „Vydáno - čeká na platbu")
+ *  - $wholeGroup (dlaždice s počty, pruh na Nástěnce): celá skupina stavu, aby číslo
+ *    na dlaždici sedělo na výpis („V opravě" = i externí/autorizovaný servis)
+ */
+function getOrderStatusFilterList(string $status, bool $wholeGroup = false): array {
+    $group = getOrderStatusGroup($status);
+    if ($group === null) { return [$status]; }
+    $list = getOrderStatusList($group);
+    if ($wholeGroup) { return $list; }
+    $canonical = array_keys(array_filter(getOrderStatusDefinitions(), static fn($m) => empty($m['legacy'])));
+    return array_values(array_filter($list, static fn($s) => $s === $status || !in_array($s, $canonical, true)));
+}
+
 function isOrderStatusIn(?string $status, string $key): bool {
     return in_array((string)$status, getOrderStatusList($key), true);
 }
@@ -970,7 +1016,7 @@ function getOrderStatusTranslations(): array {
     return [
         'en' => [
             'Přijato' => 'Received',
-            'Přijato z RepairPluginu' => 'Received from RepairPlugin',
+            'Přijato z RepairPluginu' => 'Received from the applefix.cz booking system',
             'Čeká na technika' => 'Waiting for technician',
             'V opravě' => 'In Repair',
             'V opravě - v externím servisu' => 'In Repair — External Service',
@@ -991,7 +1037,7 @@ function getOrderStatusTranslations(): array {
         ],
         'ru' => [
             'Přijato' => 'Принято',
-            'Přijato z RepairPluginu' => 'Принято из RepairPlugin',
+            'Přijato z RepairPluginu' => 'Принято из системы бронирования applefix.cz',
             'Čeká na technika' => 'Ожидает техника',
             'V opravě' => 'В ремонте',
             'V opravě - v externím servisu' => 'В ремонте — внешний сервис',
@@ -1020,6 +1066,10 @@ function getOrderStatusLabel(string $status): string {
             $map = getOrderStatusTranslations();
             return $map[$lang][$status] ?? $status;
         }
+        // Hodnota v databázi zůstává „Přijato z RepairPluginu“ (je na ni navázané zakládání
+        // webových zakázek, barvy i filtry); RepairPlugin už ale nejede, rezervace jdou
+        // z vlastního rezervačního systému webu — proto jiný popisek (v4.7.7).
+        if ($status === 'Přijato z RepairPluginu') return 'Přijato z rezervačního systému applefix.cz';
         return $status;
     }
     $legacyLabels = [
@@ -1135,6 +1185,45 @@ function orderSortSql(string $alias = 'o', ?string $exactIdExpression = null): s
     $parts[] = "{$alias}.id DESC";
 
     return implode(",\n                ", $parts);
+}
+
+/* ── ŘAZENÍ STRÁNKOVANÝCH SEZNAMŮ PODLE SLOUPCE (v4.6.0) ──────────────────────
+   Klik na záhlaví (assets/js/table-sort.js) přejde na ?sort=klíč&dir=asc|desc.
+   Stránka si klíče přeloží na SQL přes bílý seznam — do ORDER BY nikdy nejde nic
+   z URL napřímo. Výchozí řazení zůstává přesně to, co stránka měla dosud. */
+
+/**
+ * @param array  $allowed    klíč => SQL výraz (bez ASC/DESC), např. ['created' => 'o.created_at']
+ * @param string $defaultSql kompletní výchozí ORDER BY výraz (bez „ORDER BY"), když sort chybí/je neznámý
+ * @return array ['key' => string|'', 'dir' => 'asc'|'desc'|'', 'sql' => string, 'active' => bool]
+ */
+function crmListSort(array $allowed, string $defaultSql): array {
+    $key = (string)($_GET['sort'] ?? '');
+    $dir = strtolower((string)($_GET['dir'] ?? 'asc')) === 'desc' ? 'desc' : 'asc';
+    if ($key === '' || !isset($allowed[$key])) {
+        return ['key' => '', 'dir' => '', 'sql' => $defaultSql, 'active' => false];
+    }
+    $expr = (string)$allowed[$key];
+    // u výrazu s víc částmi (a, b) dostane směr každá část
+    $parts = array_map('trim', preg_split('/,(?![^()]*\))/', $expr));
+    $sql = implode(', ', array_map(static fn(string $p): string => $p . ' ' . strtoupper($dir), $parts));
+    return ['key' => $key, 'dir' => $dir, 'sql' => $sql, 'active' => true];
+}
+
+/** Atributy pro <table …> stránkovaného seznamu (server režim řazení). */
+function crmSortTableAttrs(array $sort): string {
+    return ' data-sort-url="1" data-sort-key="' . htmlspecialchars((string)$sort['key'], ENT_QUOTES) . '"'
+        . ' data-sort-dir="' . htmlspecialchars((string)$sort['dir'], ENT_QUOTES) . '"';
+}
+
+/** Záhlaví sloupce s klíčem řazení: <th data-sort-key="…" …>Popisek</th>. $attrs = další atributy (class, style…). */
+function crmSortTh(string $key, string $label, string $attrs = ''): string {
+    return '<th data-sort-key="' . htmlspecialchars($key, ENT_QUOTES) . '"' . ($attrs !== '' ? ' ' . $attrs : '') . '>' . $label . '</th>';
+}
+
+/** Parametry sort/dir k přenesení do odkazů stránkování (http_build_query). */
+function crmSortQueryParams(array $sort): array {
+    return $sort['active'] ? ['sort' => $sort['key'], 'dir' => $sort['dir']] : [];
 }
 
 function sqlPlaceholders(array $values): string {
@@ -2147,6 +2236,9 @@ function ensureProductsCrmColumns(): void {
             'show_studio'  => "ALTER TABLE products ADD COLUMN show_studio TINYINT(1) NOT NULL DEFAULT 1",
             'show_gallery' => "ALTER TABLE products ADD COLUMN show_gallery TINYINT(1) NOT NULL DEFAULT 1",
             'show_360'     => "ALTER TABLE products ADD COLUMN show_360 TINYINT(1) NOT NULL DEFAULT 1",
+            // Druh zboží z naskladňovacího formuláře: NULL = zařízení/příslušenství (pozná se
+            // z názvu jako dřív), 'component' = PC komponenta (v4.7.0, záložka Komponenty).
+            'catalog_kind' => "ALTER TABLE products ADD COLUMN catalog_kind VARCHAR(16) NULL DEFAULT NULL",
         ];
         foreach ($add as $col => $ddl) {
             if (!$pdo->query("SHOW COLUMNS FROM products LIKE '" . $col . "'")->fetch()) {
@@ -2191,13 +2283,155 @@ function ensureProductsLoanColumns(): void {
             'loan_at'   => "ALTER TABLE products ADD COLUMN loan_at DATETIME NULL DEFAULT NULL",
             'loan_note' => "ALTER TABLE products ADD COLUMN loan_note VARCHAR(255) NULL DEFAULT NULL",
             'loan_by'   => "ALTER TABLE products ADD COLUMN loan_by VARCHAR(120) NULL DEFAULT NULL",
+            // klient z databáze, kterému je kus zapůjčen (NULL = jen volné jméno v loan_to)
+            'loan_customer_id' => "ALTER TABLE products ADD COLUMN loan_customer_id INT NULL DEFAULT NULL, ADD INDEX idx_products_loan_customer (loan_customer_id)",
         ];
         foreach ($add as $col => $ddl) {
             if (!$pdo->query("SHOW COLUMNS FROM products LIKE '" . $col . "'")->fetch()) {
                 $pdo->exec($ddl);
+                // dosavadní zápůjčky (jen jméno textem) jednorázově propojit s klientem —
+                // jen když jméno sedí přesně na JEDNOHO klienta, jinak zůstanou nepropojené
+                if ($col === 'loan_customer_id') {
+                    $pdo->exec("UPDATE products p
+                        JOIN (SELECT p2.id AS pid, MIN(c.id) AS cid, COUNT(*) AS n
+                                FROM products p2
+                                JOIN customers c
+                                  ON LOWER(TRIM(p2.loan_to)) IN (LOWER(TRIM(CONCAT_WS(' ', c.first_name, c.last_name))),
+                                                                LOWER(TRIM(CONCAT_WS(' ', c.last_name, c.first_name))))
+                               WHERE p2.loan_at IS NOT NULL AND TRIM(p2.loan_to) LIKE '% %'
+                               GROUP BY p2.id) m ON m.pid = p.id AND m.n = 1
+                        SET p.loan_customer_id = m.cid");
+                }
             }
         }
     } catch (Throwable $e) { error_log('ensureProductsLoanColumns: ' . $e->getMessage()); }
+}
+
+/** Kusy ze skladu, které má klient právě zapůjčené (karta klienta, detail zakázky). */
+function crmCustomerLoans(int $customerId): array {
+    global $pdo;
+    if ($customerId <= 0 || !isset($pdo)) return [];
+    ensureProductsLoanColumns();
+    try {
+        $st = $pdo->prepare("SELECT id, title, product_code, branch_id, loan_to, loan_at, loan_note, loan_by
+                               FROM products WHERE loan_customer_id = ? AND loan_at IS NOT NULL ORDER BY loan_at DESC");
+        $st->execute([$customerId]);
+        return $st->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    } catch (Throwable $e) { error_log('crmCustomerLoans: ' . $e->getMessage()); return []; }
+}
+
+/** Upozornění „Klient má zapůjčeno" — seznam kusů s odkazem do skladu. */
+function crmCustomerLoansBox(int $customerId, bool $compact = false): string {
+    static $scriptDone = false;
+    $loans = crmCustomerLoans($customerId);
+    if (!$loans) return '';
+    $canManage = crmCanManageProducts();
+    $items = '';
+    foreach ($loans as $l) {
+        $from = strtotime((string)$l['loan_at']);
+        $days = $from ? (int)floor((time() - $from) / 86400) : null;
+        $daysTxt = $days === null ? '' : ' · ' . $days . "\u{00A0}" . ($days === 1 ? 'den' : ($days >= 2 && $days <= 4 ? 'dny' : 'dní'));
+        $url = 'products.php?avail=loan&branch=' . (int)$l['branch_id'] . '&search=' . rawurlencode((string)($l['product_code'] ?: $l['title']));
+        // vrácení jedním klikem — jen vedení pobočky, které kus patří (stejná pravidla jako ve Skladu)
+        $btn = ($canManage && crmCanModifyBranchStock((int)$l['branch_id']))
+            ? '<button type="button" class="btn btn-sm text-white flex-shrink-0" style="background:#8B5CF6;font-size:12px;padding:2px 10px" onclick="afxLoanReturn(this,' . (int)$l['id'] . ')" title="Klient kus vrátil — vrátit do skladu"><i class="fas fa-rotate-left me-1"></i>Vráceno</button>'
+            : '';
+        $items .= '<li class="d-flex align-items-start justify-content-between gap-2 py-1" style="border-top:1px solid rgba(139,92,246,.2)" data-loan-title="' . e((string)$l['title']) . '">'
+            . '<div><a href="' . e($url) . '" class="fw-semibold text-reset">' . e((string)$l['title']) . '</a>'
+            . ' <span class="small text-white-75">' . ($from ? 'od ' . date('j.n.Y', $from) : '') . $daysTxt
+            . (trim((string)$l['loan_note']) !== '' ? ' · ' . e((string)$l['loan_note']) : '')
+            . (!$compact && trim((string)$l['loan_by']) !== '' ? ' · zapsal(a) ' . e((string)$l['loan_by']) : '')
+            . '</span></div>' . $btn . '</li>';
+    }
+    $n = count($loans);
+    $html = '<div class="afx-loan-box' . ($compact ? ' afx-loan-box--compact' : '') . '" style="border:1px solid rgba(139,92,246,.45);background:rgba(139,92,246,.12);border-radius:12px;padding:' . ($compact ? '8px 12px' : '12px 16px') . ';margin-bottom:' . ($compact ? '.5rem' : '1rem') . '">'
+        . '<div class="fw-semibold mb-1" style="color:#C4B5FD"><i class="fas fa-hand-holding-heart me-2"></i>Klient má zapůjčeno: ' . $n . ' zařízení</div>'
+        . '<ul class="list-unstyled mb-0" style="font-size:' . ($compact ? '12.5px' : '13.5px') . '">' . $items . '</ul></div>';
+    if ($canManage && !$scriptDone) {
+        $scriptDone = true;
+        $html .= '<script>function afxLoanReturn(btn,id){var li=btn.closest("li"),t=(li?li.getAttribute("data-loan-title"):"").replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];});'
+            . 'var go=function(){btn.disabled=true;var fd=new FormData();fd.append("id",id);fd.append("action","return");fd.append("csrf_token",' . json_encode((string)($_SESSION['csrf_token'] ?? '')) . ');'
+            . 'fetch("api/product_loan.php",{method:"POST",body:fd,credentials:"same-origin"}).then(function(r){return r.json();}).then(function(d){'
+            . 'if(!d.success){btn.disabled=false;(window.showAlert||alert)(d.message||"Nepovedlo se");return;}'
+            . 'var box=btn.closest(".afx-loan-box");li.remove();if(box&&!box.querySelector("li")){box.remove();}else if(box){var h=box.querySelector("div");if(h)h.lastChild.nodeValue="Klient má zapůjčeno: "+box.querySelectorAll("li").length+" zařízení";}'
+            . '}).catch(function(){btn.disabled=false;(window.showAlert||alert)("Vrácení selhalo — obnov stránku a zkus to znovu.");});};'
+            . 'var msg="Klient vrátil „"+t+"“? Kus se vrátí do skladu a půjde zase na e-shop.";'
+            . 'if(window.showConfirm){showConfirm(msg,go);}else if(confirm(msg)){go();}}</script>';
+    }
+    return $html;
+}
+
+/* ── SKLADOVÝ KUS V OPRAVĚ (v3.96.0) ─────────────────────────────────────────
+   Interní zakázka může nést vazbu na kus ze skladu (orders.stock_product_id) — např.
+   „Reklamace" skladového iPhonu, který před prodejem potřebuje opravit. Stav „v opravě"
+   se NEUKLÁDÁ u produktu, ale počítá se z otevřené zakázky (stav mimo skupinu
+   terminal = hotovo/vydáno/zrušeno). Dokončením, zrušením i smazáním zakázky se kus
+   sám vrátí do prodeje — žádný příznak, který by mohl zůstat viset. */
+
+/** Sloupec orders.stock_product_id (DDL — volat MIMO transakci). */
+function ensureOrderStockProductColumn(): void {
+    global $pdo;
+    static $done = false;
+    if ($done || !isset($pdo)) return;
+    $done = true;
+    try {
+        if (!$pdo->query("SHOW COLUMNS FROM orders LIKE 'stock_product_id'")->fetch()) {
+            $pdo->exec("ALTER TABLE orders ADD COLUMN stock_product_id INT NULL DEFAULT NULL, ADD INDEX idx_orders_stock_product (stock_product_id)");
+        }
+    } catch (Throwable $e) { error_log('ensureOrderStockProductColumn: ' . $e->getMessage()); }
+}
+
+/** SQL podmínka „kus je právě v opravě" pro výraz s id produktu (např. 'p.id'). */
+function crmStockRepairOpenSql(string $productIdExpr): string {
+    global $pdo;
+    ensureOrderStockProductColumn();
+    return "EXISTS (SELECT 1 FROM orders o_sr WHERE o_sr.stock_product_id = " . $productIdExpr
+        . " AND o_sr.status NOT IN (" . orderStatusSqlIn($pdo, 'terminal') . "))";
+}
+
+/** Otevřené opravy skladových kusů: [product_id => ['id'=>…, 'code'=>…, 'status'=>…]]. */
+function crmStockRepairOrders(array $productIds): array {
+    global $pdo;
+    $ids = array_values(array_filter(array_map('intval', $productIds)));
+    if (!$ids || !isset($pdo)) return [];
+    ensureOrderStockProductColumn();
+    try {
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $st = $pdo->prepare("SELECT id, order_code, legacy_code, status, stock_product_id FROM orders
+            WHERE stock_product_id IN ($in) AND status NOT IN (" . orderStatusSqlIn($pdo, 'terminal') . ") ORDER BY id DESC");
+        $st->execute($ids);
+        $out = [];
+        foreach ($st as $r) {
+            $pid = (int)$r['stock_product_id'];
+            if (!isset($out[$pid])) { $out[$pid] = ['id' => (int)$r['id'], 'code' => orderDisplayCode($r), 'status' => (string)$r['status']]; }
+        }
+        return $out;
+    } catch (Throwable $e) { error_log('crmStockRepairOrders: ' . $e->getMessage()); return []; }
+}
+
+/** Předvyplnění zakázky z kusu ve skladu: typ zařízení, značka, model, S/N, vzhled. */
+function crmStockDevicePrefill(array $p): array {
+    $title = trim((string)($p['title'] ?? ''));
+    $t = mb_strtolower($title . ' ' . (string)($p['model'] ?? ''));
+    $type = 'Other';
+    if (preg_match('/iphone|galaxy|pixel|xiaomi|redmi|honor|huawei|motorola|oneplus|telefon|smartphone/u', $t)) $type = 'Phone';
+    elseif (preg_match('/ipad|\btab\b|tablet/u', $t)) $type = 'Tablet';
+    elseif (preg_match('/macbook|notebook|laptop|thinkpad|latitude|xps|zenbook|vivobook/u', $t)) $type = 'Notebook';
+    elseif (preg_match('/imac|mac ?mini|mac ?studio|mac ?pro\b|\bpc\b/u', $t)) $type = 'PC';
+    $mfr = trim((string)($p['manufacturer'] ?? ''));
+    $brand = ($mfr !== '' && !preg_match('/^(mag ?safe|no name|bez obalu|case)$/i', $mfr)) ? $mfr
+        : (preg_match('/iphone|ipad|mac|apple watch|airpods/u', $t) ? 'Apple' : '');
+    $code = trim((string)($p['product_code'] ?? ''));
+    $serial = ($code !== '' && !preg_match('/^afx-/i', $code)) ? $code : '';
+    $grade = trim((string)($p['grade'] ?? ''));
+    $appear = 'Skladový kus' . ($grade !== '' ? ', stav ' . $grade : '') . (trim((string)($p['battery'] ?? '')) !== '' ? ', baterie ' . trim((string)$p['battery']) : '');
+    return [
+        'device_type' => $type,
+        'device_brand' => $brand,
+        'device_model' => preg_replace('/^apple\s+/iu', '', $title),   // katalog modelů je bez „Apple“
+        'serial_number' => $serial,
+        'appearance' => $appear,
+    ];
 }
 
 /** Je kus zapůjčený / v komisi? (řádek z products) */
@@ -2224,6 +2458,9 @@ function afxEnsureInvoicePayments(): void {
     global $pdo;
     static $done = false;
     if ($done || !isset($pdo)) return;
+    // DDL uvnitř transakce = implicitní COMMIT (rollback by pak nic nevrátil) —
+    // volající si ensure pouští před transakcí, tohle je pojistka (v4.1.1)
+    if ($pdo->inTransaction()) { return; }
     $done = true;
     try {
         $pdo->exec("CREATE TABLE IF NOT EXISTS invoice_payments (
@@ -2403,7 +2640,7 @@ function afxInvoicePaymentInfo(array $invoice): array {
         'label' => $partial ? ('Zaplaceno ' . formatMoney($paid) . ' z ' . formatMoney($total)) : ''];
 }
 
-/** Objednávky z vlastního e-shopu (applefix.online). E-shop čte sklad z feedu a při
+/** Objednávky z vlastního e-shopu (applefix.click). E-shop čte sklad z feedu a při
  *  dokončení objednávky sem přes api/eshop_sale.php zapíše prodej → CRM odečte kus.
  *  order_ref je UNIQUE = idempotence (opakovaný webhook prodej neodečte dvakrát). */
 function ensureEshopOrdersTable(): void {
@@ -2491,6 +2728,10 @@ function ensureEshopReservationSchema(): void {
             ['access_point_json', "ALTER TABLE eshop_orders ADD COLUMN access_point_json TEXT NULL DEFAULT NULL"],
             // volná poznámka zákazníka z pokladny e-shopu (v3.77.3) — zvlášť od systémové note
             ['customer_note', "ALTER TABLE eshop_orders ADD COLUMN customer_note TEXT NULL DEFAULT NULL"],
+            // vyřízení zaplacené objednávky (v3.93.0): odesláno s číslem zásilky / předáno na prodejně
+            ['fulfilled_at', "ALTER TABLE eshop_orders ADD COLUMN fulfilled_at DATETIME NULL DEFAULT NULL"],
+            ['fulfill_method', "ALTER TABLE eshop_orders ADD COLUMN fulfill_method VARCHAR(16) NULL DEFAULT NULL"],
+            ['tracking_no', "ALTER TABLE eshop_orders ADD COLUMN tracking_no VARCHAR(64) NULL DEFAULT NULL"],
         ] as [$col, $ddl]) {
             if (!$pdo->query("SHOW COLUMNS FROM eshop_orders LIKE '" . $col . "'")->fetch()) { $pdo->exec($ddl); }
         }
@@ -2557,7 +2798,8 @@ function afxEshopStatusLabel(string $status, string $payId = ''): string {
         case 'collected': return 'Vyzvednuto a zaplaceno na prodejně';
         case 'returned':  return 'Nedoručeno — vráceno na sklad';
         case 'cancelled': return 'Zrušeno — zboží zpět v prodeji';
-        case 'paid':      return 'Zaplaceno';
+        case 'paid':      return 'Zaplaceno — čeká na odeslání / předání';
+        case 'fulfilled': return 'Vyřízeno — odesláno / předáno zákazníkovi';
     }
     return $status;
 }
@@ -2570,7 +2812,46 @@ function afxEshopOrderActions(string $status, string $payId): array {
         'can_ship'   => $status === 'reserved' && $payId === 'dobirka',
         'can_return' => $status === 'shipped',
         'can_cancel' => $status === 'reserved',
+        // zaplacená objednávka se uzavře odesláním (číslo zásilky) nebo předáním na prodejně
+        'can_fulfill' => $status === 'paid',
     ];
+}
+
+/**
+ * ZAPLACENÁ objednávka vyřízena (v3.93.0): zboží odešlo (s číslem zásilky) nebo si ho
+ * zákazník převzal na prodejně. Sklad se nemění — odepsal se už při zaplacení.
+ * $method = 'ship' | 'pickup'. Dřív zaplacené objednávky zůstávaly „Zaplaceno" navždy.
+ */
+function afxEshopMarkFulfilled(int $orderId, string $by = '', string $method = 'ship', string $tracking = ''): array {
+    global $pdo;
+    ensureEshopReservationSchema();
+    $method = $method === 'pickup' ? 'pickup' : 'ship';
+    $tracking = mb_substr(trim((string)preg_replace('/[^\p{L}\p{N} ._\/-]+/u', '', $tracking)), 0, 64);
+    try {
+        $st = $pdo->prepare("SELECT id, order_ref, status, total FROM eshop_orders WHERE id = ?");
+        $st->execute([$orderId]);
+        $o = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$o) { return ['ok' => false, 'error' => 'Objednávka nenalezena.']; }
+        if ((string)$o['status'] !== 'paid') {
+            return ['ok' => false, 'error' => 'Vyřídit jde jen zaplacenou objednávku (' . $o['order_ref'] . ' je „' . afxEshopStatusLabel((string)$o['status']) . '").'];
+        }
+        $up = $pdo->prepare("UPDATE eshop_orders SET status = 'fulfilled', fulfilled_at = NOW(), fulfill_method = ?, tracking_no = ?
+            WHERE id = ? AND status = 'paid'");
+        $up->execute([$method, $tracking !== '' ? $tracking : null, $orderId]);
+        if ($up->rowCount() === 0) { return ['ok' => false, 'error' => 'Objednávku mezitím vyřídil někdo jiný.']; }
+    } catch (Throwable $e) {
+        error_log('afxEshopMarkFulfilled: ' . $e->getMessage());
+        return ['ok' => false, 'error' => 'Databázová chyba — objednávka se nezměnila.'];
+    }
+    try {
+        crmAuditLog('eshop.order_fulfilled', [
+            'entity_type' => 'eshop_order', 'entity_id' => $orderId, 'entity_label' => (string)$o['order_ref'],
+            'summary' => 'Objednávka z e-shopu ' . $o['order_ref'] . ' vyřízena — '
+                . ($method === 'pickup' ? 'předána zákazníkovi na prodejně' : 'odeslána' . ($tracking !== '' ? ' (zásilka ' . $tracking . ')' : ''))
+                . ($by !== '' ? ' · ' . $by : ''),
+        ]);
+    } catch (Throwable $e) {}
+    return ['ok' => true, 'error' => '', 'order_ref' => (string)$o['order_ref']];
 }
 
 /**
@@ -2756,7 +3037,7 @@ function afxEshopReturnToStock(int $orderId, string $by = ''): array {
         $rs->execute([$orderId]);
         $back = $pdo->prepare("UPDATE products SET stock_qty = stock_qty + ?, pos_sold_at = NULL, last_sold_at = NULL WHERE id = ?");
         foreach ($rs->fetchAll(PDO::FETCH_ASSOC) as $r) { $back->execute([max(1, (int)$r['qty']), (int)$r['product_id']]); }
-        $fin = $pdo->prepare("UPDATE eshop_orders SET status = 'returned' WHERE id = ? AND status IN ('shipped', 'paid')");
+        $fin = $pdo->prepare("UPDATE eshop_orders SET status = 'returned' WHERE id = ? AND status IN ('shipped', 'paid', 'fulfilled')");
         $fin->execute([$orderId]);
         if ($fin->rowCount() === 0) { $pdo->rollBack(); return ['ok' => false, 'error' => 'Objednávku mezitím vyřídil někdo jiný.']; }
         $pdo->commit();
@@ -3015,8 +3296,22 @@ function ensurePosSaleCancelReason(): bool {
     return $has;
 }
 
-function crmCanCancelPosSale(): bool {
-    return hasPermission('admin_access') || getCurrentStaffRole() === 'boss';
+/** STORNO PRODEJE Z POKLADNY (api/pos_cancel.php): vedení — admin, Boss a nově
+ *  i POBOČKOVÝ MANAŽER (rozhodnutí majitele 16. 11. 2026; do té doby jen admin a Boss).
+ *  Manažer stornuje jen doklady SVÉ prodejny — stejné pravidlo viditelnosti jako
+ *  všude jinde (isBranchGlobalViewer). Doklad bez pobočky (starý záznam) nepatří
+ *  žádné prodejně, ten zůstává adminovi a Bossovi. Účetní ani obsluha kasy nestornují.
+ *
+ *  Bez parametru odpovídá „smí tenhle člověk vůbec stornovat" (branka API, skripty
+ *  na stránce); s řádkem prodeje navíc ověří pobočku (tlačítko u řádku, server). */
+function crmCanCancelPosSale(?array $sale = null): bool {
+    if (empty($_SESSION['user_id']) && empty($_SESSION['tech_id'])) { return false; }
+    if (function_exists('crmIsAccountant') && crmIsAccountant()) { return false; }
+    if (hasPermission('admin_access') || getCurrentStaffRole() === 'boss') { return true; }
+    if (getCurrentStaffRole() !== 'manager') { return false; }
+    if ($sale === null) { return true; }
+    $saleBranch = (int)($sale['branch_id'] ?? 0);
+    return $saleBranch > 0 && $saleBranch === (int)getCurrentStaffBranchId();
 }
 
 /** MAZÁNÍ zakázek jen admin a Boss — je to nevratné. Ostatní zaměstnanci zakázky
@@ -3024,6 +3319,154 @@ function crmCanCancelPosSale(): bool {
  *  18.7.2026. */
 function crmCanDeleteOrders(): bool {
     return hasPermission('admin_access') || getCurrentStaffRole() === 'boss';
+}
+
+/** Posledních 9 číslic telefonu (bez předvolby) — klíč pro hledání duplicitních klientů. */
+function crmPhoneKey(string $phone): string {
+    $d = preg_replace('/\D+/', '', $phone) ?? '';
+    $k = strlen($d) >= 9 ? substr($d, -9) : '';
+    // výplňová čísla (000000000, 111111111, 123456789…) nejsou skutečný telefon
+    if ($k === '' || preg_match('/^(\d)\1+$/', $k) || str_starts_with($k, '0000') || $k === '123456789') { return ''; }
+    return $k;
+}
+
+/** Klienti se stejným telefonem (posledních 9 číslic) nebo e-mailem — kandidáti na sloučení. */
+function crmFindDuplicateCustomers(string $phone, string $email = '', int $excludeId = 0, int $limit = 5): array {
+    global $pdo;
+    $key = crmPhoneKey($phone);
+    $email = strtolower(trim($email));
+    if ($key === '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) { return []; }
+    $conds = []; $params = [];
+    if ($key !== '') { $conds[] = "RIGHT(REGEXP_REPLACE(COALESCE(c.phone,''), '[^0-9]', ''), 9) = ?"; $params[] = $key; }
+    if (filter_var($email, FILTER_VALIDATE_EMAIL)) { $conds[] = "LOWER(TRIM(c.email)) = ?"; $params[] = $email; }
+    $params[] = $excludeId;
+    try {
+        $st = $pdo->prepare("SELECT c.id, c.first_name, c.last_name, c.company, c.phone, c.email,
+                (SELECT COUNT(*) FROM orders o WHERE o.customer_id = c.id) AS orders_count
+            FROM customers c WHERE (" . implode(' OR ', $conds) . ") AND c.id <> ? ORDER BY orders_count DESC, c.id ASC LIMIT " . (int)$limit);
+        $st->execute($params);
+        return $st->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) { error_log('crmFindDuplicateCustomers: ' . $e->getMessage()); return []; }
+}
+
+/**
+ * SLOUČENÍ KLIENTŮ (v3.93.0): vše z $dropId převede na $keepId a $dropId smaže.
+ *  - zakázky, reklamace, faktury, účtenky, bankovní účty → na ponechaného klienta
+ *  - u faktur slučovaného se PŘED převodem zmrazí odběratel (cust_*_override), aby se
+ *    vystavený doklad nezměnil (tisk bere odběratele z karty klienta, když override chybí)
+ *  - věrnostní body se sečtou, prázdné údaje ponechaného se doplní ze slučovaného
+ * Smí jen admin a Boss. Vrací ['ok'=>bool, 'error'=>string, 'moved'=>[...]].
+ */
+function crmMergeCustomers(int $keepId, int $dropId): array {
+    global $pdo;
+    if ($keepId <= 0 || $dropId <= 0 || $keepId === $dropId) { return ['ok' => false, 'error' => 'Vyber dva různé klienty.']; }
+    if ($pdo->inTransaction()) { return ['ok' => false, 'error' => 'Nelze uvnitř jiné transakce.']; }
+    $moved = [];
+    try {
+        $pdo->beginTransaction();
+        $lk = $pdo->prepare("SELECT * FROM customers WHERE id IN (?, ?) ORDER BY id FOR UPDATE");
+        $lk->execute([min($keepId, $dropId), max($keepId, $dropId)]);
+        $rows = [];
+        foreach ($lk->fetchAll(PDO::FETCH_ASSOC) as $r) { $rows[(int)$r['id']] = $r; }
+        if (!isset($rows[$keepId], $rows[$dropId])) { $pdo->rollBack(); return ['ok' => false, 'error' => 'Klient už neexistuje (možná ho mezitím sloučil někdo jiný).']; }
+        $keep = $rows[$keepId]; $drop = $rows[$dropId];
+        $dropName = trim((string)$drop['company']) !== '' ? (string)$drop['company'] : trim($drop['first_name'] . ' ' . $drop['last_name']);
+
+        // 1) zmrazit odběratele na fakturách slučovaného klienta
+        $pdo->prepare("UPDATE invoices SET
+                cust_name_override    = COALESCE(NULLIF(cust_name_override, ''), ?),
+                cust_address_override = COALESCE(NULLIF(cust_address_override, ''), NULLIF(?, '')),
+                cust_ico_override     = COALESCE(NULLIF(cust_ico_override, ''), NULLIF(?, '')),
+                cust_dic_override     = COALESCE(NULLIF(cust_dic_override, ''), NULLIF(?, ''))
+            WHERE customer_id = ?")
+            ->execute([$dropName, (string)$drop['address'], (string)$drop['ico'], (string)$drop['dic'], $dropId]);
+
+        // 2) převod vazeb
+        foreach (['orders', 'complaints', 'invoices', 'pos_sales'] as $tb) {
+            $u = $pdo->prepare("UPDATE $tb SET customer_id = ? WHERE customer_id = ?");
+            $u->execute([$keepId, $dropId]);
+            $moved[$tb] = $u->rowCount();
+        }
+        // bankovní účty: unikátní (customer_id, account) → duplicitní účet jen smazat
+        try {
+            $pdo->prepare("UPDATE IGNORE customer_bank_accounts SET customer_id = ? WHERE customer_id = ?")->execute([$keepId, $dropId]);
+            $pdo->prepare("DELETE FROM customer_bank_accounts WHERE customer_id = ?")->execute([$dropId]);
+        } catch (Throwable $e) { /* starší DB bez tabulky */ }
+
+        // 3) doplnit prázdné údaje + sečíst body; karta zůstává ponechaného (jinak převzít)
+        $fill = [];
+        foreach (['phone', 'email', 'address', 'ico', 'dic', 'company', 'preferred_language'] as $f) {
+            if (array_key_exists($f, $keep) && trim((string)$keep[$f]) === '' && trim((string)($drop[$f] ?? '')) !== '') { $fill[$f] = $drop[$f]; }
+        }
+        $points = (int)($keep['loyalty_points'] ?? 0) + (int)($drop['loyalty_points'] ?? 0);
+        $takeCard = trim((string)($keep['card_token'] ?? '')) === '' && trim((string)($drop['card_token'] ?? '')) !== '';
+        $pdo->prepare("DELETE FROM customers WHERE id = ?")->execute([$dropId]);   // nejdřív smazat (unikátní card_token)
+        $set = ['loyalty_points = ?']; $vals = [$points];
+        foreach ($fill as $f => $v) { $set[] = "$f = ?"; $vals[] = $v; }
+        if ($takeCard) { $set[] = 'card_token = ?'; $vals[] = $drop['card_token']; $set[] = 'card_created_at = ?'; $vals[] = $drop['card_created_at']; }
+        $vals[] = $keepId;
+        $pdo->prepare("UPDATE customers SET " . implode(', ', $set) . " WHERE id = ?")->execute($vals);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) { $pdo->rollBack(); }
+        error_log('crmMergeCustomers: ' . $e->getMessage());
+        return ['ok' => false, 'error' => 'Sloučení se nepovedlo (databázová chyba) — nic se nezměnilo.'];
+    }
+    $keepName = trim((string)$keep['company']) !== '' ? (string)$keep['company'] : trim($keep['first_name'] . ' ' . $keep['last_name']);
+    try {
+        crmAuditLog('customer.merge', [
+            'entity_type' => 'customer', 'entity_id' => $keepId, 'entity_label' => $keepName,
+            'summary' => 'Sloučen klient #' . $dropId . ' ' . $dropName . ' (' . (string)$drop['phone'] . ') do #' . $keepId . ' ' . $keepName
+                . ' — zakázky ' . ($moved['orders'] ?? 0) . ', reklamace ' . ($moved['complaints'] ?? 0)
+                . ', faktury ' . ($moved['invoices'] ?? 0) . ', účtenky ' . ($moved['pos_sales'] ?? 0),
+        ]);
+    } catch (Throwable $e) {}
+    return ['ok' => true, 'error' => '', 'moved' => $moved];
+}
+
+/** Admin NEBO Boss — Boss má stejná práva jako administrátor (majitel 16.10.2026).
+ *  Používat místo přímého `$_SESSION['role'] == 'admin'`, které Bosse obcházelo. */
+function crmIsAdminLevel(): bool {
+    return ($_SESSION['role'] ?? '') === 'admin' || getCurrentStaffRole() === 'boss' || hasPermission('admin_access');
+}
+
+/**
+ * Kdo nahrál přílohu zakázky (v3.92.0): sloupce uploaded_by_tech / uploaded_by_user.
+ * Při prvním přidání sloupců se u STARÝCH fotek z příjmu zakázky (nahrané do 3 min
+ * od založení) doplní autor podle toho, kdo zakázku založil (created_by_name).
+ */
+function ensureOrderAttachmentUploader(): void {
+    global $pdo;
+    static $done = false;
+    if ($done || !isset($pdo)) { return; }
+    $done = true;
+    try {
+        if ($pdo->query("SHOW COLUMNS FROM order_attachments LIKE 'uploaded_by_tech'")->fetch()) { return; }
+        $pdo->exec("ALTER TABLE order_attachments ADD COLUMN uploaded_by_tech INT NULL DEFAULT NULL, ADD COLUMN uploaded_by_user INT NULL DEFAULT NULL");
+        $pdo->exec("UPDATE order_attachments a
+            JOIN orders o ON o.id = a.order_id
+            JOIN technicians t ON t.name = o.created_by_name
+            SET a.uploaded_by_tech = t.id
+            WHERE a.uploaded_by_tech IS NULL AND a.uploaded_by_user IS NULL
+              AND o.created_by_name IS NOT NULL AND o.created_by_name <> ''
+              AND a.created_at BETWEEN o.created_at - INTERVAL 1 MINUTE AND o.created_at + INTERVAL 3 MINUTE
+              AND (SELECT COUNT(*) FROM technicians t2 WHERE t2.name = o.created_by_name) = 1");
+    } catch (Throwable $e) { error_log('ensureOrderAttachmentUploader: ' . $e->getMessage()); }
+}
+
+/** [uploaded_by_tech, uploaded_by_user] pro právě přihlášeného (do INSERTu přílohy). */
+function crmAttachmentUploader(): array {
+    ensureOrderAttachmentUploader();
+    $tech = (int)($_SESSION['tech_id'] ?? 0);
+    $user = ($_SESSION['role'] ?? '') === 'admin' && is_numeric($_SESSION['user_id'] ?? null) ? (int)$_SESSION['user_id'] : 0;
+    return [$tech > 0 ? $tech : null, $tech > 0 ? null : ($user > 0 ? $user : null)];
+}
+
+/** Smí přihlášený smazat tuto přílohu? Vlastní fotky každý, cizí jen admin a Boss. */
+function crmCanDeleteAttachment(array $att): bool {
+    if (crmIsAdminLevel()) { return true; }
+    $tech = (int)($_SESSION['tech_id'] ?? 0);
+    return $tech > 0 && (int)($att['uploaded_by_tech'] ?? 0) === $tech;
 }
 
 /**
@@ -3069,7 +3512,19 @@ function crmPosUnlockClearFails(string $accountKey): void {
  * všechny letošní faktury. Souběh dvou kas řeší GET_LOCK u volajícího, UNIQUE
  * na invoice_number a opakování při kolizi.
  */
-function afxNextInvoiceNumber(PDO $pdo, string $prefix, bool $lockRow = false): string {
+/**
+ * Prefix číselné řady dokladů s AUTOMATICKÝM přechodem na nový rok (v4.1.1).
+ * V Nastavení je uložená konkrétní hodnota ('2026', '92026', 'ODD2026'), takže by se
+ * 1. 1. 2027 dál číslovalo 2026xxxx. Rok uvnitř prefixu se proto vždy nahradí
+ * aktuálním — prefix bez roku (např. 'FV') se nechá, jak je.
+ */
+function afxInvoiceSeriesPrefix(string $settingKey, string $default): string {
+    $p = trim((string)get_setting($settingKey, $default));
+    if ($p === '') { $p = $default; }
+    return preg_replace('/20\d{2}/', date('Y'), $p, 1) ?? $p;
+}
+
+function afxNextInvoiceNumber(PDO $pdo, string $prefix, bool $lockRow = false, int $bump = 0): string {
     $seq = 0;
     try {
         // wildcardy v prefixu (kdyby si je někdo uložil v Nastavení) nesmí rozšířit LIKE
@@ -3091,7 +3546,9 @@ function afxNextInvoiceNumber(PDO $pdo, string $prefix, bool $lockRow = false): 
         error_log('afxNextInvoiceNumber: ' . $e->getMessage());
         throw new RuntimeException('Číslo faktury se nepodařilo přidělit — zkus to prosím znovu.');
     }
-    return $prefix . str_pad((string)($seq + 1), 4, '0', STR_PAD_LEFT);
+    // $bump: uvnitř transakce (kasa) čte každé opakování TENTÝŽ snapshot (REPEATABLE
+    // READ) → po kolizi by pořád vracelo stejné číslo. Volající posune o číslo pokusu.
+    return $prefix . str_pad((string)($seq + 1 + max(0, $bump)), 4, '0', STR_PAD_LEFT);
 }
 
 /* ── DVĚ FAKTURAČNÍ IDENTITY (v3.50.0): 'sro' = AppleFix s.r.o. (acc_*),
@@ -3281,7 +3738,7 @@ function afxIcoSupplier(): array {
         'address' => trim((string)get_setting('ico_supplier_address', '')),
         'bank_account' => trim((string)get_setting('ico_supplier_bank_account', '')),
         'is_vat' => get_setting('ico_supplier_is_vat', '0') == '1',
-        'prefix' => trim((string)get_setting('ico_supplier_invoice_prefix', '')) ?: ('9' . date('Y')),
+        'prefix' => afxInvoiceSeriesPrefix('ico_supplier_invoice_prefix', '9' . date('Y')),
     ];
     $s['ready'] = $s['enabled'] && $s['name'] !== '' && $s['ico'] !== '';
     return $s;
@@ -3344,8 +3801,8 @@ function crmPosCreateInvoice(PDO $pdo, int $customerId, string $saleNumber, arra
 
     // vlastní číselná řada OSVČ (výchozí 9RRRR…) — číslice VS se s řadou s.r.o. nepotkají
     $prefix = $supplier === 'ico'
-        ? (trim((string)get_setting('ico_supplier_invoice_prefix', '')) ?: ('9' . date('Y')))
-        : (string)get_setting('acc_invoice_prefix', date('Y'));
+        ? afxInvoiceSeriesPrefix('ico_supplier_invoice_prefix', '9' . date('Y'))
+        : afxInvoiceSeriesPrefix('acc_invoice_prefix', date('Y'));
     $currency = get_setting('currency', 'Kč');
     // ručně zadaný odběratel jde do overridů (tisk/e-mail/účetní sestavy je už umí)
     static $hasEmailCol = null;
@@ -3373,9 +3830,8 @@ function crmPosCreateInvoice(PDO $pdo, int $customerId, string $saleNumber, arra
                 ?, ?, ?, 'issued', 'bank_transfer', NULL, ?, ?, ?" . ($hasBranchCol ? ', ?' : '') . $ovVals . ")");
     $invoiceId = 0;
     // Číslo z MAXIMA řady pod zámkem (stejný vzor jako pokladní doklady):
-    // GET_LOCK proti souběhu dvou kas, UNIQUE klíč + opakování jako pojistka,
-    // kdyby se zámek nepodařilo získat. Žádný posun o $try — FOR UPDATE čte
-    // pokaždé aktuální maximum, takže v řadě nevznikají díry.
+    // GET_LOCK proti souběhu dvou kas, UNIQUE klíč + opakování (s posunem o $try,
+    // viz níže) jako pojistka, kdyby se zámek nepodařilo získat.
     $lockName = 'afx_invoice_number';
     $haveLock = false;
     try {
@@ -3383,7 +3839,10 @@ function crmPosCreateInvoice(PDO $pdo, int $customerId, string $saleNumber, arra
     } catch (Throwable $e) { /* bez zámku to zvládne opakování níže */ }
     try {
         for ($try = 0; $try < 6; $try++) {
-            $number = afxNextInvoiceNumber($pdo, $prefix, true);
+            // $try = posun po kolizi: prodej běží v transakci, takže opakovaný
+            // SELECT MAX vrací pořád totéž číslo (snapshot) — bez posunu by všech
+            // 6 pokusů spadlo na stejném duplicitním čísle a s nimi celý prodej.
+            $number = afxNextInvoiceNumber($pdo, $prefix, true, $try);
             try {
                 $par = [$number, preg_replace('/\D/', '', $number) ?: null, $customerId > 0 ? $customerId : null, $orderId,
                     round($total, 2), round($vatAmount, 2), $isVat ? 1 : 0, $currency, $notes, $supplier];
@@ -3435,6 +3894,25 @@ function crmOrderPosAmount(array $order): float {
     return round((float)($order['estimated_cost'] ?? 0), 2);
 }
 
+/** Kolik už bylo na zakázku zaplaceno přes Pokladnu (platba předem / dřívější doklady). */
+function crmOrderPosPaidTotal(int $orderId): float {
+    global $pdo;
+    if ($orderId <= 0 || !isset($pdo)) { return 0.0; }
+    try {
+        $st = $pdo->prepare("SELECT COALESCE(SUM(pi.unit_price * pi.quantity), 0) FROM pos_sale_items pi
+            JOIN pos_sales ps ON ps.id = pi.sale_id
+            WHERE pi.item_type = 'order' AND pi.item_id = ? AND ps.status = 'completed'");
+        $st->execute([$orderId]);
+        return round((float)$st->fetchColumn(), 2);
+    } catch (Throwable $e) { error_log('crmOrderPosPaidTotal: ' . $e->getMessage()); return 0.0; }
+}
+
+/** Je zakázka ve stavu, kdy se platí „předem" (ještě není hotová / k vyzvednutí)? */
+function crmOrderIsPrepayStage(string $status): bool {
+    return !isOrderStatusIn($status, 'completed') && !isOrderStatusIn($status, 'uncollected')
+        && !isOrderStatusIn($status, 'collected') && !isOrderStatusIn($status, 'cancelled');
+}
+
 function crmOrderPosItemName(array $order): string {
     $device = trim(preg_replace('/\s+/u', ' ', trim((string)($order['device_brand'] ?? '') . ' ' . (string)($order['device_model'] ?? ''))));
     $code = orderDisplayCode($order);
@@ -3447,10 +3925,14 @@ function crmOrderPosSale(int $orderId, ?string $paymentMethod = null): ?array {
     ensurePosTables();
     try {
         $wherePayment = in_array($paymentMethod, ['cash', 'card', 'invoice'], true) ? ' AND payment_method = ?' : '';
-        $st = $pdo->prepare("SELECT id, sale_number, payment_method FROM pos_sales
-            WHERE order_id = ? AND status = 'completed'" . $wherePayment . "
-            ORDER BY id DESC LIMIT 1");
-        $params = [$orderId];
+        // jeden doklad může hradit víc zakázek (v3.91.0): pos_sales.order_id nese jen
+        // první z nich, ostatní jsou v položkách (item_type = 'order')
+        $st = $pdo->prepare("SELECT s.id, s.sale_number, s.payment_method FROM pos_sales s
+            WHERE s.status = 'completed'
+              AND (s.order_id = ? OR EXISTS (SELECT 1 FROM pos_sale_items i
+                    WHERE i.sale_id = s.id AND i.item_type = 'order' AND i.item_id = ?))" . str_replace('payment_method', 's.payment_method', $wherePayment) . "
+            ORDER BY s.id DESC LIMIT 1");
+        $params = [$orderId, $orderId];
         if ($wherePayment !== '') { $params[] = $paymentMethod; }
         $st->execute($params);
         $row = $st->fetch(PDO::FETCH_ASSOC);
@@ -3461,103 +3943,27 @@ function crmOrderPosSale(int $orderId, ?string $paymentMethod = null): ?array {
     }
 }
 
+/** Všechny zakázky hrazené dokladem kasy (pos_sales.order_id + položky typu 'order'). */
+function crmPosSaleOrderIds(int $saleId): array {
+    global $pdo;
+    if ($saleId <= 0 || !isset($pdo)) { return []; }
+    $ids = [];
+    try {
+        $st = $pdo->prepare("SELECT order_id FROM pos_sales WHERE id = ? AND order_id IS NOT NULL
+            UNION SELECT item_id FROM pos_sale_items WHERE sale_id = ? AND item_type = 'order' AND item_id > 0");
+        $st->execute([$saleId, $saleId]);
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $id) { if ((int)$id > 0) { $ids[(int)$id] = true; } }
+    } catch (Throwable $e) { error_log('crmPosSaleOrderIds: ' . $e->getMessage()); }
+    return array_keys($ids);
+}
+
 function crmOrderPosReceiptSale(int $orderId): ?array {
     return crmOrderPosSale($orderId, 'cash');
 }
 
-/** Vystaví idempotentní pokladní účtenku k hotově zaplacené zakázce.
- *  Používá se při výdeji z detailu zakázky; běžný prodej přes Pokladnu si
- *  pos_sales zakládá přímo v api/pos_checkout.php. */
-function crmEnsureOrderCashReceipt(int $orderId): array {
-    global $pdo;
-    if ($orderId <= 0 || !isset($pdo)) { return ['ok' => false, 'error' => 'Chybí zakázka.']; }
-    ensurePosTables();
-    ensureOrderPaymentMethodColumn();
-    if (!function_exists('afxEnsurePosCashColumns') && is_file(__DIR__ . '/receipt58.php')) {
-        require_once __DIR__ . '/receipt58.php';
-    }
-    if (function_exists('afxEnsurePosCashColumns')) { afxEnsurePosCashColumns(); }
-
-    $existing = crmOrderPosReceiptSale($orderId);
-    if ($existing) {
-        return ['ok' => true, 'sale_id' => (int)$existing['id'], 'sale_number' => (string)$existing['sale_number'], 'existing' => true];
-    }
-
-    $ownTx = false;
-    try {
-        $ownTx = !$pdo->inTransaction();
-        if ($ownTx) { $pdo->beginTransaction(); }
-        $st = $pdo->prepare("SELECT o.*, c.first_name, c.last_name, c.company
-            FROM orders o JOIN customers c ON o.customer_id = c.id
-            WHERE o.id = ? LIMIT 1 FOR UPDATE");
-        $st->execute([$orderId]);
-        $order = $st->fetch(PDO::FETCH_ASSOC);
-        if (!$order) {
-            if ($ownTx) { $pdo->rollBack(); }
-            return ['ok' => false, 'error' => 'Zakázka nenalezena.'];
-        }
-        $existing = crmOrderPosReceiptSale($orderId);
-        if ($existing) {
-            if ($ownTx) { $pdo->commit(); }
-            return ['ok' => true, 'sale_id' => (int)$existing['id'], 'sale_number' => (string)$existing['sale_number'], 'existing' => true];
-        }
-        $amount = crmOrderPosAmount($order);
-        if ($amount <= 0) {
-            if ($ownTx) { $pdo->rollBack(); }
-            return ['ok' => false, 'error' => 'Zakázka nemá částku k úhradě.'];
-        }
-
-        $seller = trim((string)($_SESSION['full_name'] ?? $_SESSION['username'] ?? ''));
-        $isVat = get_setting('acc_is_vat_payer', '0') == '1';
-        $vatRate = (float)get_setting('acc_vat_rate', '21');
-        $branchId = (int)($order['branch_id'] ?? getCurrentStaffBranchId());
-        $saleNumber = ''; $saleId = 0;
-        $insSale = $pdo->prepare("INSERT INTO pos_sales
-                (sale_number, branch_id, seller_name, customer_id, order_id, payment_method,
-                 total, vat_rate, is_vat_payer, note, cash_received, cash_change)
-            VALUES (?, ?, ?, ?, ?, 'cash', ?, ?, ?, ?, NULL, NULL)");
-        for ($try = 0; $try < 6; $try++) {
-            $saleNumber = generatePosSaleNumber($pdo, $try);
-            try {
-                $insSale->execute([
-                    $saleNumber,
-                    $branchId > 0 ? $branchId : null,
-                    $seller,
-                    (int)$order['customer_id'],
-                    $orderId,
-                    $amount,
-                    $isVat ? $vatRate : 0,
-                    $isVat ? 1 : 0,
-                    'Úhrada zakázky ' . orderDisplayCode($order),
-                ]);
-                $saleId = (int)$pdo->lastInsertId();
-                break;
-            } catch (PDOException $e) {
-                if ((int)($e->errorInfo[1] ?? 0) !== 1062) { throw $e; }
-            }
-        }
-        if ($saleId <= 0) {
-            if ($ownTx) { $pdo->rollBack(); }
-            return ['ok' => false, 'error' => 'Nepodařilo se přidělit číslo účtenky.'];
-        }
-
-        $pdo->prepare("INSERT INTO pos_sale_items
-                (sale_id, item_type, item_id, item_name, item_code, quantity, unit_price,
-                 is_used_goods, grade, purchase_price)
-            VALUES (?, 'order', ?, ?, ?, 1, ?, 0, NULL, NULL)")
-            ->execute([$saleId, $orderId, mb_substr(crmOrderPosItemName($order), 0, 255), mb_substr(orderDisplayCode($order), 0, 64), $amount]);
-        $pdo->prepare("UPDATE orders SET payment_method = 'cash' WHERE id = ?")->execute([$orderId]);
-
-        if ($ownTx) { $pdo->commit(); }
-        return ['ok' => true, 'sale_id' => $saleId, 'sale_number' => $saleNumber, 'existing' => false];
-    } catch (Throwable $e) {
-        if ($ownTx && $pdo->inTransaction()) { $pdo->rollBack(); }
-        error_log('crmEnsureOrderCashReceipt: ' . $e->getMessage());
-        return ['ok' => false, 'error' => 'Účtenku k zakázce se nepodařilo vystavit.'];
-    }
-}
-
-function queueProcurementRequestFromOrder(int $orderId, int $inventoryId, int $quantity, string $notes = ''): bool {
+/** $orderItemId = řádek order_items, který už na zakázce je (add_order_item) — uloží se do
+ *  požadavku, aby příjem z nákupu nepřidal díl na zakázku podruhé (oprava v4.0.0). */
+function queueProcurementRequestFromOrder(int $orderId, int $inventoryId, int $quantity, string $notes = '', ?int $orderItemId = null): bool {
     global $pdo;
 
     if ($orderId <= 0 || $inventoryId <= 0 || $quantity <= 0) {
@@ -3597,17 +4003,25 @@ function queueProcurementRequestFromOrder(int $orderId, int $inventoryId, int $q
     $sku = trim((string)($inventory['sku'] ?? ''));
     $requestedBy = $_SESSION['user_id'] ?? ($_SESSION['tech_id'] ?? null);
 
-    $stmt = $pdo->prepare("SELECT id, quantity FROM purchase_requests WHERE order_id = ? AND inventory_id = ? AND status = 'pending' LIMIT 1");
+    $stmt = $pdo->prepare("SELECT id, quantity, order_item_id FROM purchase_requests WHERE order_id = ? AND inventory_id = ? AND status = 'pending' LIMIT 1");
     $stmt->execute([$orderId, $inventoryId]);
     $existing = $stmt->fetch(PDO::FETCH_ASSOC);
 
     if ($existing) {
+        if ($orderItemId && empty($existing['order_item_id'])) {
+            // Technik díl už objednal („Objednat díl"), teď se TENTÝŽ díl přidal na zakázku →
+            // je to stejný kus: požadavek se jen připojí k řádku zakázky (jinak by příjem přidal
+            // díl na zakázku podruhé a objednalo by se kusů navíc)
+            $pdo->prepare("UPDATE purchase_requests SET order_item_id = ?, quantity = GREATEST(quantity, ?) WHERE id = ?")
+                ->execute([$orderItemId, $quantity, $existing['id']]);
+            return true;
+        }
         $upd = $pdo->prepare("UPDATE purchase_requests SET quantity = quantity + ?, notes = CASE WHEN notes IS NULL OR notes = '' THEN ? ELSE notes END WHERE id = ?");
         $upd->execute([$quantity, $notes !== '' ? $notes : null, $existing['id']]);
         return true;
     }
 
-    $stmt = $pdo->prepare("INSERT INTO purchase_requests (order_id, supplier_key, inventory_id, item_name, sku, quantity, priority, status, notes, requested_by, requested_by_key) VALUES (?, ?, ?, ?, ?, ?, 'this_week', 'pending', ?, ?, ?)");
+    $stmt = $pdo->prepare("INSERT INTO purchase_requests (order_id, supplier_key, inventory_id, item_name, sku, quantity, priority, status, notes, requested_by, requested_by_key, order_item_id) VALUES (?, ?, ?, ?, ?, ?, 'this_week', 'pending', ?, ?, ?, ?)");
     $stmt->execute([
         $orderId,
         $supplierKey,
@@ -3618,6 +4032,7 @@ function queueProcurementRequestFromOrder(int $orderId, int $inventoryId, int $q
         $notes !== '' ? $notes : null,
         is_numeric($requestedBy) ? (int)$requestedBy : null,
         function_exists('crmStaffKey') ? crmStaffKey() : null,
+        $orderItemId ?: null,
     ]);
 
     return true;
@@ -3626,14 +4041,44 @@ function queueProcurementRequestFromOrder(int $orderId, int $inventoryId, int $q
 /**
  * Log System Error
  */
+/** Chybový protokol CRM (Nastavení → Systém → Databáze). Tabulka od začátku chyběla —
+ *  log_error() do ní zapisovala naslepo a vše tiše padalo do error_logu serveru,
+ *  kam se nikdo nedívá. Migrace 055 ji zakládá pro čisté instalace, tahle pojistka
+ *  za běhu. DDL se NIKDY nespouští uvnitř transakce (implicitní COMMIT by potvrdil
+ *  půlku rozpracovaného zápisu) — v tom případě se založení odloží na další volání. (v4.1.2) */
+function afxEnsureSystemErrorsTable(): void {
+    global $pdo;
+    static $done = false;
+    if ($done || !isset($pdo)) return;
+    if ($pdo->inTransaction()) return;
+    $done = true;
+    try {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS system_errors (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            error_type VARCHAR(50) NOT NULL DEFAULT 'system',
+            message TEXT NOT NULL,
+            details MEDIUMTEXT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            KEY idx_system_errors_created (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    } catch (Throwable $e) { error_log('afxEnsureSystemErrorsTable: ' . $e->getMessage()); }
+}
+
+/** Zápis chyby do protokolu CRM + vždy i do error_logu (ten přežije i chybějící tabulku
+ *  a rollback transakce, ve které se log_error typicky volá z catch bloku). */
 function log_error($message, $type = 'system', $details = '') {
     global $pdo;
+    $detailsStr = is_string($details) ? $details : (string)json_encode($details, JSON_UNESCAPED_UNICODE);
+    error_log('[' . $type . '] ' . $message . ($detailsStr !== '' ? ' | ' . $detailsStr : ''));
+    if (!isset($pdo)) return;
     try {
+        afxEnsureSystemErrorsTable();
         $stmt = $pdo->prepare("INSERT INTO system_errors (error_type, message, details) VALUES (?, ?, ?)");
-        $stmt->execute([$type, $message, $details]);
-    } catch (Exception $e) {
-        // Fallback to file if DB fails
-        error_log("DB Log Failed: " . $message . " | " . $details);
+        $stmt->execute([mb_substr((string)$type, 0, 50), mb_substr((string)$message, 0, 2000),
+            $detailsStr !== '' ? mb_substr($detailsStr, 0, 20000) : null]);
+    } catch (Throwable $e) {
+        // tabulka ještě není (uvnitř transakce) nebo DB nejede — záznam je v error_logu výše
     }
 }
 
@@ -4197,7 +4642,8 @@ function crmNotifyOrderLifecycleEvent(array $event): void {
     if ($type === 'order_status_changed' && $newStatus !== '' && isOrderStatusIn($newStatus, 'completed')
         && !($oldStatus !== '' && isOrderStatusIn($oldStatus, 'completed'))) {
         crmSendPickupReadyEmail($orderId);
-        crmSendPickupReadySms($orderId);
+        // SMS přes bránu třetí strany (GoSMS) zrušena 16.10.2026 — SMS bude v budoucnu
+        // posílat vlastní telefon s Androidem (rozhodnutí majitele)
     }
 
     // Poděkování + žádost o Google recenzi — jen při přechodu DO skupiny 'collected' (vydáno).
@@ -4233,199 +4679,13 @@ function crmNotifyOrderLifecycleEvent(array $event): void {
         crmEnqueueTechAssignmentPopup($assignedTechId, $orderId);
     }
 
-    $deviceLabel = crmTelegramEscape(crmFormatOrderDeviceLabel($ctx['device_brand'] ?? '', $ctx['device_model'] ?? ''));
-    $customerLabel = crmTelegramEscape(trim((string)($ctx['customer_name'] ?? '')) ?: '-');
-    $problemSnippet = crmTelegramEscape(crmFormatOrderProblemSnippet($ctx['problem_description'] ?? ''));
-    $link = crmBuildOrderViewLink($orderId);
-
-    if ($assignedTechId > 0) {
-        $assignedChatId = $assignedTech['telegram_id'] ?? null;
-        if ($assignedChatId) {
-            $statusLabel = $newStatus !== '' ? crmTelegramEscape($newStatus) : crmTelegramEscape((string)($ctx['status'] ?? '-'));
-            $techMsg = '';
-
-            if ($type === 'order_created') {
-                $techMsg = "🆕 <b>Nová zakázka #{$orderId}</b>
-"
-                    . "👤 Klient: <b>{$customerLabel}</b>
-"
-                    . "📱 Zařízení: <b>{$deviceLabel}</b>
-"
-                    . "📝 Problém: {$problemSnippet}
-"
-                    . "📍 Stav: <b>{$statusLabel}</b>
-"
-                    . "🔗 <a href=\"{$link}\">Otevřít zakázku</a>";
-            }
-
-            if ($type === 'order_status_changed' && ($statusChanged || $technicianChanged)) {
-                $statusText = $statusChanged
-                    ? crmTelegramEscape($oldStatus) . ' → ' . crmTelegramEscape($newStatus)
-                    : $statusLabel;
-                $techMsg = "🛠️ <b>Aktualizace zakázky #{$orderId}</b>
-"
-                    . "📍 Stav: <b>{$statusText}</b>
-"
-                    . "📱 Zařízení: <b>{$deviceLabel}</b>
-"
-                    . "👤 Klient: <b>{$customerLabel}</b>
-";
-
-                $finalCost = $event['final_cost'] ?? ($ctx['final_cost'] ?? null);
-                if ($finalCost !== null && $finalCost !== '') {
-                    $techMsg .= '💰 Cena: <b>' . crmTelegramEscape(formatMoney((float)$finalCost)) . "</b>
-";
-                }
-
-                if ($technicianChanged) {
-                    $techMsg .= "👨‍🔧 Zakázka byla přiřazena právě vám.
-";
-                }
-
-                $techMsg .= "🔗 <a href=\"{$link}\">Otevřít zakázku</a>";
-            }
-
-            if ($techMsg !== '') {
-                sendTelegramNotification($assignedChatId, $techMsg);
-            }
-        }
-    }
-
-    if ($type === 'order_created') {
-        $statusLabel = $newStatus !== '' ? crmTelegramEscape($newStatus) : crmTelegramEscape((string)($ctx['status'] ?? '-'));
-        $assignedTechName = trim((string)($assignedTech['name'] ?? ($ctx['technician_name'] ?? '')));
-        if ($assignedTechName === '') {
-            $assignedTechName = 'Nepřiřazeno';
-        }
-
-        $oversightRecipients = crmGetOversightRecipients([$actorTechId, $assignedTechId]);
-        if (!empty($oversightRecipients)) {
-            $oversightMsg = "🆕 <b>Nová zakázka #{$orderId}</b>
-"
-                . "👤 Klient: <b>{$customerLabel}</b>
-"
-                . "📱 Zařízení: <b>{$deviceLabel}</b>
-"
-                . "📝 Problém: {$problemSnippet}
-"
-                . "📍 Stav: <b>{$statusLabel}</b>
-"
-                . "🛠 Přiřazený technik: <b>" . crmTelegramEscape($assignedTechName) . "</b>
-"
-                . "👨‍💼 Založil: <b>" . crmTelegramEscape($actorName) . "</b>
-"
-                . "🔗 <a href=\"{$link}\">Otevřít zakázku</a>";
-
-            foreach ($oversightRecipients as $recipient) {
-                sendTelegramNotification($recipient['telegram_id'], $oversightMsg);
-            }
-        }
-    }
-
-    if ($type === 'order_status_changed' && $technicianAssigned) {
-        $assignedTechName = trim((string)($assignedTech['name'] ?? ($ctx['technician_name'] ?? '')));
-        if ($assignedTechName === '') {
-            $assignedTechName = 'Nepřiřazeno';
-        }
-
-        $previousTechName = 'Nepřiřazeno';
-        if ($previousTechId > 0) {
-            $previousTech = crmGetTechnicianById($previousTechId);
-            $previousTechName = trim((string)($previousTech['name'] ?? ''));
-            if ($previousTechName === '') {
-                $previousTechName = 'Technik #' . $previousTechId;
-            }
-        }
-
-        $statusLabel = $newStatus !== '' ? crmTelegramEscape($newStatus) : crmTelegramEscape((string)($ctx['status'] ?? '-'));
-        $oversightRecipients = crmGetOversightRecipients([$actorTechId, $assignedTechId]);
-        if (!empty($oversightRecipients)) {
-            $assignmentMsg = "👨‍🔧 <b>Přiřazení technika na zakázce #{$orderId}</b>
-"
-                . "👤 Klient: <b>{$customerLabel}</b>
-"
-                . "📱 Zařízení: <b>{$deviceLabel}</b>
-"
-                . "🧑‍🔧 Technik: <b>" . crmTelegramEscape($previousTechName) . " → " . crmTelegramEscape($assignedTechName) . "</b>
-"
-                . "📍 Stav: <b>{$statusLabel}</b>
-"
-                . "👨‍💼 Změnil: <b>" . crmTelegramEscape($actorName) . "</b>
-"
-                . "🔗 <a href=\"{$link}\">Otevřít zakázku</a>";
-
-            foreach ($oversightRecipients as $recipient) {
-                sendTelegramNotification($recipient['telegram_id'], $assignmentMsg);
-            }
-        }
-    }
-
-    if ($type === 'order_status_changed' && $statusChanged && $actorRole === 'technician') {
-        $assignedTechName = trim((string)($ctx['technician_name'] ?? ''));
-        if ($assignedTechName === '' && $assignedTechId > 0) {
-            $assignedTechName = trim((string)($assignedTech['name'] ?? ''));
-        }
-        if ($assignedTechName === '') {
-            $assignedTechName = 'Nepřiřazeno';
-        }
-
-        $oversightRecipients = crmGetOversightRecipients($actorTechId);
-        if (!empty($oversightRecipients)) {
-            $oversightMsg = "👀 <b>Dohled nad změnou stavu</b>
-"
-                . "🧾 Zakázka: <b>#{$orderId}</b>
-"
-                . "👨‍🔧 Změnil: <b>" . crmTelegramEscape($actorName) . "</b>
-"
-                . "📍 Stav: <b>" . crmTelegramEscape($oldStatus) . ' → ' . crmTelegramEscape($newStatus) . "</b>
-"
-                . "🛠 Přiřazený technik: <b>" . crmTelegramEscape($assignedTechName) . "</b>
-"
-                . "📱 Zařízení: <b>{$deviceLabel}</b>
-"
-                . "🔗 <a href=\"{$link}\">Otevřít zakázku</a>";
-
-            foreach ($oversightRecipients as $recipient) {
-                sendTelegramNotification($recipient['telegram_id'], $oversightMsg);
-            }
-        }
-    }
+    // Telegram notifikace technikům a vedení zrušeny 16.10.2026 (bot odstraněn, rozhodnutí
+    // majitele) — o nových a přidělených zakázkách informují push notifikace appky a popup v CRM.
 }
 
+/** Telegram bot odstraněn 16.10.2026 — funkce zůstává jako prázdná pojistka. */
 function sendTelegramNotification($chatId, $message) {
-    $chatId = crmNormalizeTelegramChatId($chatId);
-    if (!defined('TG_BOT_TOKEN') || TG_BOT_TOKEN === '' || !$chatId) return false;
-
-    $url = "https://api.telegram.org/bot" . TG_BOT_TOKEN . "/sendMessage";
-    $data = [
-        'chat_id' => $chatId,
-        'text' => $message,
-        'parse_mode' => 'HTML',
-        'disable_web_page_preview' => true,
-    ];
-
-    $ch = curl_init();
-    curl_setopt($ch, CURLOPT_URL, $url);
-    curl_setopt($ch, CURLOPT_POST, true);
-    curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($data));
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 10);
-    $response = curl_exec($ch);
-    $err = curl_error($ch);
-    curl_close($ch);
-
-    if ($response === false) {
-        error_log('Telegram sendMessage curl failed: ' . $err);
-        return false;
-    }
-
-    $result = json_decode($response, true);
-    if (!is_array($result) || !isset($result['ok']) || !$result['ok']) {
-        error_log('Telegram sendMessage failed: ' . $response);
-        return false;
-    }
-    return true;
+    return false;
 }
 
 function ensureOrderStatusLogTable() {
@@ -4602,11 +4862,12 @@ function workSegmentOpen(int $orderId, ?int $technicianId): void {
 }
 
 /** Max. počet současně rozpracovaných zakázek („Provádí se") na jednoho technika.
- *  2 → 5 (20.7.2026) → 10 na přání majitele 23.7.2026. Přidělení zakázek technikovi
+ *  2 → 5 (20.7.2026) → 10 na přání majitele 23.7.2026 → 0 = NEOMEZENĚ pro všechny
+ *  (přání majitele 8.10.2026). Přidělení zakázek technikovi
  *  je neomezené; limit platí jen na aktivně opravované (stav „Provádí se"). Při změně
  *  uprav i texty hlášek (technician_in_progress_limit_reached v lang_custom.php)
  *  a návod zmena-stavu. */
-if (!defined('CRM_TECH_IN_PROGRESS_LIMIT')) { define('CRM_TECH_IN_PROGRESS_LIMIT', 10); }
+if (!defined('CRM_TECH_IN_PROGRESS_LIMIT')) { define('CRM_TECH_IN_PROGRESS_LIMIT', 0); /* 0 = bez limitu */ }
 
 function getTechnicianInProgressCount($technicianId, $excludeOrderId = null) {
     global $pdo;
@@ -6219,7 +6480,7 @@ function crmEnsureOrderInvoice(int $orderId, string $paymentMethod = 'bank_trans
 
         require_once __DIR__ . '/../models/InvoiceManager.php';
         $manager = new InvoiceManager($pdo);
-        $prefix = (string)get_setting('acc_invoice_prefix', date('Y'));
+        $prefix = afxInvoiceSeriesPrefix('acc_invoice_prefix', date('Y'));
         $final_price = (float)($orderData['final_cost'] ?: $orderData['estimated_cost']);
 
         // Číslo z MAXIMA řady a pod zámkem (viz afxNextInvoiceNumber) — COUNT+1
@@ -6252,7 +6513,11 @@ function crmEnsureOrderInvoice(int $orderId, string $paymentMethod = 'bank_trans
                         'vat_rate' => get_setting('acc_vat_rate', '21'),
                     ]],
                 ]);
-                if (!empty($res['success'])) { break; }
+                if (!empty($res['success'])) {
+                    // model mohl při kolizi přidělit jiné číslo — do auditu to skutečné
+                    $inv_number = (string)($res['invoice_number'] ?? '') ?: $inv_number;
+                    break;
+                }
                 // opakovat JEN při kolizi čísla; jiná chyba (zamčené období, práva)
                 // by se opakováním nespravila a jen by spálila dalších pět čísel
                 $err = (string)($res['error'] ?? '');
@@ -6282,7 +6547,7 @@ function crmEnsureOrderInvoice(int $orderId, string $paymentMethod = 'bank_trans
 
 /** Pošle klientovi fakturu e-mailem (HTML = print_invoice.php v embed módu)
  *  + blok „Platba převodem" s QR platbou (SPAYD) jako v e-shopových e-mailech. */
-function crmSendInvoiceEmail(int $invoiceId, ?string $toOverride = null): array {
+function crmSendInvoiceEmail(int $invoiceId, ?string $toOverride = null, bool $reminder = false): array {
     global $pdo;
     afxEnsureInvoiceSupplierColumn();
     $st = $pdo->prepare("SELECT i.*, c.first_name, c.last_name, c.phone, c.address, c.company, c.ico, c.dic, c.email AS cust_email,
@@ -6325,8 +6590,10 @@ function crmSendInvoiceEmail(int $invoiceId, ?string $toOverride = null): array 
     $html = ob_get_clean();
 
     // QR platba (jen u převodu a nezaplacené faktury) — stejný vzor jako e-shop.
+    // Dobropis = peníze jdou KLIENTOVI, QR výzva k platbě k němu nepatří (v4.1.1).
     if (!in_array((string)$invoice['payment_method'], ['cash', 'card', 'cod'], true)
-        && (string)$invoice['status'] !== 'paid') {
+        && (string)$invoice['status'] !== 'paid'
+        && (string)($invoice['invoice_type'] ?? 'invoice') !== 'credit_note') {
         require_once __DIR__ . '/kb_api.php';
         $spayd = function_exists('afxSpaydForInvoice') ? afxSpaydForInvoice($invoice) : '';
         if ($spayd !== '') {
@@ -6355,8 +6622,38 @@ function crmSendInvoiceEmail(int $invoiceId, ?string $toOverride = null): array 
     $supName = (string)($invoice['supplier'] ?? 'sro') === 'ico'
         ? ((string)get_setting('ico_supplier_name', '') ?: get_setting('company_name', 'AppleFix'))
         : get_setting('company_name', 'AppleFix');
-    $subject = $supName . ' — Faktura ' . (string)$invoice['invoice_number'];
+    $__isCreditDoc = (string)($invoice['invoice_type'] ?? 'invoice') === 'credit_note';
+    $subject = $supName . ($__isCreditDoc ? ' — Dobropis ' : ' — Faktura ') . (string)$invoice['invoice_number'];
+    if ($reminder) {
+        if ($__isCreditDoc) { return [false, 'Dobropis se neupomíná — peníze jdou klientovi.', $to]; }
+        // UPOMÍNKA (v3.93.0): stejná faktura + zdvořilé upozornění nahoře
+        if ((string)$invoice['status'] === 'paid' || (float)($invoice['paid_amount'] ?? 0) >= (float)$invoice['total_amount'] - 0.009) {
+            return [false, 'Faktura je zaplacená — upomínka nedává smysl.', $to];
+        }
+        $rest = max(0, (float)$invoice['total_amount'] - (float)($invoice['paid_amount'] ?? 0));
+        $subject = $supName . ' — Upomínka: faktura ' . (string)$invoice['invoice_number'] . ' po splatnosti';
+        $notice = '<div style="max-width:840px;margin:0 auto 18px;background:#fff7e6;border:1px solid #f5d38a;border-radius:14px;padding:16px 22px;font-family:-apple-system,Segoe UI,Arial,sans-serif;font-size:14px;line-height:1.6;color:#1d1d1f;">'
+            . '<strong>Dobrý den,</strong><br>evidujeme, že faktura <strong>' . e((string)$invoice['invoice_number']) . '</strong> se splatností <strong>'
+            . e(date('d.m.Y', strtotime((string)$invoice['date_due']))) . '</strong> zatím není uhrazená (zbývá <strong>' . e(formatMoney($rest)) . '</strong>). '
+            . 'Prosíme o úhradu podle údajů níže. Pokud jste již zaplatili, považujte prosím tuto zprávu za bezpředmětnou — děkujeme.</div>';
+        $html = (stripos($html, '<body') !== false)
+            ? preg_replace('/(<body[^>]*>)/i', '$1' . $notice, $html, 1)
+            : $notice . $html;
+    }
     [$ok, $msg] = smtpSendMail($to, $subject, $html);
+    if ($ok && $reminder) {
+        try {
+            foreach (['reminded_at' => 'reminded_at DATETIME NULL DEFAULT NULL', 'reminder_count' => 'reminder_count INT NOT NULL DEFAULT 0'] as $__c => $__ddl) {
+                if (!$pdo->query("SHOW COLUMNS FROM invoices LIKE " . $pdo->quote($__c))->fetch()) { $pdo->exec("ALTER TABLE invoices ADD COLUMN " . $__ddl); }
+            }
+            $pdo->prepare("UPDATE invoices SET reminded_at = NOW(), reminder_count = reminder_count + 1 WHERE id = ?")->execute([$invoiceId]);
+            crmAuditLog('invoice.reminder', [
+                'entity_type' => 'invoice', 'entity_id' => $invoiceId, 'entity_label' => (string)$invoice['invoice_number'],
+                'summary' => 'Upomínka k faktuře ' . $invoice['invoice_number'] . ' odeslána na ' . $to,
+            ]);
+        } catch (Throwable $e) { error_log('crmSendInvoiceEmail/reminder: ' . $e->getMessage()); }
+        return [$ok, $msg, $to];
+    }
     if ($ok) {
         // ať je v seznamu faktur vidět, že klient doklad dostal (a kam)
         try {
@@ -6443,6 +6740,32 @@ function crmGetOrderSignatures(int $orderId): array {
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { $out[(string)$r['sig_type']] = $r; }
         return $out;
     } catch (Throwable $e) { return []; }
+}
+
+/** Má zakázka uložený podpis daného typu (prijem|vydej) — a existuje i soubor?
+ *  Řádek bez souboru (dřív se zápis PNG nekontroloval) se nepočítá: na listu
+ *  by podpis stejně nebyl. */
+function crmOrderHasSignature(int $orderId, string $sigType): bool {
+    global $pdo;
+    if ($orderId <= 0) return false;
+    try {
+        ensureOrderSignaturesTable();
+        $st = $pdo->prepare("SELECT file_path FROM order_signatures WHERE order_id = ? AND sig_type = ? ORDER BY id DESC LIMIT 1");
+        $st->execute([$orderId, $sigType]);
+        $fp = $st->fetchColumn();
+        if ($fp === false || $fp === null) return false;
+        $abs = __DIR__ . '/../' . ltrim((string)$fp, '/');
+        return is_file($abs) && filesize($abs) > 0;
+    } catch (Throwable $e) { return false; }
+}
+
+/** Vyžaduje výdej zakázky podpis klienta „převzetí hotové zakázky“? (v4.2.0)
+ *  Ano při osobním předání na prodejně (Osobní odběr nebo doprava nevyplněná —
+ *  tu API při výdeji stejně doplní na Osobní odběr). Zařízení ODESLANÉ přepravcem
+ *  (Zásilkovna, PPL, …) klient u pultu nepodepíše — tam se podpis nechce. */
+function crmOrderPickupSignatureRequired(?string $shippingMethod): bool {
+    $m = trim((string)$shippingMethod);
+    return $m === '' || $m === 'Self Pickup';
 }
 
 /** Cenové řádky zakázky — rozpis ceny na zakázkovém listu (oprava, expresní
@@ -6545,6 +6868,26 @@ function crmOrderDeviceMoveTarget(array $order): array {
 
 /** Oranžová pilulka „zařízení je na jiné pobočce" — stejná výška/tvar jako
  *  stavová pilulka; vykreslí se jen když je zařízení mimo domovskou pobočku. */
+/** Sloupec orders.prepaid_at — kdy byla zakázka zaplacená PŘEDEM přes Pokladnu (v3.94.1). */
+function ensureOrderPrepaidColumn(): void {
+    global $pdo;
+    static $done = false;
+    if ($done || !isset($pdo) || $pdo->inTransaction()) { return; }
+    $done = true;
+    try {
+        if (!$pdo->query("SHOW COLUMNS FROM orders LIKE 'prepaid_at'")->fetch()) {
+            $pdo->exec("ALTER TABLE orders ADD COLUMN prepaid_at DATETIME NULL DEFAULT NULL");
+        }
+    } catch (Throwable $e) { error_log('ensureOrderPrepaidColumn: ' . $e->getMessage()); }
+}
+
+/** Značka „Zaplaceno předem" vedle stavu zakázky (seznamy, nástěnka, detail). */
+function crmPrepaidPill(array $order): string {
+    if (empty($order['prepaid_at'])) { return ''; }
+    $when = date('j. n. Y H:i', strtotime((string)$order['prepaid_at']));
+    return ' <span class="badge rounded-pill ms-1" style="background:rgba(48,209,88,.16);color:#5be38a;border:1px solid rgba(48,209,88,.35);font-weight:600;" title="Zaplaceno předem v Pokladně ' . e($when) . '"><i class="fas fa-circle-check me-1"></i>Zaplaceno předem</span>';
+}
+
 function crmDeviceLocationPill(array $order): string {
     $dev = (int)($order['device_branch_id'] ?? 0);
     if ($dev <= 0 || $dev === (int)($order['branch_id'] ?? 0)) return '';
@@ -6579,128 +6922,6 @@ function ensureOrderRepairSolutionColumn(): void {
         }
         $done = true;
     } catch (Throwable $e) { error_log('ensureOrderRepairSolutionColumn: ' . $e->getMessage()); }
-}
-
-/* ─────────────────────────────  SMS BRÁNA (GoSMS)  ───────────────────────────
- * Odesílání SMS klientům přes GoSMS.cz (OAuth2 client_credentials).
- * Nastavení v Integracích: gosms_client_id/secret, gosms_channel,
- * sms_pickup_enabled. Bez klíčů se SMS tiše neodesílají (nic se nerozbije).
- * ---------------------------------------------------------------------------- */
-
-/** Telefon na tvar +420XXXXXXXXX (GoSMS vyžaduje +<12 číslic>). */
-function crmSmsNormalizePhone(string $phone): ?string {
-    $p = preg_replace('/[^0-9+]/', '', $phone);
-    if ($p === '') return null;
-    if (str_starts_with($p, '00')) { $p = '+' . substr($p, 2); }
-    if (!str_starts_with($p, '+')) {
-        if (strlen($p) === 9) { $p = '+420' . $p; }       // české číslo bez předvolby
-        else { $p = '+' . $p; }
-    }
-    return preg_match('/^\+[0-9]{11,14}\z/', $p) ? $p : null;
-}
-
-/** Text bez diakritiky (SMS s diakritikou má jen 70 znaků/zprávu — dražší). */
-function crmSmsPlainText(string $t): string {
-    $out = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $t);
-    return $out !== false ? $out : $t;
-}
-
-/** Přístupový token GoSMS (cache ~58 min v settings). */
-function crmGosmsToken(): ?string {
-    $cid = trim((string)get_setting('gosms_client_id', ''));
-    $sec = trim((string)get_setting('gosms_client_secret', ''));
-    if ($cid === '' || $sec === '') return null;
-    $tok = (string)get_setting('gosms_token', '');
-    $exp = (int)get_setting('gosms_token_expires', '0');
-    if ($tok !== '' && $exp > time() + 30) return $tok;
-    $ch = curl_init('https://app.gosms.cz/oauth/v2/token');
-    curl_setopt_array($ch, [
-        CURLOPT_POST => true,
-        CURLOPT_POSTFIELDS => http_build_query(['client_id' => $cid, 'client_secret' => $sec, 'grant_type' => 'client_credentials']),
-        CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 12,
-    ]);
-    $resp = curl_exec($ch);
-    curl_close($ch);
-    $d = json_decode((string)$resp, true);
-    if (!is_array($d) || empty($d['access_token'])) return null;
-    set_setting('gosms_token', (string)$d['access_token']);
-    set_setting('gosms_token_expires', (string)(time() + min(3500, (int)($d['expires_in'] ?? 3600))));
-    return (string)$d['access_token'];
-}
-
-/** Odešle SMS přes GoSMS. @return array{0:bool,1:string} [ok, chyba/detail] */
-function crmSendSms(string $phone, string $text): array {
-    $num = crmSmsNormalizePhone($phone);
-    if ($num === null) return [false, 'Neplatné telefonní číslo: ' . $phone];
-    $channel = (int)get_setting('gosms_channel', '0');
-    if ($channel <= 0) return [false, 'Není nastaven kanál GoSMS (Nastavení → Integrace)'];
-    $tok = crmGosmsToken();
-    if ($tok === null) return [false, 'GoSMS přihlášení selhalo — zkontroluj Client ID/Secret'];
-    $ch = curl_init('https://app.gosms.cz/api/v1/messages/');
-    curl_setopt_array($ch, [
-        CURLOPT_POST => true,
-        CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $tok, 'Content-Type: application/json'],
-        CURLOPT_POSTFIELDS => json_encode(['message' => crmSmsPlainText($text), 'recipients' => [$num], 'channel' => $channel], JSON_UNESCAPED_UNICODE),
-        CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15,
-    ]);
-    $resp = curl_exec($ch);
-    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-    if ($code === 201) return [true, ''];
-    return [false, 'GoSMS odmítla odeslání (HTTP ' . $code . '): ' . mb_substr((string)$resp, 0, 200)];
-}
-
-/** Sloupec orders.pickup_sms_at — SMS „připraveno" se posílá max. jednou. */
-function ensurePickupSmsColumn(): void {
-    global $pdo;
-    static $done = false;
-    if ($done || !isset($pdo)) return;
-    try {
-        if (!$pdo->query("SHOW COLUMNS FROM orders LIKE 'pickup_sms_at'")->fetch()) {
-            $pdo->exec("ALTER TABLE orders ADD COLUMN pickup_sms_at TIMESTAMP NULL DEFAULT NULL");
-        }
-        $done = true;
-    } catch (Throwable $e) { error_log('ensurePickupSmsColumn: ' . $e->getMessage()); }
-}
-
-/** SMS klientovi „zakázka připravena k vyzvednutí" (jednou, dle jazyka). */
-function crmSendPickupReadySms(int $orderId): void {
-    global $pdo;
-    if ($orderId <= 0 || !isset($pdo)) return;
-    try {
-        if (get_setting('sms_pickup_enabled', '0') !== '1') return;
-        ensurePickupSmsColumn();
-        $st = $pdo->prepare(
-            "SELECT o.id, o.order_code, o.status, o.pickup_sms_at, o.branch_id,
-                    c.phone, c.preferred_language AS cust_lang, b.address AS branch_address
-             FROM orders o JOIN customers c ON c.id = o.customer_id
-             LEFT JOIN branches b ON b.id = o.branch_id
-             WHERE o.id = ? LIMIT 1");
-        $st->execute([$orderId]);
-        $o = $st->fetch();
-        if (!$o) return;
-        if (!empty($o['pickup_sms_at'])) return;
-        if (!isOrderStatusIn((string)$o['status'], 'completed')) return;
-        $phone = trim((string)($o['phone'] ?? ''));
-        if ($phone === '') return;
-
-        $code = trim((string)($o['order_code'] ?? '')) ?: ('#' . $orderId);
-        $addr = crmSmsPlainText(trim((string)($o['branch_address'] ?? '')) ?: 'Krizikova 29, Praha 8');
-        $lang = normalizeCustomerLanguage($o['cust_lang'] ?? 'cs');
-        $text = $lang === 'cs'
-            ? "AppleFix: Vase zakazka $code je opravena a pripravena k vyzvednuti. $addr. Stav online: applefix.help"
-            : "AppleFix: Your order $code is repaired and ready for pickup. $addr. Track online: applefix.help";
-        [$ok, $err] = crmSendSms($phone, $text);
-        if ($ok) {
-            $pdo->prepare("UPDATE orders SET pickup_sms_at = NOW() WHERE id = ?")->execute([$orderId]);
-            crmAuditLog('sms.sent', [
-                'entity_type' => 'order', 'entity_id' => $orderId, 'entity_label' => $code,
-                'summary' => 'Klientovi odeslána SMS „připraveno k vyzvednutí" (' . crmSmsNormalizePhone($phone) . ')',
-            ]);
-        } else {
-            error_log('crmSendPickupReadySms #' . $orderId . ': ' . $err);
-        }
-    } catch (Throwable $e) { /* SMS nesmí shodit změnu stavu */ }
 }
 
 /* ───────────────────────────  INTERNÍ TÝMOVÝ CHAT  ───────────────────────────
@@ -7221,6 +7442,56 @@ function crmBackupMaybeSchedule(): void {
     } catch (Throwable $e) { /* záloha nesmí nikdy shodit request */ }
 }
 
+/** Denní synchronizace katalogů dodavatelů (v4.0.0) — stejný „poor-man's cron" jako
+ *  zálohy: levná kontrola z notify_poll; jednou denně po 5:00 spustí na pozadí
+ *  scripts/sync_supplier_catalogs.php (ceny, dostupnost, zmizelé díly). */
+function crmSupplierSyncMaybeSchedule(): void {
+    try {
+        if ((int)date('G') < 5) return;
+        if ((string)get_setting('supplier_sync_day', '') === date('Y-m-d')) return;
+        set_setting('supplier_sync_day', date('Y-m-d'));       // claim (proti souběhu)
+        crmSupplierSyncStart();
+    } catch (Throwable $e) { /* synchronizace nesmí nikdy shodit request */ }
+}
+
+/** Připomínka vedení (v4.0.0): v 9:00 a ve 14:00 (první poll po tom čase), když na
+ *  nákupním seznamu čekají díly k objednání → push manažerům, Bossovi a adminům. */
+function crmProcurementReminderMaybe(): void {
+    global $pdo;
+    try {
+        $h = (int)date('G');
+        $slot = $h >= 14 ? '14' : ($h >= 9 ? '09' : '');
+        if ($slot === '') return;
+        $key = date('Y-m-d') . ' ' . $slot;
+        if ((string)get_setting('procurement_reminder_slot', '') === $key) return;
+        set_setting('procurement_reminder_slot', $key);          // claim (proti souběhu)
+        ensureProcurementSchema();
+        $r = $pdo->query("SELECT COUNT(*) n, SUM(priority = 'today') t, COUNT(DISTINCT supplier_key) s FROM purchase_requests WHERE status = 'pending'")->fetch(PDO::FETCH_ASSOC);
+        $n = (int)($r['n'] ?? 0);
+        if ($n === 0) return;
+        require_once __DIR__ . '/push.php';
+        $body = $n . ' ' . ($n === 1 ? 'díl čeká' : ($n < 5 ? 'díly čekají' : 'dílů čeká')) . ' na objednání'
+            . ((int)$r['s'] > 1 ? ' u ' . (int)$r['s'] . ' dodavatelů' : '')
+            . ((int)$r['t'] > 0 ? ' — ' . (int)$r['t'] . '× spěchá (ještě dnes)' : '');
+        $keys = [];
+        foreach ($pdo->query("SELECT id FROM technicians WHERE is_active = 1 AND role IN ('manager','boss')") as $t) { $keys[] = 'tech:' . (int)$t['id']; }
+        try { foreach ($pdo->query("SELECT id FROM users WHERE role = 'admin'") as $u) { $keys[] = 'user:' . (int)$u['id']; } } catch (Throwable $e) {}
+        foreach (array_unique($keys) as $k) {
+            pushToStaff($pdo, $k, 'Nákupní seznam', $body, ['data' => ['url' => 'nakupni-seznam.php'], 'thread' => 'procurement']);
+        }
+    } catch (Throwable $e) { /* připomínka nesmí shodit request */ }
+}
+
+/** Spustí synchronizaci na pozadí (i tlačítko „Synchronizovat teď"). $skey = jen jeden dodavatel. */
+function crmSupplierSyncStart(string $skey = ''): bool {
+    if (!function_exists('exec')) return false;
+    $php = crmBackupFindBin(['php', 'php8.3', 'php8.2', 'php8.1']);
+    $script = dirname(__DIR__) . '/scripts/sync_supplier_catalogs.php';
+    if ($php === null || !is_file($script)) return false;
+    exec('nohup ' . escapeshellarg($php) . ' ' . escapeshellarg($script) . ($skey !== '' ? ' ' . escapeshellarg($skey) : '') . ' > /dev/null 2>&1 &');
+    return true;
+}
+
 /* ─────────────────────────────  AUDITNÍ HISTORIE  ─────────────────────────────
  * Spolehlivý záznam „kdo — kdy — co udělal" napříč CRM. Jméno aktéra se ukládá
  * NATVRDO do řádku (ne jen ID), aby historie zůstala čitelná i po smazání účtu.
@@ -7365,7 +7636,13 @@ function crmAuditActionLabel(string $action): string {
         'products.import' => 'Import produktů (e-shop)', 'products.delete' => 'Smazání produktu (e-shop)',
         'kasa.sale' => 'Prodej na kase', 'kasa.cancel' => 'Storno prodeje na kase',
         'kasa.cash_move' => 'Pohyb hotovosti v kase',
+        'kasa.cash_transfer' => 'Přesun hotovosti mezi pokladnami',
+        'kasa.staff_advance' => 'Záloha na výplatu zaměstnanci',
+        'kasa.staff_advance_settle' => 'Záloha vyúčtována (stržena z výplaty)',
+        'kasa.staff_advance_storno' => 'Storno zálohy na výplatu',
+        'kasa.receipt_skipped' => 'Prodej bez vytištěné účtenky',
         'kasa.vykup_payout' => 'Výplata výkupu na kase',
+        'order.collected_unsigned' => 'Výdej bez podpisu klienta',
         'order.payment_set' => 'Platba při výdeji',
         'invoice.email' => 'Faktura odeslána e-mailem',
         'banka.sync' => 'Synchronizace banky', 'banka.match' => 'Párování platby s fakturou',
@@ -7373,6 +7650,7 @@ function crmAuditActionLabel(string $action): string {
         'complaint.media_upload' => 'Příloha k reklamaci', 'complaint.media_delete' => 'Smazání přílohy reklamace',
         'complaint.result_email' => 'Vyrozumění o reklamaci e-mailem',
         'products.create' => 'Naskladnění produktu', 'products.update' => 'Úprava produktu (e-shop)',
+        'products.pcr_check' => 'Kontrola PČR u produktu',
         'product_image.upload' => 'Nahrání fotky produktu',
         'procurement.assign_order' => 'Přiřazení dílu k zakázce', 'procurement.delete' => 'Smazání požadavku na díl',
         'inventory.create' => 'Naskladnění dílu', 'inventory.update' => 'Úprava skladového dílu',
@@ -9231,6 +9509,21 @@ function crmGuessDeviceType(string $device): string {
 }
 
 /**
+ * Pobočka zvolená zákazníkem v průvodci na novém webu: pole `afx_branch` nese KÓD pobočky
+ * (branches.code, např. karlin / prikope). Vrací ID aktivní pobočky, nebo 0, když pole chybí
+ * či kód neexistuje — volající pak použije výchozí pobočku. Záměrně se čte jen toto jedno
+ * vlastní pole, aby se nic nezměnilo pro rezervace z RepairPluginu.
+ */
+function crmResolveWebBranchId(array $raw): int {
+    $code = isset($raw['afx_branch']) && is_scalar($raw['afx_branch']) ? crmFoldText((string)$raw['afx_branch']) : '';
+    if ($code === '') { return 0; }
+    foreach (getBranches(true) as $b) {
+        if (crmFoldText((string)($b['code'] ?? '')) === $code) { return (int)$b['id']; }
+    }
+    return 0;
+}
+
+/**
  * Z webové rezervace (web_bookings) rovnou založí ZÁKAZNÍKA (pokud neexistuje) a ZAKÁZKU „Přijato".
  * Idempotentní: pokud už rezervace má order_id nebo je dismissed, nic nedělá.
  * Vrací ID vytvořené zakázky, nebo null (nezaložilo se — rezervace zůstane v panelu k ručnímu převzetí).
@@ -9329,7 +9622,9 @@ function crmCreateOrderFromWebBooking(int $bookingId): ?int {
         ensureRepairPluginOrderStatus();
         ensureOrderPriorityLowValue();
         $status = 'Přijato z RepairPluginu';
-        $branchId = getDefaultBranchId();
+        // Pobočka: nový web (průvodce opravou) posílá kód pobočky, kterou si zákazník vybral;
+        // RepairPlugin nic takového neposílá → výchozí pobočka jako dosud.
+        $branchId = crmResolveWebBranchId($raw) ?: getDefaultBranchId();
         $orderCode = function_exists('generateNextOrderCode') ? generateNextOrderCode($pdo) : null;
         $deviceType = crmGuessDeviceType($device);
 
@@ -9428,7 +9723,48 @@ function afxEnsurePrintJobsTable(): void {
             taken_at TIMESTAMP NULL DEFAULT NULL,
             INDEX idx_ppj (branch_id, taken_at, id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        // v4.2.0: úloha ví, ke kterému dokladu patří (dohledání nevytištěných účtenek)
+        // a kdy ji agent skutečně převzal k tisku (taken_at = i zahozená prošlá úloha)
+        if (!$pdo->query("SHOW COLUMNS FROM pos_print_jobs LIKE 'sale_id'")->fetch()) {
+            $pdo->exec("ALTER TABLE pos_print_jobs
+                ADD COLUMN sale_id INT NULL DEFAULT NULL,
+                ADD COLUMN kind VARCHAR(20) NOT NULL DEFAULT 'receipt',
+                ADD COLUMN printed_at DATETIME NULL DEFAULT NULL,
+                ADD INDEX idx_ppj_sale (sale_id)");
+        }
     } catch (Throwable $e) { error_log('afxEnsurePrintJobsTable: ' . $e->getMessage()); }
+}
+
+/** Žije agent tiskové fronty pobočky? Poller se ptá každé 2 s a stopu zapisuje
+ *  nejvýš jednou za minutu (print_poll_last_<pobočka>) → „živý“ = ozval se do 2 minut.
+ *  Podle toho kasa volí cestu účtenky: živý agent = fronta (spolehlivá, tiskne i
+ *  z appky/Safari), jinak přímý můstek z prohlížeče + fronta jako záloha. */
+function afxPrintAgentAlive(int $branchId, int $maxAgeSec = 120): bool {
+    if ($branchId <= 0) return false;
+    $last = trim((string)get_setting('print_poll_last_' . $branchId, ''));
+    if ($last === '') return false;
+    $t = strtotime($last);
+    return $t !== false && $t >= time() - $maxAgeSec;
+}
+
+/** Stav tiskové úlohy pro kasu: taken = agent si ji vzal (vytiskl), expired = ležela
+ *  ve frontě moc dlouho a nikdo si ji nevzal (agent neběžel). */
+function afxPrintJobStatus(int $jobId): array {
+    global $pdo;
+    if ($jobId <= 0) return ['found' => false];
+    afxEnsurePrintJobsTable();
+    try {
+        $st = $pdo->prepare("SELECT taken_at, printed_at, created_at FROM pos_print_jobs WHERE id = ?");
+        $st->execute([$jobId]);
+        $r = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$r) return ['found' => false];
+        return [
+            'found' => true,
+            'taken' => $r['taken_at'] !== null,
+            'printed' => $r['printed_at'] !== null,
+            'age' => max(0, time() - (int)strtotime((string)$r['created_at'])),
+        ];
+    } catch (Throwable $e) { return ['found' => false]; }
 }
 
 /** Token pobočky pro stahování tiskových úloh (agent na pokladním počítači). */
@@ -9455,20 +9791,34 @@ function afxPrintPollBranchByToken(string $token): int {
     return 0;
 }
 
-/** Zařadí hotové ESC/POS bajty do fronty pobočky (poller je vytiskne). */
-function afxPrintJobEnqueue(int $branchId, string $bytes): bool {
+/** Zařadí hotové ESC/POS bajty do fronty pobočky (poller je vytiskne).
+ *  Vrací id úlohy (kasa podle něj sleduje, jestli si ji agent vzal), 0 = selhalo. */
+function afxPrintJobEnqueue(int $branchId, string $bytes, int $saleId = 0, string $kind = 'receipt'): int {
     global $pdo;
-    if ($branchId <= 0 || $bytes === '') return false;
+    if ($branchId <= 0 || $bytes === '') return 0;
     afxEnsurePrintJobsTable();
     try {
         // úklid: den staré úlohy nikoho nezajímají (a tabulka nenaroste)
         $pdo->exec("DELETE FROM pos_print_jobs WHERE created_at < NOW() - INTERVAL 1 DAY");
-        $st = $pdo->prepare("INSERT INTO pos_print_jobs (branch_id, payload) VALUES (?, ?)");
-        return $st->execute([$branchId, base64_encode($bytes)]);
+        $st = $pdo->prepare("INSERT INTO pos_print_jobs (branch_id, payload, sale_id, kind) VALUES (?, ?, ?, ?)");
+        $st->execute([$branchId, base64_encode($bytes), $saleId > 0 ? $saleId : null, mb_substr($kind, 0, 20)]);
+        return (int)$pdo->lastInsertId();
     } catch (Throwable $e) {
         error_log('afxPrintJobEnqueue: ' . $e->getMessage());
-        return false;
+        return 0;
     }
+}
+
+/** Zapíše k prodejce, že účtenka šla na papír (a kudy: queue / bridge / browser).
+ *  První zápis vyhrává — dotisk už „první vytištění“ nepřepisuje. */
+function afxPosSaleMarkReceiptPrinted(int $saleId, string $via): void {
+    global $pdo;
+    if ($saleId <= 0) return;
+    if (function_exists('afxEnsurePosReceiptColumns')) { afxEnsurePosReceiptColumns(); }
+    try {
+        $pdo->prepare("UPDATE pos_sales SET receipt_printed_at = NOW(), receipt_print_via = ?
+            WHERE id = ? AND receipt_printed_at IS NULL")->execute([mb_substr($via, 0, 16), $saleId]);
+    } catch (Throwable $e) { error_log('afxPosSaleMarkReceiptPrinted: ' . $e->getMessage()); }
 }
 
 /* ── GLOBÁLNÍ ODHLÁŠENÍ (v3.52.3) ──────────────────────────────────────────
@@ -9559,5 +9909,8 @@ function afxAuthEpochGuard(): void {
         }
     } catch (Throwable $e) { /* výpadek DB nesmí odhlašovat */ }
 }
+// cena zakázky při příjmu: jen diagnostika × odhad opravy (v4.5.0)
+require_once __DIR__ . '/order_price.php';
+
 // stráž běží při každém požadavku — functions.php inkluduje každá stránka i API
 afxAuthEpochGuard();

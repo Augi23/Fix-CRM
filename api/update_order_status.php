@@ -36,6 +36,8 @@ ensureOrderRepairSolutionColumn(); // DDL — „Provedená oprava" (povinná p�
 ensureOrderPaymentMethodColumn();  // DDL — před transakcí (dřív až uvnitř)
 ensurePosTables();                 // DDL — před transakcí: výdej se ptá kasy (crmOrderPosSale)
 ensurePosCashMovementsTable();     // DDL — před transakcí: kontrola hotovosti při výdeji
+ensureOrderSignaturesTable();      // DDL — před transakcí: výdej vyžaduje podpis převzetí (v4.2.0)
+ensureOrderDiagColumns();          // DDL — před transakcí: jen diagnostika × odhad (v4.5.0)
 
 if (!$order_id || !$new_status) {
     echo json_encode(['success' => false, 'message' => $t('missing_data')]);
@@ -51,7 +53,7 @@ if (!$order_id || !$new_status) {
 try {
     $pdo->beginTransaction();
 
-    $stmt = $pdo->prepare('SELECT order_code, status, technician_id, branch_id, estimated_cost, final_cost, repair_solution, payment_method, work_started_at, work_finished_at, work_duration_seconds FROM orders WHERE id = ?');
+    $stmt = $pdo->prepare('SELECT order_code, status, technician_id, branch_id, estimated_cost, final_cost, diag_fee, price_pending, repair_solution, payment_method, shipping_method, device_brand, device_model, customer_id, work_started_at, work_finished_at, work_duration_seconds FROM orders WHERE id = ?');
     $stmt->execute([$order_id]);
     $order_data = $stmt->fetch();
 
@@ -63,6 +65,17 @@ try {
     // přihlášený zaměstnanec a technika smí přeřadit na kohokoliv (dřívější
     // pobočková brána canAccessOrderBranch a omezení „technik smí jen převzít
     // nepřiřazenou zakázku" hlásily technikům „Přístup odepřen").
+
+    // Zakázka přijatá jen na diagnostiku bez stanovené ceny (v4.5.0): nejde dokončit ani vydat
+    // a cenu jí nejde podstrčit tímhle formulářem — jediná cesta je „Stanovit cenu" v detailu.
+    if (crmOrderPricePending($order_data)) {
+        if (crmPricePendingBlocksStatus((string)$new_status)) {
+            $pdo->rollBack();
+            echo json_encode(['success' => false, 'code' => 'price_pending', 'message' => crmPricePendingMessage($order_data)]);
+            exit;
+        }
+        $final_cost = null;
+    }
 
     $current_status = $order_data['status'];
     $current_tech_id = $order_data['technician_id'];
@@ -113,7 +126,7 @@ try {
             throw new Exception($t('in_progress_requires_technician'));
         }
         $active_count = getTechnicianInProgressCount($target_tech_id, (int)$order_id);
-        if ($active_count >= CRM_TECH_IN_PROGRESS_LIMIT && !$was_finished) {
+        if (CRM_TECH_IN_PROGRESS_LIMIT > 0 && $active_count >= CRM_TECH_IN_PROGRESS_LIMIT && !$was_finished) {
             throw new Exception($t('technician_in_progress_limit_reached'));
         }
     }
@@ -129,6 +142,11 @@ try {
             : (float)(($current_final !== null && $current_final !== '') ? $current_final : ($current_estimated ?? 0));
         if ($amountDue > 0) {
             $paidAlready = trim((string)($order_data['payment_method'] ?? '')) !== '';
+            // zaplaceno předem v Pokladně, ale konečná cena vyšla vyšší → zbývá doplatek
+            if ($paidAlready && function_exists('crmOrderPosPaidTotal')) {
+                $__pp = crmOrderPosPaidTotal((int)$order_id);
+                if ($__pp > 0.009 && $__pp < $amountDue - 0.009) { $paidAlready = false; $__needTopUp = true; }
+            }
             try {
                 if (!$paidAlready) {
                     $iv = $pdo->prepare("SELECT id FROM invoices WHERE order_id = ? AND status <> 'cancelled' LIMIT 1");
@@ -148,7 +166,44 @@ try {
             } catch (Throwable $e) {
                 error_log('update_order_status kontrola platby pred vydejem selhala #' . (int)$order_id . ': ' . $e->getMessage());
             }
+            if (!empty($__needTopUp)) { $paidAlready = false; }   // doplatek po platbě předem
             if (!$paidAlready) { $new_status = 'Vydáno - čeká na platbu'; }
+        }
+    }
+
+    // PODPIS KLIENTA PŘI PŘEVZETÍ je podmínkou výdeje (v4.2.0, požadavek majitele:
+    // zakázky končily jako „Vydáno“ bez podpisu — podpis byl zvláštní, nepovinná
+    // karta). Platí při osobním předání (Osobní odběr / doprava nevyplněná);
+    // zařízení odeslané přepravcem klient u pultu nepodepíše. Vedení (admin, Boss)
+    // smí výdej bez podpisu výslovně odůvodnit — zapisuje se do historie zakázky.
+    $__unsignedReason = '';
+    if (isOrderStatusIn($new_status, 'collected') && !isOrderStatusIn($current_status, 'collected')) {
+        $__ship = isset($_POST['shipping_method']) ? (string)$_POST['shipping_method'] : (string)($order_data['shipping_method'] ?? '');
+        if (crmOrderPickupSignatureRequired($__ship) && !crmOrderHasSignature((int)$order_id, 'vydej')) {
+            $__reason = mb_substr(trim((string)($_POST['no_signature_reason'] ?? '')), 0, 200);
+            $__canOverride = crmIsAdminLevel();
+            if ($__reason === '' || !$__canOverride) {
+                $pdo->rollBack();
+                $__oc = trim((string)($order_data['order_code'] ?? '')) !== '' ? (string)$order_data['order_code'] : ('#' . (int)$order_id);
+                $__cust = '';
+                try {
+                    $cq = $pdo->prepare("SELECT TRIM(CONCAT(COALESCE(first_name,''),' ',COALESCE(last_name,''))) FROM customers WHERE id = ?");
+                    $cq->execute([(int)($order_data['customer_id'] ?? 0)]);
+                    $__cust = (string)$cq->fetchColumn();
+                } catch (Throwable $e) {}
+                echo json_encode([
+                    'success' => false,
+                    'code' => 'pickup_signature_required',
+                    'message' => 'Zakázku nejde vydat bez podpisu klienta při převzetí — nechte klienta podepsat (zde nebo na tabletu) a výdej dokončete.',
+                    'order_id' => (int)$order_id,
+                    'order_label' => $__oc,
+                    'customer' => $__cust,
+                    'device' => trim((string)($order_data['device_brand'] ?? '') . ' ' . (string)($order_data['device_model'] ?? '')),
+                    'can_override' => $__canOverride,
+                ], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+            $__unsignedReason = $__reason;
         }
     }
 
@@ -195,7 +250,7 @@ try {
     $params[] = $updated_tech_id ?: null;
     $params[] = $target_branch_id;
 
-    if (isset($_REQUEST['extra_expenses']) && ($_SESSION['role'] ?? '') === 'admin') {
+    if (isset($_REQUEST['extra_expenses']) && crmIsAdminLevel()) {
         $sql .= ', extra_expenses = ?';
         $params[] = $_REQUEST['extra_expenses'];
     }
@@ -249,6 +304,12 @@ try {
                 'entity_type' => 'order', 'entity_id' => (int)$order_id, 'entity_label' => $__oc,
                 'summary' => 'Zakázka ' . $__oc . ' — stav: ' . $current_status . ' → ' . $new_status,
             ]);
+            if ($__unsignedReason !== '') {
+                crmAuditLog('order.collected_unsigned', [
+                    'entity_type' => 'order', 'entity_id' => (int)$order_id, 'entity_label' => $__oc,
+                    'summary' => 'Zakázka ' . $__oc . ' vydána BEZ podpisu klienta — důvod: ' . $__unsignedReason,
+                ]);
+            }
         }
 
         if ($status_changed || $technician_changed) {
@@ -298,10 +359,16 @@ try {
                     $cm->execute([(int)$order_id]);
                     $already_paid = (bool)$cm->fetchColumn();
                 }
-                if (!$already_paid && function_exists('crmOrderPosSale')) {
-                    $already_paid = (bool)crmOrderPosSale((int)$order_id);
+                if (!$already_paid && function_exists('crmOrderPosPaidTotal')) {
+                    // zaplaceno přes Pokladnu (i předem) — ale jen když pokrývá celou konečnou cenu;
+                    // při vyšší konečné ceně zbývá doplatek → výdej jako „čeká na platbu"
+                    $__posPaid = crmOrderPosPaidTotal((int)$order_id);
+                    if ($__posPaid > 0.009) {
+                        $already_paid = $__posPaid >= $amount - 0.009;
+                        $__posPaidKnown = true;
+                    }
                 }
-                if (!$already_paid) {
+                if (!$already_paid && empty($__posPaidKnown)) {
                     $already_paid = trim((string)($order_data['payment_method'] ?? '')) !== '';
                 }
             }

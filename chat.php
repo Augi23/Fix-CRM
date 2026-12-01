@@ -153,6 +153,70 @@ html, body { height: 100%; overflow: hidden !important; }
 .chat-msg .who { font-weight: 700; color: rgba(140,200,255,.95); }
 .chat-msg.mine .who { color: rgba(255,255,255,.75); }
 .chat-day { align-self: center; font-size: .72rem; color: rgba(255,255,255,.45); background: rgba(255,255,255,.06); border-radius: 10px; padding: 2px 12px; margin: 6px 0; }
+
+/* QA 12/2026 — čitelnost. Tmavý vzhled: placeholder 0,45 (4,4 : 1), oddělovač dne
+   a velikosti souborů dotažené na ≥ 4,5 : 1. */
+.afx-chat-inputbar input::placeholder { color: rgba(255,255,255,.6); }
+.chat-day { color: rgba(255,255,255,.6); }
+.afx-chat-chip .sz, .chat-att-doc .sz { color: rgba(255,255,255,.62); }
+.chat-delete-btn { color: rgba(255,255,255,.55); }
+/* Vlastní bublina ve světlém: modř 0,85 na světlém podkladu = bílý text 3,1 : 1
+   → plná tmavší modř (5,4 : 1). V tmavém vychází 4,8 : 1, tam beze změny. */
+html[data-lg-theme="light"] .chat-msg.mine .bubble { background: #0a66d6; }
+
+/* Světlý vzhled: chat měl natvrdo bílé texty na světlém podkladu (pole zprávy
+   1,06 : 1, sponka 1,09 : 1, bubliny kolegů 1,1 : 1). Našeptávač @zmínek zůstává
+   tmavý ostrůvek (má vlastní tmavé pozadí a bílý text). */
+html[data-lg-theme="light"] .afx-chat-inputbar input {
+  color: #1d1d1f; background: rgba(255,255,255,.85); border-color: rgba(0,0,0,.16);
+}
+html[data-lg-theme="light"] .afx-chat-inputbar input::placeholder { color: rgba(0,0,0,.58); }
+html[data-lg-theme="light"] .afx-attach-btn {
+  color: rgba(0,0,0,.66); background: rgba(255,255,255,.85); border-color: rgba(0,0,0,.16);
+}
+html[data-lg-theme="light"] .afx-attach-btn:hover { color: #0a5fc2; border-color: rgba(10,132,255,.65); }
+html[data-lg-theme="light"] .chat-msg.other .bubble {
+  background: #fff; border-color: rgba(0,0,0,.09); color: #1d1d1f; box-shadow: 0 1px 2px rgba(0,0,0,.06);
+}
+html[data-lg-theme="light"] .chat-msg .meta { color: rgba(0,0,0,.62); }
+html[data-lg-theme="light"] .chat-msg .who { color: #0a5fc2; }
+html[data-lg-theme="light"] .chat-msg.mine .who { color: rgba(0,0,0,.7); }
+html[data-lg-theme="light"] .chat-delete-btn { color: rgba(0,0,0,.55); }
+html[data-lg-theme="light"] .chat-day { color: rgba(0,0,0,.62); background: rgba(0,0,0,.05); }
+html[data-lg-theme="light"] .mention { color: #0a5fc2; background: rgba(10,132,255,.12); }
+html[data-lg-theme="light"] .mention.me { color: #7a4f00; background: rgba(255,171,0,.22); }
+html[data-lg-theme="light"] .chat-msg.mine .bubble .mention { color: #fff; background: rgba(255,255,255,.22); }
+/* globální světlé pravidlo odkazů (liquid-glass.css, 0,6,2 !important) by v modré
+   bublině dalo modrou na modré (1,03 : 1) → vyšší specificita + !important */
+html[data-lg-theme="light"] body .chat-msg.mine .bubble a.chat-code-link.chat-code-link,
+html[data-lg-theme="light"] body .chat-msg.mine .bubble a.chat-code-link.chat-code-link:hover { color: #fff !important; }
+html[data-lg-theme="light"] .chat-msg.other .bubble .chat-code-link { color: #0a5fc2; border-bottom-color: rgba(10,95,194,.6); }
+html[data-lg-theme="light"] .chat-msg.other .bubble .chat-code-link:hover { color: #0a4a99; background: rgba(10,132,255,.12); }
+html[data-lg-theme="light"] .chat-msg.mentions-me .bubble { border-color: rgba(200,130,0,.6); }
+html[data-lg-theme="light"] .chat-att-doc,
+html[data-lg-theme="light"] .afx-chat-chip { color: #1d1d1f; background: #fff; border-color: rgba(0,0,0,.12); }
+html[data-lg-theme="light"] .chat-att-doc:hover { color: #1d1d1f; background: rgba(10,132,255,.08); }
+html[data-lg-theme="light"] .chat-att-doc .sz,
+html[data-lg-theme="light"] .afx-chat-chip .sz { color: rgba(0,0,0,.6); }
+html[data-lg-theme="light"] .chat-att-doc i { color: #0a5fc2; }
+html[data-lg-theme="light"] .afx-chat-chip button { color: rgba(0,0,0,.55); }
+html[data-lg-theme="light"] .afx-chat-chip button:hover { color: #c62828; }
+/* QA 12/2026 — odesílací tlačítko: bílá ikona na horní zastávce #52A0FF měla 2,68 : 1
+   (oba vzhledy) → tmavší modrý gradient, bílá ≥ 3,9 : 1 po celé ploše. */
+.afx-chat-inputbar button { background: linear-gradient(180deg, #2f7cf6, #0a5fc2); }
+/* Dotyk / telefon: koš u vlastní zprávy (20 × 15 px) a ✕ u vybrané přílohy (15 × 18 px)
+   → cíl 40 × 40 px. Záporné okraje drží řádek s časem / čip přílohy skoro stejně vysoký. */
+@media (pointer: coarse), (max-width: 575.98px) {
+  .chat-delete-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 40px; min-height: 40px; margin: -10px -8px -10px -4px; padding: 0;
+  }
+  .afx-chat-chip { padding-right: 0; }
+  .afx-chat-chip button {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 40px; min-height: 40px; margin: -10px 0 -10px -4px; padding: 0; font-size: 1.05rem;
+  }
+}
 </style>
 
 <script>
@@ -204,11 +268,31 @@ html, body { height: 100%; overflow: hidden !important; }
         var vh = vv ? vv.height : window.innerHeight;
         var off = vv ? vv.offsetTop : 0;
         var top = chatBox.getBoundingClientRect().top - off;
-        var h = Math.max(240, Math.round(vh - top - chatBottomGap()));
+        // Lupa CRM (style.zoom na <html>, 50–200 %): měření je v pixelech obrazovky, ale
+        // CSS výška se lupou ještě násobí → při 200 % byl chat 2× vyšší než okno, stránka
+        // odrolovala a psací pole i horní lišta zmizely. Proto výšku vydělit lupou.
+        var z = parseFloat(document.documentElement.style.zoom) || 1;
+        // minimum 240 px obrazovky; CSS fallback min-height 260 px by se lupou zdvojil
+        // (při 200 % 520 px) a na 1440 × 900 vytlačil psací pole pod okraj okna
+        var minH = Math.round(240 / z);
+        var h = Math.max(minH, Math.round((vh - top - chatBottomGap()) / z));
+        if (chatBox.style.minHeight !== minH + 'px') { chatBox.style.minHeight = minH + 'px'; }
         if (chatBox.style.height !== h + 'px') { chatBox.style.height = h + 'px'; }
+        // stránka chatu nemá rolovat — kdyby po změně lupy odjela, vrátit nahoru
+        // (jen při lupě ≠ 100 %, ta je jen na desktopu; na mobilu s klávesnicí nesahat)
+        var se = document.scrollingElement;
+        if (z !== 1 && se && se.scrollTop) { se.scrollTop = 0; }
     }
 
     afxSizeChat();
+    // první měření běží ještě před dokončením rozvržení (horní lišta, písma) — dorovnat
+    window.addEventListener('load', afxSizeChat);
+    setTimeout(afxSizeChat, 300);
+    // změna lupy ovladačem #crmUiZoom (mění style.zoom na <html>) → přepočítat výšku
+    if (window.MutationObserver) {
+        new MutationObserver(function () { afxSizeChat(); })
+            .observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+    }
     window.addEventListener('resize', afxSizeChat);
     window.addEventListener('orientationchange', function () { setTimeout(afxSizeChat, 250); });
     if (window.visualViewport) {

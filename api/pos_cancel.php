@@ -1,6 +1,7 @@
 <?php
 /**
- * Storno prodeje na kase — JEN vedení (admin/Boss). Plná vratka celého dokladu:
+ * Storno prodeje na kase — JEN vedení: admin, Boss a pobočkový manažer (ten jen
+ * doklady své prodejny, viz crmCanCancelPosSale). Plná vratka celého dokladu:
  * vrátí zboží na sklad, označí doklad jako stornovaný, případnou fakturu zruší.
  *
  * POKLADNÍ KNIHA: u hotovostního prodeje se NEsmí historie přepsat zpětně —
@@ -20,7 +21,7 @@ if (!crmCanUsePos()) {
     echo json_encode(['success' => false, 'message' => __('unauthorized')]); exit;
 }
 if (!crmCanCancelPosSale()) {
-    echo json_encode(['success' => false, 'message' => 'Storno smí jen vedení (admin, Boss).']); exit;
+    echo json_encode(['success' => false, 'message' => 'Storno smí jen vedení (admin, Boss, manažer).'], JSON_UNESCAPED_UNICODE); exit;
 }
 if (!validateCsrfToken($_POST['csrf_token'] ?? '')) {
     http_response_code(403);
@@ -73,6 +74,13 @@ try {
     $st->execute([$id]);
     $sale = $st->fetch();
     if (!$sale) { throw new Exception('Doklad nenalezen.'); }
+    // Pobočková izolace: manažer stornuje jen doklady své prodejny (admin a Boss všechny).
+    // Kontrola je až tady, nad zamčeným řádkem — tlačítko na stránce je jen pohodlí.
+    if (!crmCanCancelPosSale($sale)) {
+        throw new Exception((int)($sale['branch_id'] ?? 0) > 0
+            ? 'Tenhle doklad patří jiné prodejně. Stornovat ho smí její manažer, administrátor nebo Boss.'
+            : 'Doklad nemá přiřazenou prodejnu. Stornovat ho smí jen administrátor nebo Boss.');
+    }
     if ((string)$sale['status'] === 'cancelled') { throw new Exception('Doklad už je stornovaný.'); }
 
     // Zaplacenou fakturu storno kasy rušit nesmí — na to je dobropis v Účetnictví.
@@ -154,10 +162,19 @@ try {
     if (!empty($sale['invoice_id'])) {
         $pdo->prepare("UPDATE invoices SET status = 'cancelled' WHERE id = ?")->execute([(int)$sale['invoice_id']]);
     }
-    if (!empty($sale['order_id'])) {
+    // všechny zakázky dokladu (jeden doklad může hradit víc zakázek, v3.91.0)
+    $cancelOrderIds = crmPosSaleOrderIds($id);
+    if ($cancelOrderIds) {
         ensureOrderPaymentMethodColumn();
-        $pdo->prepare("UPDATE orders SET payment_method = NULL WHERE id = ? AND payment_method IN ('cash','card')")
-            ->execute([(int)$sale['order_id']]);
+        $resetPay = $pdo->prepare("UPDATE orders SET payment_method = NULL WHERE id = ? AND payment_method IN ('cash','card')");
+        foreach ($cancelOrderIds as $coId) {
+            // zakázka zaplacená předem + doplatek: storno jednoho dokladu nesmí smazat
+            // záznam platby, když na zakázce zůstává jiný platný doklad
+            if (crmOrderPosPaidTotal((int)$coId) > 0.009) { continue; }
+            $resetPay->execute([(int)$coId]);
+            // stornovaná platba předem → značka „Zaplaceno předem" pryč
+            try { $pdo->prepare("UPDATE orders SET prepaid_at = NULL WHERE id = ?")->execute([(int)$coId]); } catch (Throwable $e) { /* sloupec ještě není */ }
+        }
     }
 
     // Hotovostní prodej: výdej peněz zapsat do pokladního deníku ke DNI STORNA
@@ -238,4 +255,8 @@ echo json_encode([
     'eshop_back' => $eshopBack,
     'cash_returned' => $stornoMoveId > 0 ? formatMoney($stornoAbs) : '',
     'cash_dir' => $stornoMoveId > 0 ? $stornoDir : '',
+    // Platba kartou se nevrací sama — obsluha musí udělat vratku na terminálu.
+    // UI podle toho připomene, co zbývá udělat rukou.
+    'payment_method' => (string)$sale['payment_method'],
+    'amount_label' => formatMoney($stornoAbs),
 ], JSON_UNESCAPED_UNICODE);

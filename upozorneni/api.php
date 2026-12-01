@@ -37,7 +37,6 @@ switch ((string)($_POST['action'] ?? '')) {
         [$ok, $msg] = afxNotifySavePrefs($myKey, [
             'reminder_minutes' => (string)($_POST['reminder_minutes'] ?? ''),
             'evening_before'   => $_POST['evening_before'] ?? 0,
-            'ch_telegram'      => $_POST['ch_telegram'] ?? 0,
             'ch_push'          => $_POST['ch_push'] ?? 0,
             'ch_email'         => $_POST['ch_email'] ?? 0,
             'ch_sms'           => $_POST['ch_sms'] ?? 0,
@@ -58,7 +57,7 @@ switch ((string)($_POST['action'] ?? '')) {
             $st = $pdo->prepare("SELECT channels, error FROM smart_notify_log WHERE recipient_key = ? AND rule = 'test' ORDER BY id DESC LIMIT 1");
             $st->execute([$r['key']]);
             $row = $st->fetch(PDO::FETCH_ASSOC) ?: [];
-            $map = ['crm' => 'CRM', 'telegram' => 'Telegram', 'push' => 'appka (push)', 'email' => 'e-mail', 'sms' => 'SMS'];
+            $map = ['crm' => 'CRM', 'push' => 'appka (push)', 'email' => 'e-mail', 'sms' => 'SMS'];
             $chan = implode(', ', array_map(static fn($c) => $map[$c] ?? $c, array_filter(explode(',', (string)($row['channels'] ?? '')))));
             if (!empty($row['error'])) { $chan .= ' — chyba: ' . $row['error']; }
         } catch (Throwable $e) { /* jen informace */ }

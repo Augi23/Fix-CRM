@@ -140,12 +140,22 @@
           <button type="button" class="btn btn-success btn-lg" id="orderDocSignBtn"><i class="fas fa-pen-nib me-2"></i><?php echo __('order_doc_sign_email'); ?></button>
           <button type="button" class="btn btn-outline-info btn-lg" id="orderDocPrintBtn"><i class="fas fa-print me-2"></i><?php echo __('print'); ?></button>
           <button type="button" class="btn btn-outline-primary btn-lg" id="orderDocEmailBtn"><i class="fas fa-envelope me-2"></i><?php echo __('send_email_to_client'); ?></button>
+          <?php /* platba předem hned po založení (v3.94.1) — odkaz doplní assets/js/order-prepay.js */ ?>
+          <a class="btn btn-outline-success btn-lg" id="orderDocPayBtn" href="pokladna.php" style="display:none"><i class="fas fa-cash-register me-2"></i>Zaplatit předem v Pokladně</a>
         </div>
         <div id="orderDocMsg" class="small mt-3"></div>
       </div>
     </div>
   </div>
 </div>
+<script>
+/* Vnořená okna (náhled tisku nad Zakázkovým listem apod.): Bootstrap po zavření
+   horního okna sundá z <body> třídu modal-open, i když spodní okno zůstává
+   otevřené — stránka pod ním se pak dala rolovat. Vrátíme ji. (QA 12/2026) */
+document.addEventListener('hidden.bs.modal', function () {
+    if (document.querySelector('.modal.show')) { document.body.classList.add('modal-open'); }
+});
+</script>
 <?php
 /* Hláška pro Khalila: JEDNA jediná („Khalil! Less talking, more working."),
    opakuje se každých 15 minut. Stejný zvuk hraje i jako uvítání při přihlášení

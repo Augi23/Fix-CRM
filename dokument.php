@@ -27,6 +27,16 @@ if (!$doc) {
         if (trim((string)($values[$__k] ?? '')) === '') { $values[$__k] = $__v; }
     }
 }
+// nový výkupní list z cenové nabídky z webu (vykup_nabidky.php, v4.7.7): předvyplnit klienta a zařízení
+if (!$doc && $type === 'vykup' && (int)($_GET['nabidka'] ?? 0) > 0) {
+    require_once 'includes/vykup_nabidky.php';
+    $__n = crmVykupNabidkaGet($pdo, (int)$_GET['nabidka']);
+    if ($__n) {
+        foreach (crmVykupNabidkaDocValues($__n) as $__k => $__v) {
+            if (trim((string)($values[$__k] ?? '')) === '') { $values[$__k] = $__v; }
+        }
+    }
+}
 $docNumber = (string)($doc['doc_number'] ?? '');
 $docDate = !empty($doc['doc_date']) ? date('d.m.Y', strtotime((string)$doc['doc_date'])) : date('d.m.Y');
 $docId = (int)($doc['id'] ?? 0);
@@ -288,11 +298,24 @@ $pageTitle = __($cfg['title_key'], $lang);
     // Tisk = HNED systémové tiskové okno (výběr tiskárny). Dřív se nejdřív čekalo na
     // uložení a když neprošlo (chybějící údaj, síť), okno se vůbec neotevřelo — obsluha
     // pak „nemohla vytisknout". Uložení teď běží souběžně; tiskne se to, co je na obrazovce.
+    // Textová pole (stav věci, příslušenství, poznámka) na výšku obsahu — prázdné řádky
+    // navíc a táhlo zbytečně natahovaly doklad přes jednu A4 (v3.95.2).
+    function fitAreas() {
+        document.querySelectorAll('textarea.dinput').forEach(function (t) {
+            t.style.height = 'auto';
+            t.style.height = Math.max(t.scrollHeight, 22) + 'px';   // rows=1 + výška obsahu
+        });
+    }
+    document.addEventListener('input', function (e) { if (e.target && e.target.matches && e.target.matches('textarea.dinput')) fitAreas(); });
+    window.addEventListener('beforeprint', fitAreas);
+    fitAreas();
+
     document.getElementById('btnPrint').onclick = function () {
         var missing = docMissingFields();
         if (missing.length && !confirm('Doklad není kompletní — chybí:\n\n· ' + missing.join('\n· ')
                 + '\n\nOpravdu tisknout takhle?')) { return; }
         save().catch(function (e) { toast('⚠️ Vytištěno, ale neuloženo: ' + e.message, false); });
+        fitAreas();
         window.print();
     };
 

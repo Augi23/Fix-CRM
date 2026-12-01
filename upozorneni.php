@@ -2,7 +2,7 @@
 /**
  * CHYTRÁ UPOZORNĚNÍ — přehled a nastavení.
  *
- * Každý zaměstnanec: svoje upozornění, kanály (Telegram / appka / e-mail /
+ * Každý zaměstnanec: svoje upozornění, kanály (appka iOS/Android / e-mail /
  * SMS), předstih připomínky směny, co nechce dostávat, zkušební zpráva.
  * Vedení (admin + Boss): pravidla, časy, globální kanály, plánovač, simulace
  * „nanečisto" a log odeslaného. Logika je v upozorneni/lib.php.
@@ -29,15 +29,13 @@ $inbox  = afxNotifyInbox($myKeys, 40);
 // otevřením stránky je vše viděné; nová zůstávají při téhle návštěvě zvýrazněná
 if ($unread) { afxNotifyMarkRead($myKeys); }
 $upcoming = afxNotifyUpcoming($now, $canManage ? null : $myKey);
-$botUser  = trim((string)get_setting('fixer_bot_username', ''));
 $pushOn   = function_exists('apnsConfigured') && apnsConfigured();
-$tgOn     = defined('TG_BOT_TOKEN') && TG_BOT_TOKEN !== '';
 
 // pravidla, která se přihlášeného týkají (ztlumit jde jen ta)
 $myRole = $me['role'] ?? getCurrentStaffRole();
 $isLead = in_array($myRole, ['boss', 'admin', 'manager'], true) || $canManage;
 $relevant = array_filter($rules, static function ($r, $id) use ($isLead, $myRole) {
-    $staffRules = ['shift_reminder', 'shift_evening', 'shift_uncovered', 'shift_gap', 'shift_week', 'shift_change',
+    $staffRules = ['shift_reminder', 'shift_evening', 'shift_uncovered', 'shift_gap', 'shift_week', 'shift_deadline', 'shift_change',
                    'shift_noshow', 'pos_open', 'pos_close', 'orders_stale', 'complaints_deadline'];
     if ($isLead) { return true; }
     if ($myRole === 'accountant') { return $id === 'invoices_overdue'; }
@@ -56,7 +54,7 @@ if ($canManage) {
     $tickUrl = afxNotifyBaseUrl() . '/upozorneni/tick.php?key=' . afxNotifyTickToken();
 }
 $levelIcon = ['urgent' => 'fa-triangle-exclamation text-danger', 'warn' => 'fa-circle-exclamation text-warning', 'info' => 'fa-circle-info text-info'];
-$chanLabel = ['crm' => 'CRM', 'telegram' => 'Telegram', 'push' => 'Push', 'email' => 'E-mail', 'sms' => 'SMS'];
+$chanLabel = ['crm' => 'CRM', 'push' => 'Push', 'email' => 'E-mail', 'sms' => 'SMS'];
 $ago = static function (string $dt) use ($now): string {
     $s = $now->getTimestamp() - strtotime($dt);
     if ($s < 60) { return 'teď'; }
@@ -78,7 +76,7 @@ $ago = static function (string $dt) use ($now): string {
                 <div class="un-sub">CRM samo hlídá rozpis, pokladnu, zakázky, reklamace i sklad a dá vědět správnému člověku ve správnou chvíli.</div>
             </div>
             <div class="d-flex flex-wrap gap-2">
-                <span class="un-pill <?php echo ($me && $me['telegram']) ? 'ok' : 'off'; ?>"><i class="fab fa-telegram"></i>Telegram <?php echo ($me && $me['telegram']) ? 'propojen' : 'nepropojen'; ?></span>
+                <span class="un-pill ok" title="V nočním klidu chodí push potichu — kromě naléhavých věcí a připomínek směn"><i class="fas fa-moon"></i>Noční klid <?php echo e($cfg['global']['quiet_from'] . '–' . $cfg['global']['quiet_to']); ?></span>
                 <span class="un-pill ok" title="<?php echo $pushOn ? 'iPhone: push přes APNs · Android: appka se ptá sama' : 'Android: appka se ptá sama · iPhone: chybí APNs klíč (Nastavení → Integrace)'; ?>"><i class="fas fa-mobile-screen"></i>Appka <?php echo $pushOn ? 'iOS + Android' : 'Android'; ?></span>
                 <?php if ($canManage): ?>
                 <span class="un-pill <?php echo ($lastRun && strtotime($lastRun) > time() - 600) ? 'ok' : 'warn'; ?>" title="Poslední kontrola pravidel">
@@ -98,7 +96,7 @@ $ago = static function (string $dt) use ($now): string {
                     <?php if ($unread): ?><span class="un-pill ok"><i class="fas fa-bolt"></i><?php echo (int)$unread; ?> nových</span><?php endif; ?>
                 </div>
                 <?php if (!$inbox): ?>
-                    <div class="un-empty"><i class="fas fa-bell-slash"></i>Zatím tu nic není. Až se bude dít něco důležitého, objeví se to tady (a podle nastavení i v Telegramu nebo appce).</div>
+                    <div class="un-empty"><i class="fas fa-bell-slash"></i>Zatím tu nic není. Až se bude dít něco důležitého, objeví se to tady (a podle nastavení i v appce na telefonu).</div>
                 <?php else: ?>
                 <ul class="un-feed">
                     <?php foreach ($inbox as $m):
@@ -134,8 +132,7 @@ $ago = static function (string $dt) use ($now): string {
                 <form id="unPrefs" autocomplete="off">
                     <div class="un-chan-grid mb-3">
                         <?php foreach ([
-                            ['ch_telegram', 'fab fa-telegram', 'Telegram', $me && $me['telegram'] ? 'propojený' : 'chybí propojení', $tgOn && !empty($cfg['global']['ch_telegram'])],
-                            ['ch_push', 'fas fa-mobile-screen', 'Appka', 'iPhone i Android, se zvukem', !empty($cfg['global']['ch_push'])],
+                            ['ch_push', 'fas fa-mobile-screen', 'Appka', 'iPhone i Android', !empty($cfg['global']['ch_push'])],
                             ['ch_email', 'fas fa-envelope', 'E-mail', ($me['email'] ?? '') !== '' ? (string)$me['email'] : 'bez e-mailu', !empty($cfg['global']['ch_email'])],
                             ['ch_sms', 'fas fa-comment-sms', 'SMS', 'jen kritické věci', !empty($cfg['global']['ch_sms'])],
                         ] as [$k, $ico, $lbl, $hint, $avail]): ?>
@@ -145,10 +142,7 @@ $ago = static function (string $dt) use ($now): string {
                         </label>
                         <?php endforeach; ?>
                     </div>
-                    <div class="un-note mb-3"><i class="fas fa-circle-info me-1"></i>V CRM se upozornění ukazují vždy. Telegram se v noci (<?php echo e($cfg['global']['quiet_from'] . '–' . $cfg['global']['quiet_to']); ?>) doručuje potichu, kromě naléhavých věcí.
-                    <?php if ($me && !$me['telegram'] && $tgOn): ?>
-                        <br><b>Propojení Telegramu:</b> nech si od vedení v Nastavení → Zaměstnanci vyplnit své Telegram uživatelské jméno<?php echo $botUser !== '' ? ' a pak napiš botovi <a href="https://t.me/' . e($botUser) . '" target="_blank" rel="noopener">@' . e($botUser) . '</a> cokoli' : ''; ?> — propojí se samo.
-                    <?php endif; ?></div>
+                    <div class="un-note mb-3"><i class="fas fa-circle-info me-1"></i>V CRM se upozornění ukazují vždy. V nočním klidu (<?php echo e($cfg['global']['quiet_from'] . '–' . $cfg['global']['quiet_to']); ?>) přijde push do appky potichu — naléhavé věci a připomínky směn zazní i tak.</div>
 
                     <div class="row g-3 mb-3">
                         <div class="col-sm-7">
@@ -289,7 +283,6 @@ $ago = static function (string $dt) use ($now): string {
                         <label class="form-check-label" for="g_enabled"><b>Chytrá upozornění zapnutá</b></label>
                     </div>
                     <?php foreach ([
-                        ['ch_telegram', 'Telegram', $tgOn ? 'bot je nastavený' : 'chybí token bota (Nastavení → Integrace)'],
                         ['ch_push', 'Appka iOS + Android (se zvukem)', $pushOn ? 'iPhone přes APNs, Android sám' : 'Android sám; pro iPhone chybí APNs klíč'],
                         ['ch_email', 'E-mail', 'kdo si ho zapne a má vyplněný e-mail'],
                         ['ch_sms', 'SMS (GoSMS, placené)', 'jen kritické: nikdo na směně'],
@@ -300,7 +293,7 @@ $ago = static function (string $dt) use ($now): string {
                     </div>
                     <?php endforeach; ?>
                     <div class="row g-2 mt-2">
-                        <div class="col-6"><label class="un-lbl" for="g_qf">Tichý Telegram od</label>
+                        <div class="col-6"><label class="un-lbl" for="g_qf">Noční klid (push potichu) od</label>
                             <input type="time" class="form-control form-control-sm" id="g_qf" data-g="quiet_from" value="<?php echo e((string)$cfg['global']['quiet_from']); ?>"></div>
                         <div class="col-6"><label class="un-lbl" for="g_qt">do</label>
                             <input type="time" class="form-control form-control-sm" id="g_qt" data-g="quiet_to" value="<?php echo e((string)$cfg['global']['quiet_to']); ?>"></div>
@@ -420,7 +413,8 @@ $ago = static function (string $dt) use ($now): string {
 .un-item-link { display: inline-flex; gap: 6px; align-items: center; margin-top: 6px; font-size: 14px; color: var(--lc); text-decoration: none; }
 .un-item-link:hover { text-decoration: underline; }
 
-.un-chan-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+.un-chan-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; }
+@media (max-width: 480px) { .un-chan-grid { grid-template-columns: minmax(0,1fr); } }
 .un-chan { cursor: pointer; margin: 0; }
 .un-chan input { position: absolute; opacity: 0; pointer-events: none; }
 .un-chan-box { display: grid; grid-template-columns: 26px 1fr; grid-template-rows: auto auto; column-gap: 8px; padding: 10px 12px;
@@ -506,6 +500,63 @@ $ago = static function (string $dt) use ($now): string {
 .un-sound.is-playing .un-eq i:nth-child(4) { animation-delay: .45s; }
 @keyframes unEq { from { height: 3px; } to { height: 16px; } }
 @media (prefers-reduced-motion: reduce) { .un-hero-glow, .un-hero-icon i, .un-item, .un-eq i { animation: none !important; } }
+
+/* ── Světlý vzhled (html[data-lg-theme="light"]) ── */
+html[data-lg-theme="light"] .un-hero { border-color: rgba(0,0,0,.08);
+    background: linear-gradient(135deg, rgba(10,132,255,.10), #fff 45%, rgba(191,90,242,.08)); }
+html[data-lg-theme="light"] .un-hero h4 { color: #1d1d1f; }
+html[data-lg-theme="light"] .un .un-sub { color: rgba(0,0,0,.62); }
+html[data-lg-theme="light"] .un-hero-icon b { box-shadow: 0 0 0 3px #fff; }
+html[data-lg-theme="light"] .un-pill { background: rgba(0,0,0,.04); border-color: rgba(0,0,0,.1); color: rgba(0,0,0,.72); }
+html[data-lg-theme="light"] .un-pill.off i { color: rgba(0,0,0,.35); }
+html[data-lg-theme="light"] .un-pill.ok i { color: #1a7f37; } html[data-lg-theme="light"] .un-pill.warn i { color: #a16207; }
+html[data-lg-theme="light"] .un-empty { color: rgba(0,0,0,.5); border-color: rgba(0,0,0,.15); }
+html[data-lg-theme="light"] .un-item { --lc: #0071a4; background: #fff; border-color: rgba(0,0,0,.09); }
+html[data-lg-theme="light"] .un-item.lvl-warn { --lc: #a16207; }
+html[data-lg-theme="light"] .un-item.lvl-urgent { --lc: #d70015; }
+html[data-lg-theme="light"] .un-item.is-new { background: color-mix(in srgb, var(--lc) 7%, #fff); border-color: color-mix(in srgb, var(--lc) 35%, transparent); }
+html[data-lg-theme="light"] .un-item-title { color: #1d1d1f; }
+html[data-lg-theme="light"] .un .un-item-text { color: rgba(0,0,0,.72); }
+html[data-lg-theme="light"] .un .un-item-time { color: rgba(0,0,0,.45); }
+html[data-lg-theme="light"] .un-chan-box { background: #fff; border-color: rgba(0,0,0,.12); }
+html[data-lg-theme="light"] .un-chan-box b { color: #1d1d1f; }
+html[data-lg-theme="light"] .un .un-chan small { color: rgba(0,0,0,.52); }
+html[data-lg-theme="light"] .un-chan-box i { color: rgba(0,0,0,.38); }
+html[data-lg-theme="light"] .un-chan input:checked + .un-chan-box { border-color: #0a84ff; background: rgba(10,132,255,.07); box-shadow: 0 0 0 1px rgba(10,132,255,.2) inset; }
+html[data-lg-theme="light"] .un-chan input:checked + .un-chan-box i { color: #0a84ff; }
+html[data-lg-theme="light"] .un .un-note { color: rgba(0,0,0,.62); }
+html[data-lg-theme="light"] .un-note a { color: #0071a4; }
+html[data-lg-theme="light"] .un .un-lbl { color: rgba(0,0,0,.74); }
+html[data-lg-theme="light"] .un-mute-row { color: #1d1d1f; }
+html[data-lg-theme="light"] .un-mute-row:hover { background: rgba(0,0,0,.04); }
+html[data-lg-theme="light"] .un-mute-row i { color: rgba(0,0,0,.45); }
+html[data-lg-theme="light"] .un .un-mute-row em { color: #a16207; }
+html[data-lg-theme="light"] .un-upc-at { color: #0071a4; }
+html[data-lg-theme="light"] .un .un-upc-t { color: rgba(0,0,0,.75); }
+html[data-lg-theme="light"] .un-section-title { color: #1d1d1f; }
+html[data-lg-theme="light"] .un .un-section-title span { color: rgba(0,0,0,.45); }
+html[data-lg-theme="light"] .un-rule { background: #fff; border-color: rgba(0,0,0,.09); }
+html[data-lg-theme="light"] .un-rule.is-on { border-color: rgba(10,132,255,.4); background: linear-gradient(160deg, rgba(10,132,255,.06), #fff 55%); }
+html[data-lg-theme="light"] .un-rule-title { color: #1d1d1f; }
+html[data-lg-theme="light"] .un .un-rule-aud { color: rgba(0,0,0,.52); }
+html[data-lg-theme="light"] .un .un-rule-desc { color: rgba(0,0,0,.68); }
+html[data-lg-theme="light"] .un-rule-ico { background: rgba(0,0,0,.05); color: rgba(0,0,0,.45); }
+html[data-lg-theme="light"] .un-params { border-top-color: rgba(0,0,0,.08); }
+html[data-lg-theme="light"] .un .un-params label { color: rgba(0,0,0,.62); }
+html[data-lg-theme="light"] .un .un-tag { background: rgba(161,98,7,.12); color: #a16207; }
+html[data-lg-theme="light"] .un .un-hint { color: rgba(0,0,0,.5); }
+html[data-lg-theme="light"] .un-master { background: rgba(10,132,255,.06); border-color: rgba(10,132,255,.25); }
+html[data-lg-theme="light"] .un-log td { color: #1d1d1f; border-color: rgba(0,0,0,.08) !important; }
+html[data-lg-theme="light"] .un-log th { color: rgba(0,0,0,.5); border-color: rgba(0,0,0,.08) !important; }
+html[data-lg-theme="light"] .un .un-ch { background: rgba(0,0,0,.06); color: rgba(0,0,0,.7); }
+html[data-lg-theme="light"] .un .un-err { color: #c0271c; }
+html[data-lg-theme="light"] .un-run-item { background: rgba(0,0,0,.03); border-color: rgba(0,0,0,.08); }
+html[data-lg-theme="light"] .un-run-item b { color: #1d1d1f; }
+html[data-lg-theme="light"] .un-run-item div { color: rgba(0,0,0,.66); }
+html[data-lg-theme="light"] .un-run-item small { color: #0071a4; }
+html[data-lg-theme="light"] .un-sound { color: #1d1d1f; background: color-mix(in srgb, var(--sc) 9%, #fff);
+    border-color: color-mix(in srgb, var(--sc) 40%, rgba(0,0,0,.08)); }
+html[data-lg-theme="light"] .un .un-sound-txt small { color: rgba(0,0,0,.55); }
 </style>
 
 <script>
@@ -529,7 +580,7 @@ $ago = static function (string $dt) use ($now): string {
         var collect = function () {
             var d = { action: 'prefs', reminder_minutes: prefs.reminder_minutes.value,
                 evening_before: prefs.evening_before.checked ? 1 : 0, muted: [] };
-            ['ch_telegram', 'ch_push', 'ch_email', 'ch_sms'].forEach(function (k) { d[k] = prefs[k].checked ? 1 : 0; });
+            ['ch_push', 'ch_email', 'ch_sms'].forEach(function (k) { d[k] = prefs[k].checked ? 1 : 0; });
             prefs.querySelectorAll('input[name="want[]"]').forEach(function (c) { if (!c.checked) { d.muted.push(c.value); } });
             return d;
         };

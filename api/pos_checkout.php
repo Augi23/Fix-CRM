@@ -14,7 +14,8 @@
 ob_start();
 require_once '../includes/config.php';
 require_once '../includes/functions.php';
-require_once '../includes/receipt58.php';   // afxEnsurePosCashColumns (Placeno/Vráceno)
+require_once '../includes/receipt58.php';   // afxEnsurePosCashColumns (Placeno/Vráceno), data účtenky
+require_once '../includes/receipt_escpos.php'; // afxReceiptAutoPrint — účtenka do fronty hned po prodeji (v4.2.0)
 require_once '../includes/pos_shift.php';   // převzetí pokladny — markovat smí jen držitel směny
 ob_clean();
 header('Content-Type: application/json; charset=utf-8');
@@ -169,16 +170,19 @@ $cart = array_values($cart);
 usort($cart, static fn(array $a, array $b) => [$a['type'], $a['id']] <=> [$b['type'], $b['id']]);
 
 $orderLines = array_values(array_filter($cart, static fn(array $l): bool => $l['type'] === 'order'));
-if (count($orderLines) > 1) {
-    echo json_encode(['success' => false, 'message' => 'V jednom prodeji může být jen jedna zakázka.']); exit;
-}
+// Víc zakázek jednoho klienta = jeden doklad (v3.91.0). pos_sales.order_id nese
+// první z nich (zpětná kompatibilita), všechny jsou v položkách dokladu.
 // Zakázka na fakturu: fakturu vystaví rovnou kasa (od v3.49.0 JEDINÉ místo,
 // kde se platba zakázky zaznamenává). Bez vybraného zákazníka se odběratelem
 // automaticky stává klient zakázky — obsluha nemusí nic dohledávat.
 if ($orderLines && $isInvoicePay && $customerId <= 0 && trim((string)($in['buyer']['name'] ?? '')) === '') {
     $oc = $pdo->prepare("SELECT customer_id FROM orders WHERE id = ?");
-    $oc->execute([(int)$orderLines[0]['id']]);
-    $customerId = (int)$oc->fetchColumn();
+    $custs = [];
+    foreach ($orderLines as $ol0) { $oc->execute([(int)$ol0['id']]); $custs[(int)$oc->fetchColumn()] = true; }
+    if (count($custs) > 1) {
+        echo json_encode(['success' => false, 'message' => 'Zakázky v košíku patří různým klientům — na fakturu vyber odběratele (komu se fakturuje).'], JSON_UNESCAPED_UNICODE); exit;
+    }
+    $customerId = (int)array_key_first($custs);
 }
 
 $vykupLines = array_values(array_filter($cart, static fn(array $l): bool => $l['type'] === 'vykup'));
@@ -304,6 +308,8 @@ ensureProductsPosColumn();
 afxEnsurePosGoodsTaxColumns();
 ensureSkladBranchSchema();
 afxEnsurePosCashColumns();
+afxEnsurePosReceiptColumns();    // receipt_printed_at / receipt_print_via (účtenka na papíře?)
+afxEnsurePrintJobsTable();       // fronta tisku — sale_id (dohledání nevytištěných účtenek)
 afxEnsurePosShiftTable();
 afxEnsurePosPaymentEnum();       // ENUM payment_method musí znát 'invoice_ico'
 afxEnsureInvoiceSupplierColumn(); // faktura nese výstavce (sro|ico)
@@ -321,6 +327,10 @@ if ($vykupLines) {
 try {
     $saleOrderId = 0;
     $orderCustomerId = 0;
+    $saleOrderIds = [];      // všechny zakázky hrazené tímto dokladem
+    $orderPaidBefore = [];   // id → už zaplaceno dřív přes Pokladnu (platba předem)
+    $orderPrepay = [];       // id → platba PŘEDEM (zakázka ještě není hotová)
+    $orderCustomerIds = [];
     $saleOrderBranchId = 0;
     foreach ($cart as $i => $line) {
         if ($line['type'] === 'part') {
@@ -346,6 +356,11 @@ try {
             $st->execute([$line['id']]);
             $row = $st->fetch();
             if (!$row) { echo json_encode(['success' => false, 'message' => 'Produkt už neexistuje.']); exit; }
+            // skladový kus v interní opravě („Reklamace") se neprodává, dokud zakázka neskončí
+            $__rep = crmStockRepairOrders([(int)$line['id']])[(int)$line['id']] ?? null;
+            if ($__rep) {
+                echo json_encode(['success' => false, 'message' => '„' . $row['title'] . '" je v opravě (interní zakázka ' . $__rep['code'] . ') — prodat ho jde až po jejím dokončení.'], JSON_UNESCAPED_UNICODE); exit;
+            }
             // Kus rezervovaný objednávkou z e-shopu (platba při vyzvednutí) se nesmí
             // prodat někomu jinému — online zákazník by přišel k prázdnému regálu.
             // Volných kusů je stock_qty − reserved_qty; rezervaci vyzvedne jen prodej
@@ -396,12 +411,17 @@ try {
                 echo json_encode(['success' => false, 'message' => 'Zakázka je na jiné pobočce — účtovat ji smí jen její zaměstnanci.']); exit;
             }
             $rowStatus = (string)($row['status'] ?? '');
-            if (!isOrderStatusIn($rowStatus, 'completed') && !isOrderStatusIn($rowStatus, 'uncollected')
-                && $rowStatus !== 'Vydáno - čeká na platbu') {
-                echo json_encode(['success' => false, 'message' => 'Do Pokladny lze vložit jen zakázku ve stavu Připraveno k převzetí, Nevyzvednuto nebo Vydáno - čeká na platbu.']); exit;
+            // Platit jde i PŘEDEM (klient platí při zadání zakázky, v3.94.1) — jen ne
+            // stornovanou a už plně vydanou (bez „čeká na platbu") zakázku.
+            if (isOrderStatusIn($rowStatus, 'cancelled')
+                || (isOrderStatusIn($rowStatus, 'collected') && $rowStatus !== 'Vydáno - čeká na platbu')) {
+                echo json_encode(['success' => false, 'message' => 'Stornovanou nebo už vydanou zakázku v Pokladně platit nejde.'], JSON_UNESCAPED_UNICODE); exit;
             }
-            if (trim((string)($row['payment_method'] ?? '')) !== '' || crmOrderPosSale((int)$row['id'])) {
-                echo json_encode(['success' => false, 'message' => 'Zakázka už má zaznamenanou platbu nebo účtenku.']); exit;
+            // Už zaplaceno přes Pokladnu (předem) → zbývá jen DOPLATEK rozdílu, když
+            // konečná cena vyšla vyšší. Platba zapsaná jinde (bez dokladu kasy) blokuje.
+            $paidBefore = crmOrderPosPaidTotal((int)$row['id']);
+            if ($paidBefore <= 0.009 && trim((string)($row['payment_method'] ?? '')) !== '') {
+                echo json_encode(['success' => false, 'message' => 'Zakázka už má zaznamenanou platbu.'], JSON_UNESCAPED_UNICODE); exit;
             }
             // existující faktura = pohledávka už běží (vystavená předem z detailu
             // zakázky) — druhý doklad by tržbu zdvojil; úhrada patří k té faktuře
@@ -410,20 +430,29 @@ try {
             if (($ivNum = $iv->fetchColumn()) !== false && $ivNum !== null) {
                 echo json_encode(['success' => false, 'message' => 'K zakázce už existuje faktura ' . $ivNum . ' — úhradu (i hotově/kartou) k ní zapiš v Účetnictví → Banka, nebo fakturu nejdřív stornuj.']); exit;
             }
-            $amount = crmOrderPosAmount($row);
-            if ($amount <= 0) {
-                echo json_encode(['success' => false, 'message' => 'Zakázka nemá částku k úhradě.']); exit;
+            $amount = round(crmOrderPosAmount($row) - $paidBefore, 2);
+            if ($amount <= 0.009) {
+                echo json_encode(['success' => false, 'message' => $paidBefore > 0
+                    ? 'Zakázka je už zaplacená (předem ' . formatMoney($paidBefore) . ').'
+                    : 'Zakázka nemá částku k úhradě — doplň u ní předpokládanou cenu.'], JSON_UNESCAPED_UNICODE); exit;
             }
-            $cart[$i]['name'] = crmOrderPosItemName($row);
+            $cart[$i]['name'] = ($paidBefore > 0 ? 'Doplatek — ' : (crmOrderIsPrepayStage($rowStatus) ? 'Platba předem — ' : ''))
+                . crmOrderPosItemName($row);
+            $orderPaidBefore[(int)$row['id']] = $paidBefore;
+            $orderPrepay[(int)$row['id']] = crmOrderIsPrepayStage($rowStatus);   // platí se dřív, než je hotová
             $cart[$i]['code'] = orderDisplayCode($row);
             $cart[$i]['qty'] = 1;
             $cart[$i]['price'] = $amount;
             $cart[$i]['used'] = false;
             $cart[$i]['grade'] = null;
             $cart[$i]['purchase_price'] = null;
-            $saleOrderId = (int)$row['id'];
-            $orderCustomerId = (int)$row['customer_id'];
-            $saleOrderBranchId = (int)($row['branch_id'] ?? 0);
+            $saleOrderIds[] = (int)$row['id'];
+            $orderCustomerIds[(int)$row['customer_id']] = true;
+            if (empty($saleOrderId)) {   // první zakázka (košík je seřazený podle id) nese doklad
+                $saleOrderId = (int)$row['id'];
+                $orderCustomerId = (int)$row['customer_id'];
+                $saleOrderBranchId = (int)($row['branch_id'] ?? 0);
+            }
         } elseif ($line['type'] === 'vykup') {
             // Výplata výkupu: autoritou je VÝKUPNÍ LIST; vyplácenou částku zadává
             // obsluha na kase (výchozí = cena z listu). Kus do skladu založil
@@ -473,7 +502,8 @@ try {
     // ...a nedosazuje se vůbec, když obsluha vyplnila jednorázového odběratele:
     // faktura by pak nesla jeho jméno, ale IČO a adresu klienta zakázky, objevila
     // by se klientovi v portálu a e-mailem by odešla jemu (nález prověrky 25.8.).
-    if ($orderCustomerId > 0 && $customerId <= 0 && $buyer['name'] === '') { $customerId = $orderCustomerId; }
+    // (u víc zakázek jen když patří jednomu klientovi)
+    if ($orderCustomerId > 0 && count($orderCustomerIds) === 1 && $customerId <= 0 && $buyer['name'] === '') { $customerId = $orderCustomerId; }
 
     $total = 0.0;
     foreach ($cart as $line) { $total += $line['price'] * $line['qty']; }
@@ -509,24 +539,31 @@ try {
     // transakcí (žádný odpis skladu nazmar); RuntimeException doputuje do catch
     // níže a uživatel u kasy dostane srozumitelnou hlášku, ne „databázovou chybu".
     afxAccountingAssertOpen(date('Y-m-d'), 'prodej na kase');
+    if (!empty($orderPrepay)) { ensureOrderPrepaidColumn(); }   // DDL před transakcí (jinak implicitní COMMIT)
+    ensureProductsLoanColumns();                                  // loan_customer_id (prodej zapůjčeného kusu zápůjčku ukončí)
 
     $pdo->beginTransaction();
 
     // Zakázka v košíku: zamknout řádek a znovu ověřit, že ji mezitím nezaplatila
     // druhá kasa nebo výdej z detailu zakázky.
-    if ($saleOrderId > 0) {
+    if ($saleOrderIds) {
         ensureOrderPaymentMethodColumn();
-        $ol = $pdo->prepare("SELECT id, payment_method FROM orders WHERE id = ? FOR UPDATE");
-        $ol->execute([$saleOrderId]);
-        $lockedOrder = $ol->fetch(PDO::FETCH_ASSOC);
-        if (!$lockedOrder) { throw new Exception('Zakázka už neexistuje.'); }
-        if (trim((string)($lockedOrder['payment_method'] ?? '')) !== '' || crmOrderPosSale($saleOrderId)) {
-            throw new Exception('Zakázka už má zaznamenanou platbu nebo účtenku.');
-        }
+        $ol = $pdo->prepare("SELECT id, order_code, payment_method FROM orders WHERE id = ? FOR UPDATE");
         $ivl = $pdo->prepare("SELECT invoice_number FROM invoices WHERE order_id = ? AND status <> 'cancelled' LIMIT 1");
-        $ivl->execute([$saleOrderId]);
-        if (($ivlNum = $ivl->fetchColumn()) !== false && $ivlNum !== null) {
-            throw new Exception('K zakázce mezitím vznikla faktura ' . $ivlNum . ' — úhradu zapiš k ní v Účetnictví.');
+        foreach ($saleOrderIds as $soId) {   // vzestupně podle id → stejné pořadí zámků na všech kasách
+            $ol->execute([$soId]);
+            $lockedOrder = $ol->fetch(PDO::FETCH_ASSOC);
+            if (!$lockedOrder) { throw new Exception('Zakázka už neexistuje.'); }
+            $soLabel = trim((string)($lockedOrder['order_code'] ?? '')) ?: ('#' . $soId);
+            // souběh: mezitím ji zaplatila jiná kasa? (u doplatku musí sedět dřív zaplacená částka)
+            if (abs(crmOrderPosPaidTotal($soId) - (float)($orderPaidBefore[$soId] ?? 0)) > 0.009
+                || ((float)($orderPaidBefore[$soId] ?? 0) <= 0.009 && trim((string)($lockedOrder['payment_method'] ?? '')) !== '')) {
+                throw new Exception('Zakázka ' . $soLabel . ' mezitím dostala platbu — obnov Pokladnu a zkus to znovu.');
+            }
+            $ivl->execute([$soId]);
+            if (($ivlNum = $ivl->fetchColumn()) !== false && $ivlNum !== null) {
+                throw new Exception('K zakázce ' . $soLabel . ' mezitím vznikla faktura ' . $ivlNum . ' — úhradu zapiš k ní v Účetnictví.');
+            }
         }
     }
 
@@ -558,7 +595,11 @@ try {
             $mineQty = $eshopOrderId > 0 ? (int)($eshopRes[(int)$line['id']] ?? 0) : 0;
             $u = $pdo->prepare("UPDATE products
                 SET stock_qty = stock_qty - ?, pos_sold_at = IF(stock_qty = 0, NOW(), pos_sold_at),
-                    last_sold_at = NOW()
+                    last_sold_at = NOW(),
+                    -- prodaný poslední kus (komisní prodej / klient si zapůjčený kus koupil) už není zápůjčka
+                    loan_to = IF(stock_qty = 0, NULL, loan_to), loan_note = IF(stock_qty = 0, NULL, loan_note),
+                    loan_by = IF(stock_qty = 0, NULL, loan_by), loan_customer_id = IF(stock_qty = 0, NULL, loan_customer_id),
+                    loan_at = IF(stock_qty = 0, NULL, loan_at)
                 WHERE id = ? AND stock_qty >= ? AND stock_qty - COALESCE(reserved_qty, 0) + ? >= ?");
             $u->execute([$line['qty'], $line['id'], $line['qty'], $mineQty, $line['qty']]);
             if ($u->rowCount() === 0) {
@@ -644,19 +685,26 @@ try {
         $pdo->prepare("UPDATE pos_sales SET invoice_id = ? WHERE id = ?")->execute([$invoiceId, $saleId]);
     }
 
-    if ($saleOrderId > 0) {
+    if ($saleOrderIds) {
         $orderPayment = ['card' => 'card', 'invoice' => 'transfer', 'invoice_ico' => 'transfer'][$payment] ?? 'cash';
         $up = $pdo->prepare("UPDATE orders SET payment_method = ? WHERE id = ? AND (payment_method IS NULL OR payment_method = '')");
-        $up->execute([$orderPayment, $saleOrderId]);
-        if ($up->rowCount() === 0) {
-            throw new Exception('Zakázka už má mezitím zaznamenanou platbu.');
-        }
         // doplatek po výdeji: zaplacením se „Vydáno - čeká na platbu" dorovná na plné Vydáno
         $fin = $pdo->prepare("UPDATE orders SET status = 'Vydáno', updated_at = CURRENT_TIMESTAMP
             WHERE id = ? AND status = 'Vydáno - čeká na platbu'");
-        $fin->execute([$saleOrderId]);
-        if ($fin->rowCount() > 0) {
-            logOrderStatusChange($saleOrderId, 'Vydáno - čeká na platbu', 'Vydáno');
+        foreach ($saleOrderIds as $soId) {
+            $up->execute([$orderPayment, $soId]);
+            // u doplatku je způsob platby zapsaný už z platby předem — to je v pořádku
+            if ($up->rowCount() === 0 && (float)($orderPaidBefore[$soId] ?? 0) <= 0.009) {
+                throw new Exception('Zakázka už má mezitím zaznamenanou platbu.');
+            }
+            $fin->execute([$soId]);
+            if ($fin->rowCount() > 0) {
+                logOrderStatusChange($soId, 'Vydáno - čeká na platbu', 'Vydáno');
+            }
+            // zaplaceno dřív, než je zakázka hotová → u stavu se ukáže „Zaplaceno předem"
+            if (!empty($orderPrepay[$soId])) {
+                $pdo->prepare("UPDATE orders SET prepaid_at = NOW() WHERE id = ? AND prepaid_at IS NULL")->execute([$soId]);
+            }
         }
     }
 
@@ -725,13 +773,20 @@ crmAuditLog('kasa.sale', [
         . ($buyer['name'] !== '' ? ', odběratel ' . $buyer['name'] . ($buyer['ico'] !== '' ? ' (IČO ' . $buyer['ico'] . ')' : '') : ''),
     'branch_id' => $branchId,
 ]);
-if (!empty($saleOrderId)) {
+foreach ($saleOrderIds ?? [] as $soId) {
     crmAuditLog('order.payment_set', [
-        'entity_type' => 'order', 'entity_id' => (int)$saleOrderId,
-        'summary' => 'Zakázka uhrazena přes Pokladnu dokladem ' . $saleNumber . ' (' . $payLabel . ', ' . formatMoney($total) . ')',
+        'entity_type' => 'order', 'entity_id' => (int)$soId,
+        'summary' => 'Zakázka uhrazena přes Pokladnu dokladem ' . $saleNumber . ' (' . $payLabel . ', ' . formatMoney($total)
+            . (count($saleOrderIds) > 1 ? ', společně s dalšími ' . (count($saleOrderIds) - 1) . ' zakázkami' : '') . ')',
         'branch_id' => $branchId,
     ]);
 }
+
+// ÚČTENKA: rozhoduje server (v4.2.0) — běží-li agent tiskárny u kasy, úloha jde
+// do fronty rovnou odsud a prohlížeč jen sleduje, zda si ji agent vzal. Dřív
+// začínal tisk až v JavaScriptu jako poslední krok a kdykoli se cestou něco
+// pokazilo, prodej byl uložený a účtenka nikde — bez jediného hlášení.
+$receipt = afxReceiptAutoPrint($saleId, $payment === 'cash');
 
 // má faktura kam odejít? UI podle toho poradí tisk místo mailu
 $invoiceMail = '';
@@ -752,9 +807,11 @@ echo json_encode([
     'sale_id' => $saleId,
     'sale_number' => $saleNumber,
     'order_id' => !empty($saleOrderId) ? (int)$saleOrderId : null,
+    'order_ids' => array_values($saleOrderIds ?? []),
     'invoice_id' => $invoiceId,
     'invoice_mail' => $invoiceMail,   // '' = faktura nemá kam odejít → nabídnout tisk
     'total' => round($total, 2),
     'cash_change' => $cashChange,   // kolik vrátit zákazníkovi (jen hotově s evidencí)
     'has_product' => $hasProduct,   // UI připomene vyřadit kus v naskladňovací appce
+    'receipt' => $receipt,          // mode queue|client, job_id, agent_alive — kasa podle toho sleduje tisk
 ]);

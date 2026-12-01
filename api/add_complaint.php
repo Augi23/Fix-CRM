@@ -46,6 +46,20 @@ try {
     // sloupce order_id/order_code/source si dosud zajišťovaly jen jiné stránky —
     // na čerstvé instalaci by INSERT níž spadl na „Unknown column" (DDL před transakcí)
     ensureComplaintsClientColumns($pdo);
+    // Všechno DDL (CREATE/ALTER) MUSÍ proběhnout před beginTransaction(): MySQL/MariaDB
+    // ho provede s implicitním COMMITem, transakce tiše skončí a závěrečný commit()
+    // pak hodil „There is no active transaction" — reklamace se uložila, ale obsluha
+    // viděla chybu „nepodařilo se založit" a zakládala ji znovu (QA 12/2026).
+    ensureComplaintsLegalColumns($pdo);
+    $pdo->exec("CREATE TABLE IF NOT EXISTS `complaint_attachments` (
+        `id` INT(11) NOT NULL AUTO_INCREMENT,
+        `complaint_id` INT(11) NOT NULL,
+        `file_path` VARCHAR(255) NOT NULL,
+        `file_type` VARCHAR(50) DEFAULT NULL,
+        `file_name` VARCHAR(255) DEFAULT NULL,
+        `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (`id`), KEY `complaint_id` (`complaint_id`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     $pdo->beginTransaction();
 
     // Reklamace k existující zakázce: zakázka je zdroj pravdy pro vazbu (order_id,
@@ -91,7 +105,7 @@ try {
 
     // Zákonné náležitosti (§ 19 z. 634/1992 Sb.) žijí ve vlastních sloupcích —
     // důvod reklamace zůstává ČISTÝ popis vady (dřív se sem lepilo všechno).
-    ensureComplaintsLegalColumns($pdo);
+    // (sloupce zajišťuje ensureComplaintsLegalColumns výš, před transakcí)
     $received_by = trim((string)($_SESSION['full_name'] ?? $_SESSION['username'] ?? ''));
     $pd = null;
     if ($purchase_date !== '') { $ts = strtotime($purchase_date); if ($ts) $pd = date('Y-m-d', $ts); }
@@ -146,16 +160,6 @@ try {
 
     // ---- fotodokumentace ----
     if (!empty($_FILES['photos']) && is_array($_FILES['photos']['name'])) {
-        $pdo->exec("CREATE TABLE IF NOT EXISTS `complaint_attachments` (
-            `id` INT(11) NOT NULL AUTO_INCREMENT,
-            `complaint_id` INT(11) NOT NULL,
-            `file_path` VARCHAR(255) NOT NULL,
-            `file_type` VARCHAR(50) DEFAULT NULL,
-            `file_name` VARCHAR(255) DEFAULT NULL,
-            `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            PRIMARY KEY (`id`), KEY `complaint_id` (`complaint_id`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
-
         $upload_dir = __DIR__ . '/../uploads/complaints/';
         if (!is_dir($upload_dir)) { @mkdir($upload_dir, 0775, true); }
 

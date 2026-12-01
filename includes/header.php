@@ -48,6 +48,8 @@ if (function_exists('crmIsAccountant') && crmIsAccountant()) {
         'pokladna.php',        // pokladní kniha (prodejní UI se jí skryje, viz pokladna.php)
         'navody.php',          // návody (Jak fungují platby apod.)
         'upozorneni.php',      // chytrá upozornění (faktury po splatnosti, vlastní nastavení)
+        'ukoly.php',           // úkoly — vidí jen své a ty, které sama zadala
+        'search.php',          // výsledky hledání — pro účetní jen účetnictví
         'settings.php',        // JEN kvůli záložce Uzávěrka — ostatní záložky i akce
                                // hlídá crmCanManageSettings, účetní je neuvidí
     ];
@@ -82,32 +84,22 @@ if ($page == 'reports.php') {
 }
 
 $current_page = $page;
-$search_action = 'index.php';
-$search_placeholder = __('search_placeholder');
+// Horní pole hledá všude a všechno (search.php + našeptávač global-search.js, v3.90.0).
+// Výjimka: Účetnictví — v jeho záložkách (a pro roli účetní vždy) hledá jen v účetnictví.
+// Placeholder v poli říká, pro jakou oblast hledání platí; po kliknutí do pole zmizí (global-search.css).
+$search_action = 'search.php';
+$search_scope = 'all';
+$search_placeholder = 'Hledat všude — zakázky, klienti, sklad, produkty, dokumenty…';
 $show_search = true;
-
-if ($current_page == 'orders.php') {
-    $search_action = 'orders.php';
-    $search_placeholder = __('orders') . ' (ID, ' . __('client') . ', ' . __('device_model') . '...)';
-} elseif ($current_page == 'customers.php') {
-    $search_action = 'customers.php';
-    $search_placeholder = __('customers') . ' (ID, ' . __('client') . ', ' . __('phone') . ', ' . __('ico') . '...)';
-} elseif ($current_page == 'inventory.php') {
-    $search_action = 'inventory.php';
-    $search_placeholder = __('inventory') . ' (ID, ' . __('part_name') . ', ' . __('sku') . '...)';
-} elseif ($current_page == 'products.php') {
-    $search_action = 'products.php';
-    $search_placeholder = 'Produkty (název, kód, model...)';
+$__acctSearchPages = ['accounting.php', 'banka.php', 'ucetni_prodej.php', 'ucetni_sestavy.php'];
+if (in_array($current_page, $__acctSearchPages, true) || (function_exists('crmIsAccountant') && crmIsAccountant())
+    || ($current_page === 'search.php' && ($_GET['scope'] ?? '') === 'accounting')) {
+    $search_scope = 'accounting';
+    $search_placeholder = 'Hledat v Účetnictví — faktury, bankovní pohyby, doklady…';
 } elseif ($current_page == 'pokladna.php') {
     $show_search = false;   // kasa má vlastní velké vyhledávání
-} elseif ($current_page == 'settings.php') {
-    if (($_SESSION['role'] ?? '') == 'admin') {
-        $search_action = 'settings.php';
-        $search_placeholder = __('technicians') . '...';
-    } else {
-        $show_search = false;
-    }
 }
+$search_value = $current_page === 'search.php' ? (string)($_GET['search'] ?? ($_GET['q'] ?? '')) : '';
 
 $pageTitleMap = [
     'index.php' => __('dashboard'),
@@ -127,6 +119,8 @@ $pageTitleMap = [
     'view_order.php' => __('orders'),
     'dokumenty.php' => 'Dokumenty',
     'dokument.php' => 'Dokumenty',
+    'vykup_nabidky.php' => 'Cenové nabídky výkupu',
+    'ukoly.php' => 'Úkoly',
 ];
 $topbarTitle = $pageTitleMap[$current_page] ?? get_setting('company_name', 'Repair CRM');
 
@@ -157,6 +151,15 @@ try {
     $complaintsBadgeCount = 0;
 }
 
+// Cenové nabídky výkupu z webu čekající na zavolání (v4.7.7) — odznak u Dokumentů
+$vykupNabidkyBadgeCount = 0;
+try {
+    require_once __DIR__ . '/vykup_nabidky.php';
+    $vykupNabidkyBadgeCount = crmVykupNabidkyNewCount($pdo);
+} catch (Throwable $e) {
+    $vykupNabidkyBadgeCount = 0;
+}
+
 // Počet aktivních položek nákupů (badge v menu) — čeká na objednání nebo doručení
 $procurementBadgeCount = 0;
 try {
@@ -166,6 +169,15 @@ try {
 }
 
 // Počet čekajících položek nákupního seznamu (badge v menu)
+// Úkoly: kolik otevřených úkolů čeká na přihlášeného (v4.4.0)
+$tasksBadge = ['count' => 0, 'unseen' => 0, 'overdue' => 0, 'last_id' => 0];
+try {
+    require_once __DIR__ . '/../ukoly/lib.php';
+    $tasksBadge = afxTaskBadge();
+} catch (Throwable $e) {
+    $tasksBadge = ['count' => 0, 'unseen' => 0, 'overdue' => 0, 'last_id' => 0];
+}
+
 $shoppingListBadgeCount = 0;
 try {
     $shoppingListBadgeCount = (int)($pdo->query("SELECT COUNT(*) FROM purchase_requests WHERE status = 'pending'")->fetchColumn() ?: 0);
@@ -207,10 +219,18 @@ try {
     <link rel="stylesheet" href="assets/css/liquid-glass.css?v=<?php echo (int)@filemtime(__DIR__ . '/../assets/css/liquid-glass.css'); ?>">
     <link rel="stylesheet" href="assets/css/responsive.css?v=<?php echo (int)@filemtime(__DIR__ . '/../assets/css/responsive.css'); ?>">
     <link rel="stylesheet" href="assets/css/crm-shell.css?v=<?php echo (int)@filemtime(__DIR__ . '/../assets/css/crm-shell.css'); ?>">
+    <link rel="stylesheet" href="assets/css/dock-3d.css?v=<?php echo (int)@filemtime(__DIR__ . '/../assets/css/dock-3d.css'); ?>">
+    <script src="assets/js/imei-check.js?v=<?php echo (int)@filemtime(__DIR__ . '/../assets/js/imei-check.js'); ?>" defer></script>
+    <link rel="stylesheet" href="assets/css/panels-modern.css?v=<?php echo (int)@filemtime(__DIR__ . '/../assets/css/panels-modern.css'); ?>">
+    <link rel="stylesheet" href="assets/css/global-search.css?v=<?php echo (int)@filemtime(__DIR__ . '/../assets/css/global-search.css'); ?>">
 
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="assets/js/main.js?v=<?php echo (int)@filemtime(__DIR__ . '/../assets/js/main.js'); ?>"></script>
+    <script src="assets/js/table-sort.js?v=<?php echo (int)@filemtime(__DIR__ . '/../assets/js/table-sort.js'); ?>" defer></script>
+    <script src="assets/js/global-search.js?v=<?php echo (int)@filemtime(__DIR__ . '/../assets/js/global-search.js'); ?>" defer></script>
+    <script src="assets/js/customer-tools.js?v=<?php echo (int)@filemtime(__DIR__ . '/../assets/js/customer-tools.js'); ?>" defer></script>
+    <script src="assets/js/order-prepay.js?v=<?php echo (int)@filemtime(__DIR__ . '/../assets/js/order-prepay.js'); ?>" defer></script>
     <?php /* Mac: odstranění capture u file inputů — jinak appka „Designed for iPad" padá při otevření foťáku */ ?>
     <script src="assets/js/capture-fix.js?v=<?php echo (int)@filemtime(__DIR__ . '/../assets/js/capture-fix.js'); ?>"></script>
     <script src="assets/js/draft.js?v=<?php echo (int)@filemtime(__DIR__ . '/../assets/js/draft.js'); ?>"></script>
@@ -225,6 +245,11 @@ try {
     window.afxCsrf = function () { var m = document.querySelector('meta[name="csrf-token"]'); return m ? m.getAttribute('content') : ''; };
     window.afxCurrentUser = <?php echo json_encode((string)($_SESSION['username'] ?? ''), JSON_UNESCAPED_UNICODE); ?>;
     window.afxCurrentName = <?php echo json_encode((string)($_SESSION['full_name'] ?? $_SESSION['username'] ?? ''), JSON_UNESCAPED_UNICODE); ?>;
+    window.IMEI_I18N = <?php echo json_encode([
+        'title' => __('imei_check_title'), 'checking' => __('checking'), 'imeiMinDigits' => __('imei_min_digits'),
+        'checkCouldNotComplete' => __('check_could_not_complete'), 'policeDb' => __('police_db'), 'resultUnknown' => __('result_unknown'),
+        'resultFound' => __('result_found'), 'resultNotFound' => __('result_not_found'), 'checkFailed' => __('check_failed'), 'serviceId' => __('service_id'),
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>;
 
     $(function() {
         $.ajaxSetup({
@@ -385,6 +410,13 @@ try {
     .afx-reauth-btn:hover { filter: brightness(1.15); }
     .afx-reauth-other { display: inline-block; margin-top: 13px; font-size: 12.5px; color: rgba(255,255,255,.5); text-decoration: none; }
     .afx-reauth-other:hover { color: #5fd2ff; }
+    /* světlý vzhled: světlá karta (tmavá karta + tmavý text kolonky hesla = nečitelné) */
+    html[data-lg-theme="light"] .afx-reauth-card { background: rgba(255,255,255,.97); border-color: rgba(0,0,0,.08); box-shadow: 0 30px 80px rgba(16,24,40,.30); }
+    html[data-lg-theme="light"] .afx-reauth-ic { color: #0a84ff; }
+    html[data-lg-theme="light"] .afx-reauth-card h4, html[data-lg-theme="light"] .afx-reauth-name { color: #1d1d1f; }
+    html[data-lg-theme="light"] .afx-reauth-who { color: rgba(0,0,0,.6); }
+    html[data-lg-theme="light"] .afx-reauth-err { color: #b0142e; }
+    html[data-lg-theme="light"] .afx-reauth-btn { color: #fff; background: linear-gradient(135deg, #0058bd, #0a74e4); box-shadow: 0 6px 18px rgba(10,116,228,.28); }
     </style>
     <?php endif; ?>
     <script>
@@ -414,12 +446,54 @@ $afxFp = array_values(array_filter(explode(' ', $afxFn)));
 $afxInitials = mb_strtoupper(count($afxFp) >= 2 ? mb_substr($afxFp[0],0,1).mb_substr($afxFp[1],0,1) : mb_substr($afxFn,0,2));
 $afxIsManager = hasPermission('admin_access') || in_array(getCurrentStaffRole(), ['manager', 'boss'], true);
 ?>
-<!-- Pozadí: animovaná „zvlněná halftone síť" — web component <af-wave-bg>
-     (assets/js/af-wave-bg.js, bez závislostí). Responzivní: ResizeObserver + devicePixelRatio,
-     respektuje prefers-reduced-motion (statický snímek) a v neaktivní záložce se pozastaví.
-     Wrapper .crm-bgfx = fixní vrstva přes viewport s podkladem #0C0C0D; obsah leží nad ní. -->
-<div class="crm-bgfx" aria-hidden="true"><af-wave-bg></af-wave-bg></div>
-<script src="assets/js/af-wave-bg.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/af-wave-bg.js') ?: '1'; ?>"></script>
+<?php
+// Barevný nádech pozadí podle sekce (v4.5.1): každá stránka má na pozadí decentní záři
+// v barvě své ikony v horním menu (barvy dlaždic viz dock-3d.css). Podstránky dědí
+// barvu sekce, do které patří. Stránka mimo seznam = modrá jako Nástěnka.
+// Hodnoty: [hlavní záře vlevo nahoře, vedlejší záře vpravo dole] jako „r,g,b".
+$afxBgTones = [
+    'home'      => ['10,132,255',  '85,212,255'],   // Nástěnka — modrá (původní pozadí)
+    'orders'    => ['112,134,172', '160,178,206'],  // Zakázky — ocel
+    'complaint' => ['255,128,32',  '255,190,100'],  // Reklamace — oranžová
+    'customers' => ['20,190,175',  '90,230,215'],   // Klienti — tyrkysová
+    'stock'     => ['206,140,70',  '232,187,128'],  // Sklad — krabice
+    'money'     => ['40,190,100',  '110,227,145'],  // Účetnictví — zelená
+    'reports'   => ['110,90,240',  '154,140,255'],  // Přehledy — indigo
+    'chat'      => ['40,150,245',  '116,208,255'],  // Chat — světle modrá
+    'tasks'     => ['110,190,60',  '165,226,103'],  // Úkoly — limetková
+    'roster'    => ['240,70,70',   '255,127,120'],  // Rozpis — červená
+    'docs'      => ['140,156,182', '182,194,210'],  // Dokumenty — papír
+    'guides'    => ['175,90,235',  '212,141,255'],  // Návody — fialová
+    'settings'  => ['125,135,152', '163,171,184'],  // Nastavení — grafit
+    'shopping'  => ['30,200,140',  '82,240,182'],   // Nákupní seznam — smaragdová
+    'pos'       => ['168,92,236',  '217,157,255'],  // Pokladna — fialová
+];
+$afxBgPages = [
+    'index.php' => 'home', 'search.php' => 'home',
+    'orders.php' => 'orders', 'view_order.php' => 'orders', 'edit_order.php' => 'orders',
+    'reklamace.php' => 'complaint', 'view_complaint.php' => 'complaint',
+    'customers.php' => 'customers', 'edit_customer.php' => 'customers', 'klient-karta.php' => 'customers',
+    'inventory.php' => 'stock', 'products.php' => 'stock', 'procurement.php' => 'stock',
+    'edit_inventory.php' => 'stock', 'sklad.php' => 'stock', 'sklad_mapa.php' => 'stock',
+    'sklad_presuny.php' => 'stock', 'sklad_umisteni.php' => 'stock', 'model_photos.php' => 'stock',
+    'accounting.php' => 'money', 'banka.php' => 'money', 'ucetni_prodej.php' => 'money', 'ucetni_sestavy.php' => 'money',
+    'reports.php' => 'reports', 'history.php' => 'reports',
+    'chat.php' => 'chat',
+    'ukoly.php' => 'tasks',
+    'rozpis.php' => 'roster',
+    'dokumenty.php' => 'docs', 'dokument.php' => 'docs', 'vykup_nabidky.php' => 'docs', 'doklady-totoznosti.php' => 'docs',
+    'navody.php' => 'guides',
+    'settings.php' => 'settings', 'trideni-posty.php' => 'settings',
+    'nakupni-seznam.php' => 'shopping',
+    'pokladna.php' => 'pos',
+];
+$afxBgKey  = $afxBgPages[$current_page] ?? 'home';
+$afxBgTone = $afxBgTones[$afxBgKey];
+?>
+<!-- Pozadí: statický tmavý přechod s decentní září v barvě sekce (v4.5.1; původní „půlnoční
+     modř" z v3.94.0 zůstává na Nástěnce). Jen CSS (.crm-bgfx v crm-shell.css), nic se
+     nepřekresluje. Pohyblivé pozadí <af-wave-bg> zrušeno na přání majitele (16.10.2026). -->
+<div class="crm-bgfx" data-tone="<?php echo e($afxBgKey); ?>" style="--bgfx-a: <?php echo $afxBgTone[0]; ?>; --bgfx-b: <?php echo $afxBgTone[1]; ?>;" aria-hidden="true"></div>
 
 <!-- Tenký servisní řádek -->
 <header class="afx-utility">
@@ -427,17 +501,27 @@ $afxIsManager = hasPermission('admin_access') || in_array(getCurrentStaffRole(),
         <img src="assets/img/logo-black.png" alt="AppleFix">
     </a>
     <span class="afx-page-title"><?php echo e($topbarTitle); ?></span>
+    <?php /* Kontrola IMEI přímo v liště (v4.1.0, přesunuto z karty na Nástěnce) — na každé
+             stránce; výsledek v plovoucím panelu pod polem. Na mobilu/iPadu (≤1080 px) skryto,
+             tam zůstává karta na Nástěnce. */ ?>
+    <?php if (!empty($_SESSION['user_id']) || !empty($_SESSION['tech_id'])): ?>
+    <div class="afx-imei afx-hide-m">
+        <form class="afx-imei-form" data-imei-check data-result="#afxImeiPop" autocomplete="off" title="<?php echo e(__('imei_help_text')); ?>">
+            <i class="fas fa-shield-halved"></i>
+            <input type="text" id="afxImeiInput" placeholder="<?php echo e(__('imei_check_title')); ?>" inputmode="numeric" maxlength="15" aria-label="<?php echo e(__('imei_check_title')); ?>">
+            <button type="submit" aria-label="<?php echo e(__('check')); ?>"><i class="fas fa-arrow-right"></i></button>
+        </form>
+        <div class="afx-imei-pop" id="afxImeiPop" hidden aria-live="polite"></div>
+    </div>
+    <?php endif; ?>
     <span class="afx-utility-sep"></span>
 
     <?php if ($show_search): ?>
-    <form action="<?php echo $search_action; ?>" method="GET" class="afx-search crm-navbar-search">
+    <form action="<?php echo $search_action; ?>" method="GET" class="afx-search crm-navbar-search" data-scope="<?php echo e($search_scope); ?>" autocomplete="off">
         <div class="input-group">
             <span class="input-group-text"><i class="fas fa-search"></i></span>
-            <?php if ($search_action === 'inventory.php' && (int)($_GET['branch'] ?? 0) > 0): ?>
-                <?php /* sklad je pobočkový — bez ?branch by hledání skončilo na rozcestníku poboček */ ?>
-                <input type="hidden" name="branch" value="<?php echo (int)$_GET['branch']; ?>">
-            <?php endif; ?>
-            <input type="text" name="search" class="form-control" placeholder="<?php echo e($search_placeholder); ?>" value="<?php echo e($_GET['search'] ?? ''); ?>">
+            <?php if ($search_scope === 'accounting'): ?><input type="hidden" name="scope" value="accounting"><?php endif; ?>
+            <input type="text" name="search" class="form-control" placeholder="<?php echo e($search_placeholder); ?>" value="<?php echo e($search_value); ?>" aria-label="<?php echo e($search_placeholder); ?>">
             <span class="input-group-text crm-kbd-hint">⌘K</span>
         </div>
     </form>
@@ -536,11 +620,17 @@ $afxIsManager = hasPermission('admin_access') || in_array(getCurrentStaffRole(),
         <a class="afx-cell <?php echo $current_page == 'chat.php' ? 'active' : ''; ?>" href="chat.php">
             <i class="fas fa-comments"></i><small>Chat</small>
         </a>
+        <?php /* Úkoly: předávání práce mezi lidmi; odznak = moje otevřené úkoly (v4.4.0) */ ?>
+        <a class="afx-cell <?php echo $current_page == 'ukoly.php' ? 'active' : ''; ?><?php echo $tasksBadge['unseen'] > 0 && $current_page != 'ukoly.php' ? ' afx-chat-glow' : ''; ?>" href="ukoly.php">
+            <?php if ($tasksBadge['count'] > 0): ?><span class="afx-badge<?php echo $tasksBadge['overdue'] > 0 ? ' afx-badge--warn' : ''; ?>"><?php echo (int)$tasksBadge['count']; ?></span><?php endif; ?>
+            <i class="fas fa-list-check"></i><small>Úkoly</small>
+        </a>
         <?php /* Rozpis služeb vidí VŠICHNI zaměstnanci — zapisují se do něj sami */ ?>
         <a class="afx-cell <?php echo $current_page == 'rozpis.php' ? 'active' : ''; ?>" href="rozpis.php">
             <i class="fas fa-calendar-days"></i><small>Rozpis</small>
         </a>
-        <a class="afx-cell <?php echo in_array($current_page, ['dokumenty.php', 'dokument.php'], true) ? 'active' : ''; ?>" href="dokumenty.php">
+        <a class="afx-cell <?php echo in_array($current_page, ['dokumenty.php', 'dokument.php', 'vykup_nabidky.php'], true) ? 'active' : ''; ?>" href="<?php echo $vykupNabidkyBadgeCount > 0 ? 'vykup_nabidky.php' : 'dokumenty.php'; ?>"<?php echo $vykupNabidkyBadgeCount > 0 ? ' title="Cenové nabídky výkupu čekající na zavolání"' : ''; ?>>
+            <?php if ($vykupNabidkyBadgeCount > 0): ?><span class="afx-badge afx-badge--warn"><?php echo $vykupNabidkyBadgeCount; ?></span><?php endif; ?>
             <i class="fas fa-file-signature"></i><small>Dokumenty</small>
         </a>
         <a class="afx-cell <?php echo $current_page == 'navody.php' ? 'active' : ''; ?>" href="navody.php">
@@ -554,14 +644,14 @@ $afxIsManager = hasPermission('admin_access') || in_array(getCurrentStaffRole(),
         <a class="afx-cell act-blue" href="#" data-bs-toggle="modal" data-bs-target="#newOrderModal">
             <i class="fas fa-plus"></i><small><?php echo __('new_order'); ?></small>
         </a>
-        <a class="afx-cell act-orange" href="#" data-bs-toggle="modal" data-bs-target="#newComplaintModal">
+        <a class="afx-cell act-orange" href="#" data-bs-toggle="modal" data-bs-target="#newComplaintModal" title="Nová reklamace" aria-label="Nová reklamace">
             <i class="fas fa-rotate-left"></i><small><?php echo __('complaints'); ?></small>
         </a>
-        <a class="afx-cell act-green <?php echo $current_page == 'nakupni-seznam.php' ? 'active' : ''; ?>" href="nakupni-seznam.php">
+        <a class="afx-cell act-green <?php echo $current_page == 'nakupni-seznam.php' ? 'active' : ''; ?>" href="nakupni-seznam.php" title="<?php echo e(__('shopping_list')); ?>">
             <?php if (!empty($shoppingListBadgeCount) && $shoppingListBadgeCount > 0): ?><span class="afx-badge"><?php echo (int)$shoppingListBadgeCount; ?></span><?php endif; ?>
             <i class="fas fa-cart-shopping"></i><small><?php echo __('shopping_list'); ?></small>
         </a>
-        <a class="afx-cell act-purple <?php echo $current_page == 'pokladna.php' ? 'active' : ''; ?>" href="pokladna.php">
+        <a class="afx-cell act-purple <?php echo $current_page == 'pokladna.php' ? 'active' : ''; ?>" href="pokladna.php" title="Pokladna">
             <i class="fas fa-cash-register"></i><small>Pokladna</small>
         </a>
     </nav>
@@ -576,7 +666,7 @@ $afxIsManager = hasPermission('admin_access') || in_array(getCurrentStaffRole(),
     </a>
     <button class="afx-tb-plus" type="button" data-bs-toggle="modal" data-bs-target="#newOrderModal" aria-label="<?php echo __('new_order'); ?>"><i class="fas fa-plus"></i></button>
     <a class="afx-tb <?php echo $current_page == 'reklamace.php' ? 'active' : ''; ?>" href="reklamace.php"><i class="fas fa-rotate-left"></i><?php echo __('complaints'); ?></a>
-    <button class="afx-tb" type="button" id="afxSheetOpen"><i class="fas fa-bars"></i><?php echo __('menu'); ?></button>
+    <button class="afx-tb" type="button" id="afxSheetOpen"><?php if ($tasksBadge['count'] > 0): ?><span class="afx-badge" id="afxTaskMenuN" title="Úkoly"><?php echo (int)$tasksBadge['count']; ?></span><?php endif; ?><i class="fas fa-bars"></i><?php echo __('menu'); ?></button>
 </nav>
 
 <!-- Mobil/tablet: sheet menu s hledáním -->
@@ -585,10 +675,11 @@ $afxIsManager = hasPermission('admin_access') || in_array(getCurrentStaffRole(),
     <div class="afx-panel">
         <div class="afx-grab"></div>
         <?php if ($show_search): ?>
-        <form action="<?php echo $search_action; ?>" method="GET" class="afx-sheet-search">
+        <form action="<?php echo $search_action; ?>" method="GET" class="afx-sheet-search" autocomplete="off">
             <div class="input-group">
                 <span class="input-group-text"><i class="fas fa-search"></i></span>
-                <input type="text" name="search" class="form-control" placeholder="<?php echo e($search_placeholder); ?>" value="<?php echo e($_GET['search'] ?? ''); ?>">
+                <?php if ($search_scope === 'accounting'): ?><input type="hidden" name="scope" value="accounting"><?php endif; ?>
+                <input type="text" name="search" class="form-control" placeholder="<?php echo e($search_placeholder); ?>" value="<?php echo e($search_value); ?>">
             </div>
         </form>
         <?php endif; ?>
@@ -616,9 +707,11 @@ $afxIsManager = hasPermission('admin_access') || in_array(getCurrentStaffRole(),
             <a class="afx-sheet-link <?php echo in_array($current_page, ['reports.php', 'history.php'], true) ? 'active' : ''; ?>" href="reports.php"><i class="fas fa-chart-line"></i><?php echo __('reports'); ?></a>
             <?php /* Chat vidí VŠICHNI zaměstnanci (dřív omylem jen vedení) */ ?>
             <a class="afx-sheet-link <?php echo $current_page == 'chat.php' ? 'active' : ''; ?>" href="chat.php"><i class="fas fa-comments"></i>Chat</a>
+            <a class="afx-sheet-link <?php echo $current_page == 'ukoly.php' ? 'active' : ''; ?>" href="ukoly.php"><i class="fas fa-list-check"></i>Úkoly<span class="afx-task-n" id="afxTaskSheetN"<?php echo $tasksBadge['count'] > 0 ? '' : ' hidden'; ?>><?php echo (int)$tasksBadge['count']; ?></span></a>
             <a class="afx-sheet-link <?php echo $current_page == 'rozpis.php' ? 'active' : ''; ?>" href="rozpis.php"><i class="fas fa-calendar-days"></i>Rozpis</a>
             <a class="afx-sheet-link <?php echo $current_page == 'upozorneni.php' ? 'active' : ''; ?>" href="upozorneni.php"><i class="fas fa-bell"></i>Upozornění</a>
             <a class="afx-sheet-link <?php echo in_array($current_page, ['dokumenty.php', 'dokument.php'], true) ? 'active' : ''; ?>" href="dokumenty.php"><i class="fas fa-file-signature"></i>Dokumenty</a>
+            <a class="afx-sheet-link <?php echo $current_page == 'vykup_nabidky.php' ? 'active' : ''; ?>" href="vykup_nabidky.php"><i class="fas fa-hand-holding-dollar"></i>Nabídky výkupu<?php if ($vykupNabidkyBadgeCount > 0): ?><span class="afx-task-n"><?php echo (int)$vykupNabidkyBadgeCount; ?></span><?php endif; ?></a>
             <a class="afx-sheet-link <?php echo $current_page == 'navody.php' ? 'active' : ''; ?>" href="navody.php"><i class="fas fa-graduation-cap"></i>Návody</a>
             <a class="afx-sheet-link <?php echo $current_page == 'settings.php' ? 'active' : ''; ?>" href="settings.php"><i class="fas <?php echo $afxIsManager ? 'fa-cog' : 'fa-user-circle'; ?>"></i><?php echo __('settings'); ?></a>
         </div>
@@ -654,6 +747,61 @@ $afxIsManager = hasPermission('admin_access') || in_array(getCurrentStaffRole(),
         if (t) close();
     });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+})();
+</script>
+<style>
+.afx-sheet-link .afx-task-n { margin-left: 8px; min-width: 20px; padding: 0 6px; border-radius: 999px; background: #0a84ff;
+    color: #fff; font-size: 11px !important; font-weight: 700; line-height: 20px; text-align: center; display: inline-block; }
+.afx-sheet-link .afx-task-n[hidden] { display: none; }
+</style>
+<script>
+/* Úkoly: živý odznak v menu (v4.4.0). Počet mých otevřených úkolů, oranžový,
+   když je některý po termínu; ikona svítí, dokud jsem nový úkol neviděl.
+   Vlastní lehký dotaz jednou za půl minuty — na stránce Úkoly ho nahrazuje
+   její vlastní obnovování, které volá window.afxTaskBadge. */
+(function () {
+    var KEY = 'afx_task_last';
+    var onPage = <?php echo $current_page == 'ukoly.php' ? 'true' : 'false'; ?>;
+    function badge(host, id, n, warn) {
+        if (!host) return;
+        var el = id ? document.getElementById(id) : host.querySelector('.afx-badge');
+        if (n > 0) {
+            if (!el) { el = document.createElement('span'); el.className = 'afx-badge'; if (id) { el.id = id; el.title = 'Úkoly'; } host.prepend(el); }
+            el.textContent = n;
+            el.classList.toggle('afx-badge--warn', !!warn);
+        } else if (el) { el.remove(); }
+    }
+    function paint(b) {
+        if (!b) return;
+        var n = b.count || 0;
+        var cell = document.querySelector('.afx-dock a[href="ukoly.php"]');
+        badge(cell, '', n, (b.overdue || 0) > 0);
+        if (cell) { cell.classList.toggle('afx-chat-glow', (b.unseen || 0) > 0 && !onPage); }
+        var sn = document.getElementById('afxTaskSheetN');
+        if (sn) { sn.textContent = n; sn.hidden = !(n > 0); }
+        badge(document.getElementById('afxSheetOpen'), 'afxTaskMenuN', n, false);
+        // nový úkol od někoho jiného → zvuk; značka v prohlížeči hlídá, aby zazněl jen jednou
+        var last = -1;
+        try { last = parseInt(localStorage.getItem(KEY) || '-1', 10); } catch (e) {}
+        if ((b.last_id || 0) > last) {
+            try { localStorage.setItem(KEY, String(b.last_id || 0)); } catch (e) {}
+            if (last >= 0 && window.afxChime) { window.afxChime('assign'); }
+        }
+    }
+    window.afxTaskBadge = paint;
+    function tick() {
+        if (document.hidden) return;
+        fetch('ukoly/api.php?action=badge', { credentials: 'same-origin', cache: 'no-store' })
+            .then(function (r) { return r.json(); })
+            .then(function (r) { if (r && r.success) { paint(r.badge); } })
+            .catch(function () {});
+    }
+    // první vykreslení až po načtení stránky — zvuk (main.js) se zavádí v patičce
+    window.addEventListener('load', function () { paint(<?php echo json_encode($tasksBadge); ?>); });
+    if (!onPage) {
+        setInterval(tick, 30000);
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) { tick(); } });
+    }
 })();
 </script>
 

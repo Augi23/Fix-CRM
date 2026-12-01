@@ -10,6 +10,9 @@ ensureSkladBranchSchema();
 $skladBranch = skladSelectedBranchId();
 if ($skladBranch === 0) {
     require 'includes/sklad_branch_picker.php';
+    /* QA 12/2026 — rozcestník: adresa pobočky ve světlém (opacity .72 + globální barva spanu)
+       jen 3,2 : 1 → plná tmavá šedomodrá (≥ 7 : 1); v tmavém beze změny. */
+    echo '<style>html[data-lg-theme="light"] .sklad-branch-card .sklad-branch-addr{opacity:1;color:#3d4b5c !important;}</style>';
     require_once 'includes/footer.php';
     return;
 }
@@ -27,13 +30,21 @@ $max_price = $_GET['max_price'] ?? '';
 $f_model = trim((string)($_GET['model'] ?? ''));
 $f_location = (string)($_GET['location'] ?? '');   // id umístění | 'none' = neumístěné
 
-// Real-stock base condition: only stocked items (manually added, received, or with quantity).
-$where_clauses = [inventoryStockedWhereSql()];
+// Pohled: 'skladem' (výchozí) = skutečné zásoby pobočky; 'katalog' = katalog dodavatelů
+// (~9 000 karet s 0 ks z importů — sdílený pro obě pobočky, dřív v seznamu vůbec nešel prohlížet).
+$inv_view = (string)($_GET['view'] ?? '') === 'katalog' ? 'katalog' : 'skladem';
 $params = [];
-
-// Pobočková izolace — vždy jen zásoby vybrané pobočky.
-$where_clauses[] = "inventory.branch_id = ?";
-$params[] = $skladBranch;
+if ($inv_view === 'katalog') {
+    $where_clauses = ['NOT ' . inventoryStockedWhereSql()];
+    $f_supplier = preg_replace('/[^a-z0-9._-]/i', '', (string)($_GET['supplier'] ?? ''));
+    if ($f_supplier !== '') { $where_clauses[] = "source_supplier = ?"; $params[] = $f_supplier; }
+} else {
+    // Real-stock base condition: only stocked items (manually added, received, or with quantity).
+    $where_clauses = [inventoryStockedWhereSql()];
+    // Pobočková izolace — vždy jen zásoby vybrané pobočky.
+    $where_clauses[] = "inventory.branch_id = ?";
+    $params[] = $skladBranch;
+}
 
 if (!empty($search)) {
     // hledá i v součástkách uvnitř dílů-dárců (jen nevyjmuté) — „displej" najde
@@ -69,6 +80,20 @@ if ($f_location === 'none') {
 
 $where_sql = " WHERE " . implode(" AND ", $where_clauses);
 
+// Řazení klikem na záhlaví (v4.6.0) — klíč sloupce → SQL; výchozí zůstává part_name ASC.
+// Umístění se řadí podle kódu police (sl.code), stav podle stejné logiky jako odznak ve sloupci.
+$sort = crmListSort([
+    'name'         => 'inventory.part_name',
+    'sku'          => 'inventory.sku',
+    'location'     => 'sl.code',
+    'supplier'     => 'inventory.source_supplier',
+    'availability' => 'inventory.supplier_availability, inventory.supplier_stock_qty',
+    'quantity'     => 'inventory.quantity',
+    'cost'         => 'inventory.cost_price',
+    'price'        => 'inventory.sale_price',
+    'status'       => '(CASE WHEN inventory.quantity <= 0 THEN 0 WHEN inventory.quantity <= inventory.min_stock THEN 1 ELSE 2 END)',
+], 'part_name ASC');
+
 // LEFT JOIN kvůli kódu umístění ve sloupci; filtry jedou přes sloupce inventory
 $total_items = $pdo->prepare("SELECT COUNT(*) FROM inventory LEFT JOIN stock_locations sl ON sl.id = inventory.location_id" . $where_sql);
 $total_items->execute($params);
@@ -76,7 +101,7 @@ $total_count = $total_items->fetchColumn();
 
 $total_pages = ceil($total_count / $limit);
 
-$stmt = $pdo->prepare("SELECT inventory.*, sl.code AS loc_code, sl.name AS loc_name FROM inventory LEFT JOIN stock_locations sl ON sl.id = inventory.location_id" . $where_sql . " ORDER BY part_name ASC LIMIT $limit OFFSET $offset");
+$stmt = $pdo->prepare("SELECT inventory.*, sl.code AS loc_code, sl.name AS loc_name FROM inventory LEFT JOIN stock_locations sl ON sl.id = inventory.location_id" . $where_sql . " ORDER BY {$sort['sql']} LIMIT $limit OFFSET $offset");
 $stmt->execute($params);
 $inventory = $stmt->fetchAll();
 
@@ -159,11 +184,51 @@ function invLocationOptionsHtml(array $allLocations, string $selected, array $po
 </div>
 
 <?php require 'includes/inventory_tabs.php'; ?>
+<style>
+/* QA 12/2026 — pruh pobočky nad záložkami (includes/inventory_tabs.php): vysvětlivky ikon ve
+   světlém 3,9 : 1 → ≥ 4,5; oranžová ikona Reklamace ve světlém 2,5 : 1 → #c2410c;
+   „Přepnout pobočku" na dotyku 34 px → 40 px. */
+html[data-lg-theme="light"] .afx-row-legend { color: rgba(0,0,0,.64); }
+html[data-lg-theme="light"] .afx-row-legend i[style*="f97316"] { color: #c2410c !important; }
+/* prázdný sklad: ikona s opacity .25 měla 1,7–2,2 : 1 → ≥ 3 : 1; počet v aktivní záložce
+   Skladem/Katalog v tmavém (oranžová na hnědé) 3,9 : 1 → bílá */
+.afx-empty-ico { color: rgba(255,255,255,.5); }
+html[data-lg-theme="light"] .afx-empty-ico { color: rgba(0,0,0,.45); }
+html:not([data-lg-theme="light"]) .nav-link.active > .badge.inv-view-cnt { color: #fff !important; }
+@media (pointer: coarse), (max-width: 575.98px) {
+  a.btn-sm[href="inventory.php"] { min-height: 40px !important; display: inline-flex; align-items: center; }
+}
+</style>
+<?php
+$__cntStock = (int)$pdo->query("SELECT COUNT(*) FROM inventory WHERE branch_id = " . (int)$skladBranch . " AND " . inventoryStockedWhereSql())->fetchColumn();
+$__cntCat   = (int)$pdo->query("SELECT COUNT(*) FROM inventory WHERE NOT " . inventoryStockedWhereSql())->fetchColumn();
+$__suppliers = $inv_view === 'katalog' ? $pdo->query("SELECT source_supplier, COUNT(*) n FROM inventory WHERE NOT " . inventoryStockedWhereSql() . " AND source_supplier IS NOT NULL AND source_supplier <> '' GROUP BY source_supplier ORDER BY n DESC")->fetchAll(PDO::FETCH_ASSOC) : [];
+$__vq = function (array $extra) use ($skladBranch, $search, $sort) {
+    return 'inventory.php?' . http_build_query(array_merge(['branch' => (int)$skladBranch], $search !== '' ? ['search' => $search] : [], crmSortQueryParams($sort), $extra));
+};
+?>
+<div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
+    <ul class="nav nav-pills mb-0">
+        <li class="nav-item"><a class="nav-link <?php echo $inv_view === 'skladem' ? 'active' : ''; ?>" href="<?php echo e($__vq([])); ?>"><i class="fas fa-boxes me-2"></i>Skladem <span class="badge bg-secondary ms-1 inv-view-cnt"><?php echo $__cntStock; ?></span></a></li>
+        <li class="nav-item"><a class="nav-link <?php echo $inv_view === 'katalog' ? 'active' : ''; ?>" href="<?php echo e($__vq(['view' => 'katalog'])); ?>"><i class="fas fa-book-open me-2"></i>Katalog dodavatelů <span class="badge bg-secondary ms-1 inv-view-cnt"><?php echo number_format($__cntCat, 0, ',', ' '); ?></span></a></li>
+    </ul>
+    <?php if ($inv_view === 'katalog' && $__suppliers): ?>
+    <select class="form-select form-select-sm w-auto" onchange="location.href=this.value" aria-label="Dodavatel">
+        <option value="<?php echo e($__vq(['view' => 'katalog'])); ?>">Všichni dodavatelé</option>
+        <?php foreach ($__suppliers as $__s): ?>
+        <option value="<?php echo e($__vq(['view' => 'katalog', 'supplier' => $__s['source_supplier']])); ?>" <?php echo ($f_supplier ?? '') === $__s['source_supplier'] ? 'selected' : ''; ?>><?php echo e($__s['source_supplier']); ?> (<?php echo (int)$__s['n']; ?>)</option>
+        <?php endforeach; ?>
+    </select>
+    <span class="text-white-50 small">Karty z katalogů dodavatelů — 0 ks u nás; tlačítkem Naskladnit se z karty stane skladová položka.</span>
+    <?php endif; ?>
+</div>
 
 <div class="collapse mb-4 <?php echo (!empty($search) || !empty($min_price) || !empty($max_price) || $f_model !== '' || $f_location !== '') ? 'show' : ''; ?>" id="filterPanel">
     <div class="card card-body shadow-sm">
         <form action="inventory.php" method="GET" class="row g-3">
             <input type="hidden" name="branch" value="<?php echo (int)$skladBranch; ?>">
+            <?php foreach (crmSortQueryParams($sort) as $__sk => $__sv): ?><input type="hidden" name="<?php echo e($__sk); ?>" value="<?php echo e($__sv); ?>"><?php endforeach; ?>
+            <?php if ($inv_view === 'katalog'): ?><input type="hidden" name="view" value="katalog"><?php if (!empty($f_supplier)): ?><input type="hidden" name="supplier" value="<?php echo e($f_supplier); ?>"><?php endif; ?><?php endif; ?>
             <div class="col-md-4">
                 <label class="form-label small"><?php echo __('search_sku_placeholder'); ?></label>
                 <input type="text" name="search" class="form-control form-control-sm" value="<?php echo htmlspecialchars($search); ?>" placeholder="<?php echo __('name_or_sku'); ?>">
@@ -206,20 +271,20 @@ function invLocationOptionsHtml(array $allLocations, string $selected, array $po
         <div class="card shadow-sm border-0">
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
+                    <table class="table table-hover align-middle mb-0"<?php echo crmSortTableAttrs($sort); ?>>
                         <thead class="table-dark">
                             <tr>
                                 <th class="ps-4" style="width:34px;"><input type="checkbox" class="form-check-input" id="invCheckAll" title="Vybrat vše na stránce"></th>
                                 <th><?php echo __('photo_col'); ?></th>
-                                <th><?php echo __('part_name'); ?></th>
-                                <th><?php echo __('sku'); ?></th>
-                                <th>Umístění</th>
-                                <th><?php echo __('supplier_col'); ?></th>
-                                <th><?php echo __('availability_col'); ?></th>
-                                <th><?php echo __('our_stock_col'); ?></th>
-                                <th><?php echo __('buy_price'); ?></th>
-                                <th><?php echo __('sell_price'); ?></th>
-                                <th><?php echo __('status'); ?></th>
+                                <?php echo crmSortTh('name', __('part_name')); ?>
+                                <?php echo crmSortTh('sku', __('sku')); ?>
+                                <?php echo crmSortTh('location', 'Umístění'); ?>
+                                <?php echo crmSortTh('supplier', __('supplier_col')); ?>
+                                <?php echo crmSortTh('availability', __('availability_col')); ?>
+                                <?php echo crmSortTh('quantity', __('our_stock_col')); ?>
+                                <?php echo crmSortTh('cost', __('buy_price')); ?>
+                                <?php echo crmSortTh('price', __('sell_price')); ?>
+                                <?php echo crmSortTh('status', __('status')); ?>
                                 <th class="text-end pe-4"><?php echo __('action'); ?></th>
                             </tr>
                         </thead>
@@ -227,7 +292,7 @@ function invLocationOptionsHtml(array $allLocations, string $selected, array $po
                             <?php if (empty($inventory)): ?>
                                 <tr>
                                     <td colspan="12" class="text-center py-5 text-muted">
-                                        <i class="fas fa-boxes fa-3x mb-3 d-block opacity-25"></i>
+                                        <i class="fas fa-boxes fa-3x mb-3 d-block afx-empty-ico" aria-hidden="true"></i>
                                         <?php echo __('stock_real_empty'); ?>
                                     </td>
                                 </tr>
@@ -360,7 +425,7 @@ function invLocationOptionsHtml(array $allLocations, string $selected, array $po
         <!-- Pagination -->
         <?php if ($total_pages > 1): ?>
         <?php
-            $params_p = $_GET;
+            $params_p = array_merge($_GET, crmSortQueryParams($sort));   // řazení se nese i přes stránkování
             unset($params_p['p']);
             $qs = http_build_query($params_p);
             $url_pre = $qs ? "&$qs" : "";

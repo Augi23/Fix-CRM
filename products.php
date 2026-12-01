@@ -60,7 +60,9 @@ if ($avail === 'loan') { $where_clauses[] = "loan_at IS NOT NULL"; }
 $cat = (string)($_GET['cat'] ?? '');
 $isAccessoryTab = ($cat === 'prislusenstvi');
 $isVykupTab = ($cat === 'vykupy');
+$isComponentTab = ($cat === 'komponenty');   // PC komponenty (v4.7.0) — products.catalog_kind
 ensureProductsVykupColumns();
+ensureProductsCrmColumns();
 $catWhere = ''; $catParams = [];
 if ($isVykupTab) {
     // Výkupy = kusy naskladněné z výkupních listů (products.is_vykup; mají
@@ -72,6 +74,10 @@ if ($isVykupTab) {
     $where_clauses[] = $catWhere;
     foreach ($__ac['params'] as $__p) { $params[] = $__p; $catParams[] = $__p; }
     $where_clauses[] = "COALESCE(is_vykup, 0) = 0";
+} elseif ($isComponentTab) {
+    $catWhere = "catalog_kind = 'component'";
+    $where_clauses[] = $catWhere;
+    $where_clauses[] = "COALESCE(is_vykup, 0) = 0";
 } else {
     $where_clauses[] = "COALESCE(is_vykup, 0) = 0";
 }
@@ -82,9 +88,51 @@ $total_stmt->execute($params);
 $total_count = (int)$total_stmt->fetchColumn();
 $total_pages = (int)ceil($total_count / $limit);
 
-$stmt = $pdo->prepare("SELECT * FROM products" . $where_sql . " ORDER BY added_at DESC, id DESC LIMIT $limit OFFSET $offset");
+// Hledaný kus může být v JINÉ záložce (Výkupy / Příslušenství) nebo na druhé pobočce —
+// např. iPhone založený z výkupního listu je jen ve Výkupech, takže hledání v běžných
+// Produktech vrátilo prázdno, i když kus existuje. Najdi ho a přepni zobrazení tam.
+$gsAltUrl = '';
+if ($search !== '' && $total_count === 0) {
+    try {
+        $alt = $pdo->prepare("SELECT id, branch_id, COALESCE(is_vykup,0) AS is_vykup FROM products
+            WHERE title LIKE ? OR product_code LIKE ? OR model LIKE ? ORDER BY (stock_qty > 0) DESC, id DESC LIMIT 1");
+        $alt->execute(["%$search%", "%$search%", "%$search%"]);
+        if ($a = $alt->fetch(PDO::FETCH_ASSOC)) {
+            $altCat = '';
+            if ((int)$a['is_vykup'] === 1) { $altCat = 'vykupy'; }
+            elseif ($isComponentTab) { $altCat = ''; }   // mimo komponenty → hledej ve „všech" produktech
+            else {
+                $__ac2 = afxProductAccessoryCond();
+                $isAcc = $pdo->prepare("SELECT COUNT(*) FROM products WHERE id = ? AND " . $__ac2['sql']);
+                $isAcc->execute(array_merge([(int)$a['id']], $__ac2['params']));
+                if ((int)$isAcc->fetchColumn() > 0) { $altCat = 'prislusenstvi'; }
+            }
+            $altBranch = (int)$a['branch_id'] ?: (int)$skladBranch;
+            if ($altCat !== $cat || $altBranch !== (int)$skladBranch) {
+                $gsAltUrl = 'products.php?branch=' . $altBranch . ($altCat !== '' ? '&cat=' . $altCat : '') . '&search=' . rawurlencode($search);
+            }
+        }
+    } catch (Throwable $e) { error_log('products alt search: ' . $e->getMessage()); }
+}
+
+// Řazení klikem na záhlaví (v4.6.0) — klíč sloupce → SQL; výchozí zůstává added_at DESC, id DESC.
+// Cena = to, co sloupec skutečně ukazuje (prodejní, u čerstvého výkupu nákupní); baterie „87 %" jako číslo;
+// dostupnost: vyprodáno (0) < zapůjčeno (1) < skladem (2), pak podle kusů.
+$sort = crmListSort([
+    'title'   => 'title',
+    'code'    => 'product_code',
+    'grade'   => 'grade',
+    'battery' => "CAST(NULLIF(REGEXP_REPLACE(COALESCE(battery, ''), '[^0-9]', ''), '') AS UNSIGNED)",
+    'price'   => '(CASE WHEN price > 0 THEN price ELSE COALESCE(purchase_price, 0) END)',
+    'avail'   => '(CASE WHEN loan_at IS NOT NULL THEN 1 WHEN stock_qty > 0 THEN 2 ELSE 0 END), stock_qty',
+    'added'   => 'added_at, id',
+    'loan'    => 'loan_at',
+], 'added_at DESC, id DESC');
+$stmt = $pdo->prepare("SELECT * FROM products" . $where_sql . " ORDER BY {$sort['sql']} LIMIT $limit OFFSET $offset");
 $stmt->execute($params);
 $products = $stmt->fetchAll();
+// skladové kusy v interní opravě (tlačítko Reklamace, v3.96.0) — nejsou k prodeji, dokud zakázka neskončí
+$__repairMap = crmStockRepairOrders(array_column($products, 'id'));
 
 // Sloupec „Zápůjčka“ se ukazuje jen když dává smysl — při filtru Zapůjčeno,
 // nebo když je na stránce aspoň jeden zapůjčený kus. Jinak by v široké tabulce
@@ -105,11 +153,18 @@ $stats = $statStmt->fetch();
 
 // Import z appky ODSTRANĚN (1.8.2026) — produkty se naskladňují výhradně v CRM.
 ?>
+<?php if ($gsAltUrl !== ''): ?>
+<div class="alert alert-info d-flex align-items-center gap-2">
+    <i class="fas fa-circle-info"></i>
+    <div>Hledaný kus je v jiné záložce nebo na jiné pobočce — přepínám tam… <a href="<?php echo e($gsAltUrl); ?>">Otevřít</a></div>
+</div>
+<script>window.location.replace(<?php echo json_encode($gsAltUrl); ?>);</script>
+<?php endif; ?>
 
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
         <h2 class="mb-0"><?php echo __('inventory'); ?></h2>
-        <small class="text-muted"><?php echo $cat === 'prislusenstvi' ? 'Příslušenství' : 'Produkty pro e-shop'; ?>: <?php echo (int)($stats['total'] ?? 0); ?> ·
+        <small class="text-muted"><?php echo $cat === 'prislusenstvi' ? 'Příslušenství' : ($isComponentTab ? 'PC komponenty' : 'Produkty pro e-shop'); ?>: <?php echo (int)($stats['total'] ?? 0); ?> ·
             skladem <?php echo (int)($stats['in_stock'] ?? 0); ?> ks ·
             hodnota <?php echo formatMoney((float)($stats['stock_value'] ?? 0)); ?><?php
             if ((int)($stats['loaned'] ?? 0) > 0): ?> · <a href="products.php?avail=loan" style="color:#A78BFA">zapůjčeno <?php echo (int)$stats['loaned']; ?></a><?php endif; ?></small>
@@ -140,7 +195,7 @@ $stats = $statStmt->fetch();
         <?php endif; ?>
         <?php if ($canManageBranch): ?>
         <button class="btn btn-success" id="productCreateOpen" data-bs-toggle="modal" data-bs-target="#productCreateModal">
-            <i class="fas fa-box-open me-2"></i> <?php echo $isAccessoryTab ? 'Naskladnit příslušenství' : 'Naskladnit produkt'; ?>
+            <i class="fas fa-box-open me-2"></i> <?php echo $isAccessoryTab ? 'Naskladnit příslušenství' : ($isComponentTab ? 'Naskladnit komponentu' : 'Naskladnit produkt'); ?>
         </button>
         <a class="btn btn-outline-secondary" href="api/export_products_csv.php" title="Kompletní sklad ve formátu souboru appky — pro ruční import do Upgates">
             <i class="fas fa-file-csv me-2"></i> CSV pro Upgates
@@ -166,6 +221,208 @@ try {
 } catch (Throwable $e) { $__histRows = []; }
 ?>
 
+<style>
+/* Našeptávač klientů v okně zápůjčky (v4.5.2): globální styl dělá položky seznamu průhledné,
+   takže nabídka splývala s textem pod sebou. Tady má vlastní neprůhledný panel. */
+#loanToSuggest {
+  margin-top: 6px; padding: 5px;
+  background: linear-gradient(180deg, #1f2229, #16181d);
+  border: 1px solid rgba(255,255,255,.12); border-radius: 12px;
+  box-shadow: 0 18px 44px rgba(0,0,0,.6) !important;
+  -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+}
+#loanToSuggest .loan-sug {
+  display: block; width: 100%; text-align: left;
+  padding: 8px 10px !important; border: 0 !important; border-radius: 8px !important;
+  background: transparent !important; color: #f2f4f8 !important;
+}
+#loanToSuggest .loan-sug + .loan-sug { margin-top: 1px; }
+#loanToSuggest .loan-sug .fw-semibold { font-size: 14px !important; line-height: 1.3; }
+#loanToSuggest .loan-sug .small { font-size: 12.5px !important; line-height: 1.3; margin-top: 1px; color: rgba(235,240,250,.62) !important; }
+#loanToSuggest .loan-sug:hover,
+#loanToSuggest .loan-sug:focus-visible { background: #0a84ff !important; color: #fff !important; outline: none; }
+#loanToSuggest .loan-sug:hover .small,
+#loanToSuggest .loan-sug:focus-visible .small { color: rgba(255,255,255,.86) !important; }
+html[data-lg-theme="light"] #loanToSuggest {
+  background: #fff; border-color: rgba(16,22,34,.14);
+  box-shadow: 0 18px 44px rgba(16,22,34,.22) !important;
+}
+html[data-lg-theme="light"] #loanToSuggest .loan-sug { color: #10161f !important; }
+html[data-lg-theme="light"] #loanToSuggest .loan-sug .small { color: rgba(16,22,34,.6) !important; }
+html[data-lg-theme="light"] #loanToSuggest .loan-sug:hover,
+html[data-lg-theme="light"] #loanToSuggest .loan-sug:focus-visible { color: #fff !important; }
+html[data-lg-theme="light"] #loanToSuggest .loan-sug:hover .small,
+html[data-lg-theme="light"] #loanToSuggest .loan-sug:focus-visible .small { color: rgba(255,255,255,.86) !important; }
+/* Tabulka produktů (v4.5.2): globální styl nafukuje každý <span>, .small a .badge na 18 px,
+   takže štítky a data byly větší než název produktu a sloupce se mačkaly. Tady má tabulka
+   vlastní velikosti: úzké sloupce (kód, stav, baterie, cena, datum, akce) se smrští na obsah,
+   místo dostane Produkt, Dostupnost a Zápůjčka. */
+.afx-prod-table > thead > tr > th { white-space: nowrap; }
+.afx-prod-table > tbody > tr > td { padding-top: 11px; padding-bottom: 11px; font-size: 13.5px; }
+.afx-prod-table th.c-tight, .afx-prod-table td.c-tight { width: 1%; white-space: nowrap; }
+.afx-prod-table td span { font-size: inherit !important; }
+.afx-prod-table td.c-prod { min-width: 250px; }
+.afx-prod-table .pt-title { font-size: 14px; font-weight: 600; line-height: 1.3; }
+.afx-prod-table .pt-sub { font-size: 12px; line-height: 1.35; margin-top: 2px; color: rgba(235,240,250,.6); }
+.afx-prod-table td code { font-size: 12px; white-space: nowrap; }
+.afx-prod-table td.c-price { font-size: 14px; }
+.afx-prod-table .pt-note { font-size: 11.5px; font-weight: 400; line-height: 1.35; margin-top: 3px; color: rgba(235,240,250,.6); }
+.afx-prod-table .pt-line { margin-top: 4px; }
+.afx-prod-table .pt-note.is-reserved { color: #ffd479; }
+html[data-lg-theme="light"] .afx-prod-table .pt-note.is-reserved { color: #a35a00; }
+.afx-prod-table td .badge.pt-chip {
+  font-size: 11.5px !important; font-weight: 600; line-height: 1.2; letter-spacing: 0;
+  padding: 3px 8px !important; border-radius: 999px !important; white-space: nowrap;
+}
+.afx-prod-table td .badge.pt-chip.is-loan {
+  background: rgba(139,92,246,.2) !important; color: #cdbdff !important; border: 1px solid rgba(139,92,246,.45) !important;
+}
+html[data-lg-theme="light"] .afx-prod-table td .badge.pt-chip.is-loan { background: rgba(139,92,246,.14) !important; color: #5b33c4 !important; }
+.afx-prod-table td.c-avail { min-width: 150px; }
+.afx-prod-table .pt-date { font-size: 12.5px; line-height: 1.35; }
+.afx-prod-table td.c-loan { min-width: 190px; max-width: 280px; }
+.afx-prod-table .pt-loan-note { font-size: 12.5px; font-weight: 600; line-height: 1.35; white-space: normal; }
+.afx-prod-table .pt-loan-who { font-size: 12px; line-height: 1.35; margin-top: 3px; }
+.afx-prod-table .afx-row-actions { flex-wrap: nowrap; }
+.afx-prod-table .afx-row-actions .btn .pt-btn-label { font-size: 12px !important; font-weight: 600; }
+html[data-lg-theme="light"] .afx-prod-table .pt-sub,
+html[data-lg-theme="light"] .afx-prod-table .pt-note { color: rgba(16,22,34,.6); }
+/* Naskladnění — přepínač druhu zboží a kolonky PC komponent (v4.7.0) */
+.pc-preview-desc { color: rgba(255,255,255,.75); overflow-wrap: anywhere; }
+html[data-lg-theme="light"] .pc-preview-desc { color: rgba(16,22,34,.75); }
+/* tablet: Bootstrap drží okno na 500 px až do 992 px, sloupce col-md-* se v něm mačkaly */
+@media (min-width: 576px) and (max-width: 1199.98px) {
+  #productCreateModal .modal-dialog { max-width: calc(100vw - 32px); }
+}
+@media (max-width: 991.98px) {
+  .pc-mode-switch .pc-mode-label { flex: 0 0 100%; padding: 2px 6px; }
+}
+.pc-mode-switch {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  padding: 6px; border-radius: 14px;
+  background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1);
+}
+.pc-mode-switch .pc-mode-label {
+  font-size: 12px !important; font-weight: 600; letter-spacing: .02em; text-transform: uppercase;
+  color: rgba(235,240,250,.55); padding: 0 8px 0 6px;
+}
+.pc-mode-switch .pc-mode-btn {
+  flex: 1 1 150px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 40px; padding: 8px 14px; border-radius: 10px; border: 1px solid transparent;
+  background: transparent; color: rgba(235,240,250,.78);
+  font-size: 14px !important; font-weight: 600; line-height: 1.2; cursor: pointer;
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+.pc-mode-switch .pc-mode-btn i { font-size: 14px; opacity: .85; }
+.pc-mode-switch .pc-mode-btn:hover { background: rgba(255,255,255,.07); color: #fff; }
+.pc-mode-switch .pc-mode-btn:focus-visible { outline: 2px solid #55d4ff; outline-offset: 1px; }
+.pc-mode-switch .pc-mode-btn.active {
+  background: linear-gradient(180deg, rgba(85,212,255,.26), rgba(10,132,255,.24));
+  border-color: rgba(85,212,255,.55); color: #fff;
+  box-shadow: 0 4px 14px -6px rgba(10,132,255,.7);
+}
+.pc-comp-box {
+  padding: 14px 16px 16px; border-radius: 14px;
+  background: rgba(85,212,255,.06); border: 1px solid rgba(85,212,255,.22);
+}
+.pc-comp-box .pc-comp-head {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 10px;
+  font-size: 13.5px !important; font-weight: 600; color: #9fe6ff;
+}
+.pc-comp-box .pc-comp-head span { font-size: inherit !important; }
+.pc-comp-box .pc-comp-empty { font-size: 13px !important; color: rgba(235,240,250,.6); }
+html[data-lg-theme="light"] .pc-mode-switch { background: rgba(16,22,34,.04); border-color: rgba(16,22,34,.12); }
+html[data-lg-theme="light"] .pc-mode-switch .pc-mode-label { color: rgba(16,22,34,.72); } /* dřív .55 = 3,9 : 1 */
+html[data-lg-theme="light"] .pc-mode-switch .pc-mode-btn { color: rgba(16,22,34,.75); }
+html[data-lg-theme="light"] .pc-mode-switch .pc-mode-btn:hover { background: rgba(16,22,34,.06); color: #10161f; }
+html[data-lg-theme="light"] .pc-mode-switch .pc-mode-btn.active {
+  background: linear-gradient(180deg, #0a6fd6, #0058bd); border-color: #0058bd; color: #fff; /* dřív #2f9bff→#0a7bf0 = 2,9 : 1 */
+}
+html[data-lg-theme="light"] .pc-comp-box { background: rgba(10,132,255,.05); border-color: rgba(10,132,255,.25); }
+html[data-lg-theme="light"] .pc-comp-box .pc-comp-head { color: #0a63c7; }
+html[data-lg-theme="light"] .pc-comp-box .pc-comp-empty { color: rgba(16,22,34,.68); }
+/* Štítek PČR v naskladnění: barvy podle stavu (data-pcr nastavuje setBadge). Dřív inline
+   styl jen pro tmavý vzhled — ve světlém šedá #9aa3b2 na bílé = 2,5 : 1. */
+#pcPcrBadge { background: rgba(255,255,255,.06); color: #9aa3b2; }
+#pcPcrBadge[data-pcr="clean"] { background: rgba(26,140,86,.25); color: #6fe08d; }
+#pcPcrBadge[data-pcr="stolen"] { background: rgba(200,40,40,.3); color: #ff8080; }
+#pcPcrBadge[data-pcr="unknown"], #pcPcrBadge[data-pcr="error"] { background: rgba(150,120,30,.25); color: #ffd76b; }
+html[data-lg-theme="light"] #pcPcrBadge { background: rgba(16,22,34,.06); color: #4a5361; }
+html[data-lg-theme="light"] #pcPcrBadge[data-pcr="clean"] { background: rgba(36,160,74,.13); color: #14702f; }
+html[data-lg-theme="light"] #pcPcrBadge[data-pcr="stolen"] { background: rgba(224,69,58,.12); color: #b3261c; }
+html[data-lg-theme="light"] #pcPcrBadge[data-pcr="unknown"],
+html[data-lg-theme="light"] #pcPcrBadge[data-pcr="error"] { background: rgba(224,138,0,.14); color: #8a5200; }
+/* Výsledek k IMEI / z připojeného zařízení: tón podle data-tone, zvýraznění třídami pc-ii-*.
+   Dřív inline barvy pro tmavý vzhled (světlá zelená/žlutá na bílé 1,5–1,9 : 1). */
+#pcImeiInfo { color: rgba(255,255,255,.6); }
+#pcImeiInfo[data-tone="ok"], #pcImeiInfo .pc-ii-ok { color: #7ce39a; }
+#pcImeiInfo[data-tone="warn"], #pcImeiInfo .pc-ii-warn { color: #ffc46b; }
+#pcImeiInfo[data-tone="bad"], #pcImeiInfo .pc-ii-bad { color: #ff6b6b; }
+#pcImeiInfo .pc-ii-muted { color: rgba(235,240,250,.62); }
+html[data-lg-theme="light"] #pcImeiInfo { color: rgba(16,22,34,.68); }
+html[data-lg-theme="light"] #pcImeiInfo[data-tone="ok"], html[data-lg-theme="light"] #pcImeiInfo .pc-ii-ok { color: #14702f; }
+html[data-lg-theme="light"] #pcImeiInfo[data-tone="warn"], html[data-lg-theme="light"] #pcImeiInfo .pc-ii-warn { color: #8a5200; }
+html[data-lg-theme="light"] #pcImeiInfo[data-tone="bad"], html[data-lg-theme="light"] #pcImeiInfo .pc-ii-bad { color: #b3261c; }
+html[data-lg-theme="light"] #pcImeiInfo .pc-ii-muted { color: rgba(16,22,34,.62); }
+/* Dotyk / telefon: akční tlačítka v řádku tabulky byla 32 px široká a zavírací křížek
+   a malá tlačítka v okně naskladnění 32–34 px — cíl aspoň 40 × 40 px. */
+/* QA 12/2026 — čitelnost seznamu produktů (oba vzhledy):
+   - ikona „bez fotky" měla text-muted + opacity .25 → 1,4–1,5 : 1; teď ≥ 3 : 1
+   - čas přidání ve světlém 4,45 : 1, „Prodáno na kase" 4,49 : 1 → ≥ 4,5
+   - vysvětlivky ikon v pruhu nad záložkami (includes/inventory_tabs.php) ve světlém 3,9 : 1
+   - ikona Reklamace #f97316 ve světlém 2,5 : 1 → #c2410c; fialová zápůjčky ve světlém
+     (#8B5CF6 4,2 : 1 u textu „Vráceno") → #6d28d9 */
+.afx-prod-table .pt-nophoto-ico { color: rgba(255,255,255,.62); }
+html[data-lg-theme="light"] .afx-prod-table .pt-nophoto-ico { color: rgba(0,0,0,.5); }
+/* prázdný seznam: ikona s opacity .25 měla 1,7–2,2 : 1 → ≥ 3 : 1 */
+.afx-prod-table .afx-empty-ico { color: rgba(255,255,255,.5); }
+html[data-lg-theme="light"] .afx-prod-table .afx-empty-ico { color: rgba(0,0,0,.45); }
+html[data-lg-theme="light"] .afx-prod-table .pt-date .afx-datetime-t { color: rgba(0,0,0,.62) !important; opacity: 1 !important; }
+html[data-lg-theme="light"] .afx-prod-table td .badge.bg-warning.text-dark { color: #8a3d00 !important; }
+html[data-lg-theme="light"] .afx-row-legend { color: rgba(0,0,0,.64); }
+html[data-lg-theme="light"] .afx-row-legend i[style*="f97316"] { color: #c2410c !important; }
+.afx-prod-table .pt-rekl-ico { color: #f97316; }
+html[data-lg-theme="light"] .afx-prod-table .pt-rekl-ico { color: #c2410c; }
+.afx-prod-table .pt-loan-ico { color: #a78bfa !important; }
+html[data-lg-theme="light"] .afx-prod-table .pt-loan-ico { color: #6d28d9 !important; }
+@media (pointer: coarse), (max-width: 575.98px) {
+  .afx-prod-table .afx-row-actions > .btn,
+  .afx-prod-table td.c-tight > .btn-sm { min-width: 40px !important; min-height: 40px !important; justify-content: center; }
+  #productCreateModal .btn-close { width: 40px; height: 40px; padding: 0; background-size: 14px; }
+  #productCreateModal .btn-sm { min-height: 40px !important; }
+  /* pruh pobočky nad záložkami (includes/inventory_tabs.php): „Přepnout pobočku" 34 px */
+  a.btn-sm[href="inventory.php"] { min-height: 40px !important; display: inline-flex; align-items: center; }
+}
+/* Okno naskladnění na iPadu/telefonu (≤ 1080 px): tělo okna mělo výšku odhadnutou
+   globálně (100dvh − 210 px) bez ohledu na skutečnou hlavičku a patičku (na telefonu
+   má patička dva řádky tlačítek) → poslední pole končilo natěsno u patičky / pod ní.
+   Teď se tělo jen roztáhne do zbytku okna (flex) a okno nikdy nepřeroste obrazovku;
+   rezerva dole + scroll-padding drží zaměřené pole nad patičkou s tlačítky. */
+@media (max-width: 1080px) {
+  #productCreateModal .modal-content { max-height: calc(100dvh - var(--bs-modal-margin, .5rem) * 2); }
+  #productCreateModal .modal-header,
+  #productCreateModal .modal-footer { flex-shrink: 0; }
+  #productCreateModal .modal-body {
+    max-height: none; flex: 1 1 auto; min-height: 0; overflow-y: auto;
+    padding-bottom: 32px !important; scroll-padding-bottom: 32px;
+    overscroll-behavior: contain;
+  }
+}
+/* Telefon: patička okna v jednom řádku (Zrušit + hlavní tlačítko), hláška nad nimi
+   jen když něco hlásí — dřív se zalomila do dvou řádků a ubírala 55 px z formuláře. */
+@media (max-width: 575.98px) {
+  #productCreateModal .modal-footer { flex-wrap: wrap; gap: 8px; }
+  #productCreateModal .modal-footer > * { margin: 0 !important; }
+  #productCreateModal #pcMsg { flex: 1 0 100%; }
+  #productCreateModal #pcMsg:empty { display: none; }
+  #productCreateModal .modal-footer > .btn-secondary { flex: 0 0 auto; }
+  #productCreateModal #pcSavePrintBtn { flex: 1 1 0; min-width: 0; white-space: normal; line-height: 1.2; }
+}
+/* filtry seznamu: „Použít“ / „Zrušit“ měly na telefonu 32 px → dotykový cíl 40 px */
+@media (max-width: 575.98px), (pointer: coarse) {
+  form[action="products.php"] .btn-sm { min-height: 40px !important; }
+}
+</style>
 <!-- Zapůjčeno / komisní prodej: kus fyzicky není u nás, ale ve skladu zůstává -->
 <div class="modal fade" id="productLoanModal" tabindex="-1">
   <div class="modal-dialog modal-dialog-centered">
@@ -179,7 +436,12 @@ try {
         <input type="hidden" id="loanProductId">
         <div class="mb-3">
           <label class="form-label small">Komu <span class="text-danger">*</span></label>
-          <input type="text" class="form-control" id="loanTo" placeholder="např. Štěpán Říčan" maxlength="120">
+          <div class="position-relative">
+            <input type="text" class="form-control" id="loanTo" placeholder="začni psát jméno nebo telefon klienta…" maxlength="120" autocomplete="off">
+            <input type="hidden" id="loanCustomerId">
+            <div id="loanToSuggest" class="position-absolute w-100" style="z-index:1060; top:100%; max-height:260px; overflow-y:auto; display:none"></div>
+          </div>
+          <div class="form-text small" id="loanToHint">Vyber klienta z databáze — zápůjčka se pak ukáže v jeho kartě. Jde napsat i jméno mimo databázi.</div>
         </div>
         <div class="mb-2">
           <label class="form-label small">Důvod zapůjčení / poznámka</label>
@@ -242,6 +504,7 @@ try {
         <form action="products.php" method="GET" class="row g-3">
             <input type="hidden" name="branch" value="<?php echo (int)$skladBranch; ?>">
             <?php if ($cat !== ''): ?><input type="hidden" name="cat" value="<?php echo e($cat); ?>"><?php endif; ?>
+            <?php foreach (crmSortQueryParams($sort) as $__sk => $__sv): ?><input type="hidden" name="<?php echo e($__sk); ?>" value="<?php echo e($__sv); ?>"><?php endforeach; ?>
             <div class="col-md-6">
                 <label class="form-label small">Hledat (název, kód, model)</label>
                 <input type="text" name="search" class="form-control form-control-sm" value="<?php echo e($search); ?>" placeholder="např. iPhone 13, F2LLD…">
@@ -268,26 +531,26 @@ try {
         <div class="card shadow-sm border-0">
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
+                    <table class="table table-hover align-middle mb-0 afx-prod-table"<?php echo crmSortTableAttrs($sort); ?>>
                         <thead class="table-dark">
                             <tr>
-                                <th class="ps-4"><?php echo __('photo_col'); ?></th>
-                                <th>Produkt</th>
-                                <th>Kód</th>
-                                <th>Stav</th>
-                                <th>Baterie</th>
-                                <th>Cena</th>
-                                <th>Dostupnost</th>
-                                <th>Naskladněno</th>
-                                <?php if ($showLoanCol): ?><th>Zápůjčka</th><?php endif; ?>
-                                <th class="text-end pe-4"><?php echo __('action'); ?></th>
+                                <th class="ps-4 c-tight"><?php echo __('photo_col'); ?></th>
+                                <?php echo crmSortTh('title', 'Produkt'); ?>
+                                <?php echo crmSortTh('code', 'Kód', 'class="c-tight"'); ?>
+                                <?php echo crmSortTh('grade', 'Stav', 'class="c-tight"'); ?>
+                                <?php echo crmSortTh('battery', 'Baterie', 'class="c-tight"'); ?>
+                                <?php echo crmSortTh('price', 'Cena', 'class="c-tight"'); ?>
+                                <?php echo crmSortTh('avail', 'Dostupnost'); ?>
+                                <?php echo crmSortTh('added', 'Naskladněno', 'class="c-tight"'); ?>
+                                <?php if ($showLoanCol): ?><?php echo crmSortTh('loan', 'Zápůjčka'); ?><?php endif; ?>
+                                <th class="text-end pe-4 c-tight"><?php echo __('action'); ?></th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php if (empty($products)): ?>
                                 <tr>
                                     <td colspan="<?php echo $showLoanCol ? 10 : 9; ?>" class="text-center py-5 text-muted">
-                                        <i class="fas fa-mobile-alt fa-3x mb-3 d-block opacity-25"></i>
+                                        <i class="fas fa-mobile-alt fa-3x mb-3 d-block afx-empty-ico" aria-hidden="true"></i>
                                         Zatím žádné produkty.<?php echo $canManage ? ' Naskladni první kus tlačítkem „Naskladnit produkt" vpravo nahoře.' : ''; ?>
                                     </td>
                                 </tr>
@@ -295,41 +558,41 @@ try {
                                 <?php foreach ($products as $p): ?>
                                 <?php $img = productImageDisplayUrl($p['image_url'] ?? ''); ?>
                                 <tr>
-                                    <td class="ps-4">
+                                    <td class="ps-4 c-tight">
                                         <?php if ($img !== ''): ?>
                                             <a href="<?php echo e($img); ?>" data-fancybox="products">
                                                 <img src="<?php echo e($img); ?>" class="rounded shadow-sm" style="width: 40px; height: 40px; object-fit: cover;" loading="lazy">
                                             </a>
                                         <?php else: ?>
                                             <div class="bg-dark bg-opacity-25 rounded d-flex align-items-center justify-content-center shadow-sm border border-secondary" style="width: 40px; height: 40px;">
-                                                <i class="fas fa-image text-muted opacity-25"></i>
+                                                <i class="fas fa-image pt-nophoto-ico" aria-hidden="true"></i>
                                             </div>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="prod-preview" data-id="<?php echo (int)$p['id']; ?>" style="cursor:pointer;" title="Kliknutím zobrazíš náhled položky">
-                                        <div class="fw-bold"><?php echo e($p['title']); ?></div>
-                                        <div class="small text-white-75">
+                                    <td class="prod-preview c-prod" data-id="<?php echo (int)$p['id']; ?>" style="cursor:pointer;" title="Kliknutím otevřeš detail produktu">
+                                        <div class="pt-title"><?php echo e($p['title']); ?></div>
+                                        <div class="pt-sub">
                                             <?php echo e(trim(($p['manufacturer'] ?? '') . ' ' . ($p['model'] ?? ''))); ?>
                                             <?php if (!empty($p['capacity'])): ?> · <?php echo e($p['capacity']); ?><?php endif; ?>
                                             <?php if (!empty($p['color'])): ?> · <?php echo e($p['color']); ?><?php endif; ?>
                                         </div>
                                     </td>
-                                    <td><code><?php echo e($p['product_code']); ?></code></td>
-                                    <td>
+                                    <td class="c-tight"><code><?php echo e($p['product_code']); ?></code></td>
+                                    <td class="c-tight">
                                         <?php if (!empty($p['grade'])): ?>
-                                            <span class="badge bg-info text-dark">Stav <?php echo e($p['grade']); ?></span>
+                                            <span class="badge bg-info text-dark pt-chip">Stav <?php echo e($p['grade']); ?></span>
                                         <?php else: ?>
                                             <span class="text-white-75">—</span>
                                         <?php endif; ?>
                                     </td>
-                                    <td>
+                                    <td class="c-tight">
                                         <?php if (!empty($p['battery'])): ?>
                                             <span class="fw-medium"><?php echo e($p['battery']); ?></span>
                                         <?php else: ?>
                                             <span class="text-white-75">—</span>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="fw-bold text-primary">
+                                    <td class="fw-bold text-primary c-tight c-price">
                                         <?php
                                         // Sloupec „Cena" je PRODEJNÍ cena. U čerstvého výkupu ještě není
                                         // stanovená (0) — místo nuly ukážeme, za kolik jsme kus vykoupili,
@@ -339,69 +602,73 @@ try {
                                         ?>
                                         <?php if ($__showBuy): ?>
                                             <span class="text-warning" title="Výkupní (nákupní) cena — prodejní cena zatím nenastavená"><?php echo formatMoney($__pp); ?></span>
-                                            <div class="small text-white-75 fw-normal">výkup · prodejní cena nenastavena</div>
+                                            <div class="pt-note fw-normal">výkup · bez prodejní ceny</div>
                                         <?php else: ?>
                                             <?php echo formatMoney((float)$p['price']); ?>
                                             <?php if ($__pp > 0): ?>
-                                                <div class="small text-white-75 fw-normal" title="Výkupní / nákupní cena">nákup <?php echo formatMoney($__pp); ?></div>
+                                                <div class="pt-note fw-normal" title="Výkupní / nákupní cena">nákup <?php echo formatMoney($__pp); ?></div>
                                             <?php endif; ?>
                                         <?php endif; ?>
                                     </td>
-                                    <td>
+                                    <td class="c-avail">
                                         <?php if (productIsLoaned($p)): ?>
-                                            <span class="badge" style="background:#8B5CF6" title="<?php echo e(($p['loan_to'] ?? '') . (!empty($p['loan_at']) ? ' · od ' . date('j.n.Y', strtotime($p['loan_at'])) : '') . (!empty($p['loan_note']) ? ' · ' . $p['loan_note'] : '')); ?>">Zapůjčeno/Komisní prod.</span>
-                                            <div class="small text-white-75 mt-1"><i class="fas fa-user-tag me-1"></i><?php echo e($p['loan_to'] ?? ''); ?></div>
+                                            <span class="badge pt-chip is-loan" title="<?php echo e(($p['loan_to'] ?? '') . (!empty($p['loan_at']) ? ' · od ' . date('j.n.Y', strtotime($p['loan_at'])) : '') . (!empty($p['loan_note']) ? ' · ' . $p['loan_note'] : '')); ?>">Zapůjčeno / komise</span>
+                                            <?php /* komu: jen když vedle není sloupec Zápůjčka, jinak by tu bylo totéž dvakrát */ ?>
+                                            <?php if (!$showLoanCol): ?><div class="pt-note"><i class="fas fa-user-tag me-1"></i><?php if ((int)($p['loan_customer_id'] ?? 0) > 0): ?><a href="edit_customer.php?id=<?php echo (int)$p['loan_customer_id']; ?>" class="text-reset" title="Otevřít kartu klienta"><?php echo e($p['loan_to'] ?? ''); ?></a><?php else: ?><?php echo e($p['loan_to'] ?? ''); ?><?php endif; ?></div><?php endif; ?>
                                         <?php elseif ((int)$p['stock_qty'] > 1): ?>
-                                            <span class="badge bg-success">Skladem <?php echo (int)$p['stock_qty']; ?> ks</span>
+                                            <span class="badge bg-success pt-chip">Skladem <?php echo (int)$p['stock_qty']; ?> ks</span>
                                         <?php elseif ((int)$p['stock_qty'] > 0): ?>
-                                            <span class="badge bg-success">Skladem</span>
+                                            <span class="badge bg-success pt-chip">Skladem</span>
                                         <?php elseif (!empty($p['pos_sold_at'])): ?>
-                                            <span class="badge bg-warning text-dark" title="Prodáno přes Pokladnu — CRM ho automaticky drží vyprodaný, i kdyby ho soubor z appky ještě hlásil skladem">Prodáno na kase</span>
+                                            <span class="badge bg-warning text-dark pt-chip" title="Prodáno přes Pokladnu — CRM ho automaticky drží vyprodaný, i kdyby ho soubor z appky ještě hlásil skladem">Prodáno na kase</span>
                                         <?php else: ?>
-                                            <span class="badge bg-secondary">Vyprodáno</span>
+                                            <span class="badge bg-secondary pt-chip">Vyprodáno</span>
                                         <?php endif; ?>
                                         <?php /* rezervace z e-shopu: kus fyzicky leží na prodejně, ale je zamluvený
                                                  objednávkou s platbou při vyzvednutí — prodat ho smí jen ta objednávka */ ?>
+                                        <?php if (!empty($__repairMap[(int)$p['id']])): $__rep = $__repairMap[(int)$p['id']]; ?>
+                                            <div class="pt-line"><a href="view_order.php?id=<?php echo (int)$__rep['id']; ?>" class="badge text-decoration-none pt-chip" style="background:#FF9F0A;color:#1a1000" title="Interní zakázka na opravu — kus se do dokončení neprodává (e-shop ani Pokladna)"><i class="fas fa-screwdriver-wrench me-1"></i>V opravě · <?php echo e($__rep['code']); ?></a></div>
+                                        <?php endif; ?>
                                         <?php if ((int)($p['reserved_qty'] ?? 0) > 0): ?>
-                                            <div class="small mt-1" style="color:#ffd479;" title="Objednávka z e-shopu s platbou při vyzvednutí — zaplatí se na kase přes „Rezervace e-shopu“"><i class="fas fa-clock me-1"></i>rezervováno pro e-shop<?php echo (int)$p['reserved_qty'] > 1 ? ' (' . (int)$p['reserved_qty'] . ' ks)' : ''; ?></div>
+                                            <div class="pt-note is-reserved" title="Objednávka z e-shopu s platbou při vyzvednutí — zaplatí se na kase přes „Rezervace e-shopu“"><i class="fas fa-clock me-1"></i>rezervováno pro e-shop<?php echo (int)$p['reserved_qty'] > 1 ? ' (' . (int)$p['reserved_qty'] . ' ks)' : ''; ?></div>
                                         <?php endif; ?>
                                         <?php if ((int)$p['stock_qty'] <= 0 && !empty($p['last_sold_at']) && !productIsLoaned($p)): ?>
-                                            <div class="small text-white-75 mt-1" title="Kdy se kus prodal (kasa i e-shop)"><i class="fas fa-cart-shopping me-1"></i>prodáno <?php echo date('j. n. Y H:i', strtotime((string)$p['last_sold_at'])); ?></div>
+                                            <div class="pt-note" title="Kdy se kus prodal (kasa i e-shop)"><i class="fas fa-cart-shopping me-1"></i>prodáno <?php echo date('j. n. Y H:i', strtotime((string)$p['last_sold_at'])); ?></div>
                                         <?php endif; ?>
                                         <?php if (!empty($p['stock_key'])): ?>
-                                            <div class="small text-white-75 mt-1"><?php echo $p['stock_key'] === 'karlin' ? 'Karlín' : 'Václavák'; ?></div>
+                                            <div class="pt-note"><?php echo $p['stock_key'] === 'karlin' ? 'Karlín' : 'Václavák'; ?></div>
                                         <?php endif; ?>
                                         <?php if (!empty($p['hide_eshop'])): ?>
-                                            <div class="mt-1"><span class="badge bg-secondary" title="Kus je v CRM, ale feed ho na e-shop neposílá"><i class="fas fa-eye-slash me-1"></i>skrytý na e-shopu</span></div>
+                                            <div class="pt-note" title="Kus je v CRM, ale feed ho na e-shop neposílá"><i class="fas fa-eye-slash me-1"></i>skrytý na e-shopu</div>
                                         <?php endif; ?>
                                     </td>
-                                    <td style="white-space:nowrap;">
+                                    <td class="c-tight c-added">
                                         <?php if (!empty($p['added_at'])): ?>
-                                            <div style="font-size:10.5px;line-height:1.4;"><?php echo crmDateTime($p['added_at']); ?></div>
+                                            <div class="pt-date"><?php echo crmDateTime($p['added_at']); ?></div>
                                         <?php else: ?>
                                             <span class="text-white-75">—</span>
                                         <?php endif; ?>
                                         <?php if (trim((string)($p['created_by'] ?? '')) !== ''): ?>
-                                            <div style="font-size:11px;opacity:.62;line-height:1.35;"><i class="fas fa-user" style="font-size:.85em;margin-right:.25em;"></i><?php echo e($p['created_by']); ?></div>
+                                            <div class="pt-note"><i class="fas fa-user" style="font-size:.85em;margin-right:.25em;"></i><?php echo e($p['created_by']); ?></div>
                                         <?php endif; ?>
                                     </td>
                                     <?php if ($showLoanCol): ?>
-                                    <td style="max-width:230px;">
+                                    <td class="c-loan">
                                         <?php if (!empty($p['loan_at'])): ?>
                                             <?php $loanNote = trim((string)($p['loan_note'] ?? '')); ?>
                                             <?php if ($loanNote !== ''): ?>
-                                                <div class="fw-semibold" style="font-size:12px;line-height:1.4;white-space:normal;"><?php echo e($loanNote); ?></div>
+                                                <div class="pt-loan-note"><?php echo e($loanNote); ?></div>
                                             <?php else: ?>
-                                                <div class="fst-italic text-white-75" style="font-size:12px;line-height:1.4;">důvod nevyplněn</div>
+                                                <div class="pt-note fst-italic">důvod nevyplněn</div>
                                             <?php endif; ?>
                                             <?php if (trim((string)($p['loan_to'] ?? '')) !== ''): ?>
-                                                <div style="font-size:11.5px;line-height:1.4;margin-top:.15rem;"><i class="fas fa-user-tag me-1" style="color:#8B5CF6"></i><?php echo e($p['loan_to']); ?></div>
+                                                <div class="pt-loan-who"><i class="fas fa-user-tag me-1" style="color:#8B5CF6"></i><?php if ((int)($p['loan_customer_id'] ?? 0) > 0): ?><a href="edit_customer.php?id=<?php echo (int)$p['loan_customer_id']; ?>" class="text-reset" title="Otevřít kartu klienta"><?php echo e($p['loan_to']); ?></a><?php else: ?><?php echo e($p['loan_to']); ?><?php endif; ?></div>
                                             <?php endif; ?>
                                             <?php
                                                 $loanFrom = strtotime((string)$p['loan_at']);
                                                 $loanDays = $loanFrom ? (int)floor((time() - $loanFrom) / 86400) : null;
                                             ?>
-                                            <div style="font-size:10.5px;opacity:.62;line-height:1.35;margin-top:.15rem;">
+                                            <div class="pt-note">
                                                 <?php if ($loanFrom): ?>od <?php echo date('j.n.Y', $loanFrom); ?><?php endif; ?>
                                                 <?php if ($loanDays !== null): ?> · <?php echo $loanDays; ?>&nbsp;<?php echo ($loanDays === 1 ? 'den' : ($loanDays >= 2 && $loanDays <= 4 ? 'dny' : 'dní')); ?><?php endif; ?>
                                                 <?php if (trim((string)($p['loan_by'] ?? '')) !== ''): ?><br>zapsal(a) <?php echo e($p['loan_by']); ?><?php endif; ?>
@@ -412,7 +679,7 @@ try {
                                     </td>
                                     <?php endif; ?>
                                     <?php if ($canManageBranch): ?>
-                                    <td class="text-end pe-4">
+                                    <td class="text-end pe-4 c-tight">
                                         <div class="btn-group btn-group-sm afx-row-actions">
                                             <?php if ($isVykupTab): ?>
                                                 <?php if ((int)($p['moved_to_inventory_id'] ?? 0) > 0): ?>
@@ -424,14 +691,19 @@ try {
                                             <?php endif; ?>
                                             <button type="button" class="btn btn-white border text-info product-label-btn" data-id="<?php echo (int)$p['id']; ?>" title="Vytisknout cenový štítek (Brother QL-8xx)"><i class="fas fa-tag"></i></button>
                                             <button type="button" class="btn btn-white border text-danger product-label-btn" data-id="<?php echo (int)$p['id']; ?>" data-akce="1" title="Štítek AKCE — cenovka červeně (jen s černo-červenou rolí DK-22251!)"><i class="fas fa-fire"></i></button>
-                                            <button type="button" class="btn btn-white border product-loan-btn" data-id="<?php echo (int)$p['id']; ?>" data-title="<?php echo e($p['title']); ?>" data-loaned="<?php echo productIsLoaned($p) ? '1' : '0'; ?>" data-to="<?php echo e($p['loan_to'] ?? ''); ?>" data-note="<?php echo e($p['loan_note'] ?? ''); ?>" title="<?php echo productIsLoaned($p) ? 'Vrátit do skladu' : 'Zapůjčeno / komisní prodej'; ?>"><i class="fas fa-hand-holding-heart" style="color:#8B5CF6"></i></button>
+                                            <button type="button" class="btn btn-white border product-loan-btn" data-id="<?php echo (int)$p['id']; ?>" data-title="<?php echo e($p['title']); ?>" data-loaned="<?php echo productIsLoaned($p) ? '1' : '0'; ?>" data-to="<?php echo e($p['loan_to'] ?? ''); ?>" data-note="<?php echo e($p['loan_note'] ?? ''); ?>" title="<?php echo productIsLoaned($p) ? 'Vráceno — vrátit kus do skladu' : 'Zapůjčit / komisní prodej'; ?>"><?php if (productIsLoaned($p)): ?><i class="fas fa-rotate-left pt-loan-ico"></i><span class="ms-1 pt-btn-label pt-loan-ico">Vráceno</span><?php else: ?><i class="fas fa-hand-holding-heart pt-loan-ico"></i><?php endif; ?></button>
+                                            <?php if (!empty($__repairMap[(int)$p['id']])): ?>
+                                            <a class="btn btn-white border" href="view_order.php?id=<?php echo (int)$__repairMap[(int)$p['id']]['id']; ?>" title="V opravě — otevřít interní zakázku <?php echo e($__repairMap[(int)$p['id']]['code']); ?>"><i class="fas fa-screwdriver-wrench" style="color:#FF9F0A"></i></a>
+                                            <?php elseif (crmInternalCustomerId() > 0 && (int)$p['stock_qty'] > 0): ?>
+                                            <button type="button" class="btn btn-white border" onclick="window.afxStockReklamace && afxStockReklamace(<?php echo (int)$p['id']; ?>)" title="Reklamace — kus potřebuje před prodejem opravit: založí interní zakázku a stáhne ho z prodeje"><i class="fas fa-rotate-left pt-rekl-ico"></i></button>
+                                            <?php endif; ?>
                                             <button type="button" class="btn btn-white border product-edit-btn" data-id="<?php echo (int)$p['id']; ?>" title="Upravit produkt"><i class="fas fa-edit text-warning"></i></button>
                                             <button type="button" class="btn btn-white border tr-add-btn" data-type="product" data-id="<?php echo (int)$p['id']; ?>" data-name="<?php echo e($p['title']); ?>" title="Přesun na druhou pobočku"><i class="fas fa-right-left text-info"></i></button>
                                             <button type="button" class="btn btn-white border text-danger product-delete-btn" data-id="<?php echo (int)$p['id']; ?>" data-title="<?php echo e($p['title']); ?>" title="<?php echo __('delete'); ?>"><i class="fas fa-trash"></i></button>
                                         </div>
                                     </td>
                                     <?php else: ?>
-                                    <td class="text-end pe-4">
+                                    <td class="text-end pe-4 c-tight">
                                         <button type="button" class="btn btn-sm btn-white border text-info product-label-btn" data-id="<?php echo (int)$p['id']; ?>" title="Vytisknout cenový štítek"><i class="fas fa-tag"></i></button>
                                         <button type="button" class="btn btn-sm btn-white border text-danger product-label-btn" data-id="<?php echo (int)$p['id']; ?>" data-akce="1" title="Štítek AKCE — cenovka červeně (jen s černo-červenou rolí DK-22251!)"><i class="fas fa-fire"></i></button>
                                     </td>
@@ -447,7 +719,7 @@ try {
 
         <?php if ($total_pages > 1): ?>
         <?php
-            $params_p = $_GET;
+            $params_p = array_merge($_GET, crmSortQueryParams($sort));   // řazení se nese i přes stránkování
             unset($params_p['p']);
             $qs = http_build_query($params_p);
             $url_pre = $qs ? "&$qs" : "";
@@ -508,6 +780,16 @@ try {
                         <input type="hidden" id="pcGalleryUrls" value="">
                         <input type="hidden" id="pcVideo360Url" value="">
                         <div class="row g-3">
+                            <?php /* Druh zboží (v4.7.0): přepíná sadu kolonek — zařízení / příslušenství /
+                                     PC komponenty. Výchozí je podle záložky, ze které se formulář otevřel. */ ?>
+                            <div class="col-12">
+                                <div class="pc-mode-switch" id="pcModeSwitch" role="group" aria-label="Co naskladňuješ">
+                                    <span class="pc-mode-label">Co naskladňuješ</span>
+                                    <button type="button" class="pc-mode-btn" data-mode="product"><i class="fas fa-mobile-alt"></i>Zařízení</button>
+                                    <button type="button" class="pc-mode-btn" data-mode="accessory"><i class="fas fa-plug"></i>Příslušenství</button>
+                                    <button type="button" class="pc-mode-btn" data-mode="component"><i class="fas fa-microchip"></i>PC komponenty</button>
+                                </div>
+                            </div>
                             <!-- ── 1) ZAŘÍZENÍ — co naskladňuješ ─────────────────────────
                                  „Vlastní…" pole se VŽDY otevírá POD svým výběrem (jednotné). -->
                             <div class="col-12">
@@ -530,6 +812,19 @@ try {
                                 <label class="form-label small">Model <span class="text-danger">*</span></label>
                                 <select id="pcModel" class="form-select"></select>
                                 <input type="text" id="pcModelCustom" class="form-control mt-1" placeholder="vlastní model…" style="display:none;">
+                            </div>
+                            <?php /* PC komponenty: model/řada je volný text s našeptávačem (dřív zadané modely
+                                     téhož typu) a pod ním kolonky podle typu — vykresluje renderComponentFields(). */ ?>
+                            <div class="col-md-4" id="pcCompModelGroup" style="display:none;">
+                                <label class="form-label small">Model / řada <span class="text-white-50">(nepovinné)</span></label>
+                                <input type="text" id="pcCompModel" class="form-control" list="pcCompModelList" maxlength="120" autocomplete="off" placeholder="např. Fury Beast, 970 EVO Plus">
+                                <datalist id="pcCompModelList"></datalist>
+                            </div>
+                            <div class="col-12" id="pcComponentFields" style="display:none;">
+                                <div class="pc-comp-box">
+                                    <div class="pc-comp-head"><i class="fas fa-sliders" id="pcCompIcon"></i><span id="pcCompHeading">Parametry</span></div>
+                                    <div class="row g-3" id="pcComponentFieldsRow"></div>
+                                </div>
                             </div>
                             <div class="col-md-6" id="pcAccessoryForModelGroup" style="display:none;">
                                 <label class="form-label small">Pro model</label>
@@ -563,7 +858,7 @@ try {
                                 <label class="form-label small">Krycí sklo</label>
                                 <select id="pcWatchGlass" class="form-select"></select>
                             </div>
-                            <div class="col-md-3">
+                            <div class="col-md-3" id="pcColorGroup">
                                 <label class="form-label small">Barva</label>
                                 <select id="pcColor" class="form-select"></select>
                                 <input type="text" id="pcColorCustom" class="form-control mt-1" placeholder="vlastní barva…" style="display:none;">
@@ -625,17 +920,20 @@ try {
                                 </div>
                             </div>
                             <div class="col-md-8" id="pcSerialGroup">
-                                <label class="form-label small">SN / IMEI <span class="text-white-50">(naskenuj čtečkou nebo zapiš)</span></label>
+                                <label class="form-label small"><span id="pcSerialLabel">SN / IMEI</span> <span class="text-white-50">(naskenuj čtečkou nebo zapiš)</span></label>
                                 <input type="text" id="pcSerial" class="form-control" autocomplete="off">
                                 <?php /* doplnění údajů z IMEI (v3.61.0) — vyplní se sem výsledek z iFreeiCloud */ ?>
                                 <div id="pcImeiInfo" class="small mt-2" style="display:none;"></div>
                                 <?php /* čtení z telefonu připojeného k Macu (v3.62.0) — zdarma, umí i baterii */ ?>
+                                <?php /* obal kvůli skrývání: globální styl dává .btn display !important */ ?>
+                                <div id="pcDeviceReadWrap">
                                 <button type="button" class="btn btn-sm btn-outline-info mt-2" id="pcDeviceRead">
                                     <i class="fab fa-apple me-1"></i>Načíst z připojeného zařízení
                                 </button>
+                                </div>
                             </div>
-                            <div class="col-md-4 d-flex align-items-end<?php echo $isAccessoryTab ? ' d-none' : ''; ?>" id="pcPcrGroup">
-                                <div id="pcPcrBadge" class="w-100 text-center small fw-bold rounded py-2" style="background:rgba(255,255,255,.06);color:#9aa3b2;">PČR: nekontrolováno</div>
+                            <div class="col-md-4 align-items-end" id="pcPcrGroup" style="display:flex;">
+                                <div id="pcPcrBadge" class="w-100 text-center small fw-bold rounded py-2" data-pcr="none">PČR: nekontrolováno</div>
                             </div>
                             <div class="col-12" id="pcAccessoryTextGroup" style="display:none;">
                                 <label class="form-label small">Vlastní text</label>
@@ -679,7 +977,9 @@ try {
                                     <option value="vaclavak">Černá Růže</option>
                                 </select>
                             </div>
-                            <div class="col-md-2 d-flex flex-column justify-content-end gap-1 pb-1">
+                            <?php /* Pod xxl (iPad, notebook 1024) byl sloupec 89 px a „Nezobrazovat na e-shopu"
+                                     přetékalo přes okraj formuláře → tam zaškrtávátka v řádku pod cenami. */ ?>
+                            <div class="col-12 col-xxl-2 d-flex flex-row flex-wrap flex-xxl-column justify-content-start justify-content-xxl-end column-gap-4 row-gap-1 pb-1">
                                 <div class="form-check">
                                     <input class="form-check-input" type="checkbox" id="pcSold">
                                     <label class="form-check-label small" for="pcSold">Prodáno <span class="text-white-50">(Vyprodáno)</span></label>
@@ -688,10 +988,10 @@ try {
                                     <input class="form-check-input" type="checkbox" id="pcHideEshop">
                                     <label class="form-check-label small" for="pcHideEshop">Nezobrazovat na e-shopu</label>
                                 </div>
-                                <div class="mt-2">
-                                    <label class="form-label small">Popis pro e-shop <span class="text-white-50">(zobrazí se u produktu pod názvem)</span></label>
-                                    <textarea id="pcEshopNote" class="form-control" rows="2" maxlength="2000" placeholder="Např. Kompletní původní balení, nová baterie, faktura s zárukou…"></textarea>
-                                </div>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small">Popis pro e-shop <span class="text-white-50">(zobrazí se u produktu pod názvem)</span></label>
+                                <textarea id="pcEshopNote" class="form-control" rows="2" maxlength="2000" placeholder="Např. Kompletní původní balení, nová baterie, faktura s zárukou…"></textarea>
                             </div>
 
                             <!-- ── 4) FOTKY A MÉDIA ── -->
@@ -754,7 +1054,7 @@ try {
                             <div class="small text-white-50 mb-1">Název produktu (generuje se sám)</div>
                             <div id="pcPreviewTitle" class="fs-6 fw-bold mb-3" style="overflow-wrap:anywhere;">—</div>
                             <div class="small text-white-50 mb-1">Popis</div>
-                            <div id="pcPreviewDesc" class="small mb-3" style="color:rgba(255,255,255,.75);">—</div>
+                            <div id="pcPreviewDesc" class="small mb-3 pc-preview-desc">—</div>
                             <div id="pcPreviewImgWrap" class="mb-3" style="display:none;">
                                 <img id="pcPreviewImg" src="" alt="foto" class="rounded shadow-sm" style="max-width:130px;max-height:130px;object-fit:cover;">
                             </div>
@@ -773,7 +1073,8 @@ try {
                          majitele 1.8.2026): dřív tu bylo i holé „Přidat" a zboží pak leželo
                          v regále bez cenovky, protože si obsluha vybrala vedlejší tlačítko.
                          Tenhle knoflík zůstává jen pro EDITACI jako „Uložit změny". */ ?>
-                <button type="button" class="btn btn-outline-success" id="pcSaveBtn" style="display:none;"><i class="fas fa-save me-1"></i> Uložit změny</button>
+                <?php /* obal kvůli skrývání: globální styl dává .btn display !important */ ?>
+                <span id="pcSaveBtnWrap" style="display:none;"><button type="button" class="btn btn-outline-success" id="pcSaveBtn"><i class="fas fa-save me-1"></i> Uložit změny</button></span>
                 <button type="button" class="btn btn-success" id="pcSavePrintBtn" title="Ctrl/Cmd + Enter"><i class="fas fa-tag me-1"></i> Přidat a vytisknout štítek</button>
             </div>
         </div>
@@ -833,6 +1134,11 @@ $(document).on('click', '.product-label-btn', function () {
         'accessoryTypes' => $pcMerged['accessoryTypes'],
         'accessoryColors' => $pcMerged['accessoryColors'],
         'accessoryProperties' => $pcMerged['accessoryProperties'],
+        'componentManufacturers' => $pcMerged['componentManufacturers'],
+        'componentTypes' => $pcMerged['componentTypes'],
+        'componentColors' => $pcMerged['componentColors'],
+        'componentModels' => $pcMerged['componentModels'] ?: new stdClass(),
+        'componentGenericFields' => $pcMerged['componentGenericFields'],
         'caps' => AFX_CAPS, 'rams' => AFX_RAMS, 'cpus' => AFX_CPU_CORES, 'gpus' => AFX_GPU_CORES,
         'gpuModels' => $pcMerged['gpuModels'],
         'processors' => $pcMerged['processors'],
@@ -844,14 +1150,34 @@ $(document).on('click', '.product-label-btn', function () {
     ], JSON_UNESCAPED_UNICODE); ?>;
     var CSRF = '<?php echo $_SESSION['csrf_token'] ?? ''; ?>';
     var DEFAULT_STOCK = '<?php echo $defaultStockKey; ?>';
-    var ACCESSORY_MODE = <?php echo $isAccessoryTab ? 'true' : 'false'; ?>;
+    // Druh zboží (v4.7.0): 'product' = zařízení, 'accessory' = příslušenství, 'component' = PC
+    // komponenta. Výchozí podle záložky; přepíná se nahoře ve formuláři (USER_MODE = poslední
+    // volba obsluhy, editace kusu si režim dočasně přepne podle toho, co kus je).
+    var DEFAULT_MODE = '<?php echo $isComponentTab ? 'component' : ($isAccessoryTab ? 'accessory' : 'product'); ?>';
+    var MODE = DEFAULT_MODE, USER_MODE = DEFAULT_MODE;
+    var ACCESSORY_MODE = MODE === 'accessory';
+    var COMPONENT_MODE = MODE === 'component';
     var CUSTOM = '✏️ Vlastní…';
+    function setMode(m) {
+        MODE = (m === 'accessory' || m === 'component') ? m : 'product';
+        ACCESSORY_MODE = MODE === 'accessory';
+        COMPONENT_MODE = MODE === 'component';
+        document.querySelectorAll('#pcModeSwitch .pc-mode-btn').forEach(function (b) {
+            var on = b.dataset.mode === MODE;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+    }
+    function newItemTitle() {
+        return COMPONENT_MODE ? 'Naskladnit PC komponentu' : (ACCESSORY_MODE ? 'Naskladnit příslušenství' : 'Naskladnit produkt');
+    }
 
     var el = function (id) { return document.getElementById(id); };
     var $manuf = el('pcManufacturer'), $manufC = el('pcManufacturerCustom'), $typC = el('pcTypCustom');
     var $typ = el('pcTyp'), $model = el('pcModel'), $modelC = el('pcModelCustom'),
         $accessoryForModel = el('pcAccessoryForModel'), $accessoryProperty = el('pcAccessoryProperty'), $accessoryPropertyC = el('pcAccessoryPropertyCustom'),
         $accessoryText = el('pcAccessoryText'),
+        $compModel = el('pcCompModel'), $compRow = el('pcComponentFieldsRow'),
         $cap = el('pcCap'), $color = el('pcColor'), $colorC = el('pcColorCustom'),
         $watchSize = el('pcWatchSize'), $watchConn = el('pcWatchConn'),
         $watchCase = el('pcWatchCase'), $watchGlass = el('pcWatchGlass'),
@@ -871,6 +1197,9 @@ $(document).on('click', '.product-label-btn', function () {
         if (withCustom) sel.appendChild(new Option(CUSTOM, CUSTOM));
     }
     function manufacturerVal() { return ACCESSORY_MODE ? '' : ($manuf.value === CUSTOM ? $manufC.value.trim() : $manuf.value.trim()); }
+    // výrobci: zařízení mají své (Apple, Samsung…), komponenty své (Kingston, Corsair…)
+    function manufList() { return COMPONENT_MODE ? (CATALOG.componentManufacturers || []) : CATALOG.manufacturers; }
+    function fillManufacturers() { fillSelect($manuf, manufList(), COMPONENT_MODE, true); }
     function typVal() { return $typ.value === CUSTOM ? $typC.value.trim() : $typ.value; }
     function typeMatchesManufacturer(t, manuf) { return (t.manuf || '') === manuf; }
     function typeMatchesCategory(t, categoryCode) {
@@ -878,6 +1207,7 @@ $(document).on('click', '.product-label-btn', function () {
     }
     function typeOptionsForManufacturer(manuf) {
         if (ACCESSORY_MODE) return CATALOG.accessoryTypes || [];
+        if (COMPONENT_MODE) return CATALOG.componentTypes || [];
         var opts = CATALOG.types.filter(function (t) { return typeMatchesManufacturer(t, manuf); });
         // Vlastní výrobce může mít pár VLASTNÍCH typů (custom:true) — ty ale nesmí
         // vytlačit obecnou nabídku (Telefon, Tablet…), proto se obecné typy PŘIPOJÍ,
@@ -895,6 +1225,16 @@ $(document).on('click', '.product-label-btn', function () {
     function typeDef() {
         var tv = typVal();
         var mv = manufacturerVal();
+        if (COMPONENT_MODE) {
+            var ltv = String(tv).toLowerCase();
+            for (var c = 0; c < (CATALOG.componentTypes || []).length; c++) {
+                if (String(CATALOG.componentTypes[c].id).toLowerCase() === ltv) return CATALOG.componentTypes[c];
+            }
+            // vlastní typ komponenty → jedna obecná kolonka „Specifikace" (zrcadlo afxProductComponentTypeById)
+            return { id: tv, prefix: tv, group: 'Další komponenty', icon: 'fa-puzzle-piece', manuf: '', k: '', cap: false, ram: false, gen: false,
+                colors: CATALOG.componentColors || [], models: [], component: true, color: true, custom: true,
+                fields: CATALOG.componentGenericFields || [] };
+        }
         if (ACCESSORY_MODE) {
             for (var a = 0; a < (CATALOG.accessoryTypes || []).length; a++) {
                 if (CATALOG.accessoryTypes[a].id === tv) return CATALOG.accessoryTypes[a];
@@ -915,20 +1255,25 @@ $(document).on('click', '.product-label-btn', function () {
     }
     function modelVal() {
         if (ACCESSORY_MODE) return typVal();
+        if (COMPONENT_MODE) return $compModel.value.replace(/\|/g, ' ').replace(/\s+/g, ' ').trim();
         return $model.value === CUSTOM ? $modelC.value.trim() : $model.value.trim();
     }
     function accessoryForModelVal() { return ACCESSORY_MODE ? $accessoryForModel.value.trim() : ''; }
     function accessoryPropertyVal() { return ACCESSORY_MODE ? ($accessoryProperty.value === CUSTOM ? $accessoryPropertyC.value.trim() : $accessoryProperty.value.trim()) : ''; }
     function accessoryTextVal() { return ACCESSORY_MODE ? $accessoryText.value.trim() : ''; }
     function serialVal() { return ACCESSORY_MODE ? '' : $serial.value.trim(); }
-    function colorVal() { return $color.value === CUSTOM ? $colorC.value.trim() : $color.value.trim(); }
+    function colorVal() {
+        if (COMPONENT_MODE && !typeDef().color) return '';   // barva jen u skříní a vlastních typů
+        return $color.value === CUSTOM ? $colorC.value.trim() : $color.value.trim();
+    }
     function processorFamilyVal() {
         var fam = $processorFamily.value.trim();
         return processorFamiliesForType().indexOf(fam) >= 0 ? fam : '';
     }
     function processorModelVal() { return $processorModel.value === CUSTOM ? $processorModelC.value.trim() : $processorModel.value.trim(); }
     function typeHasProcessorFields() {
-        if (ACCESSORY_MODE) return false;
+        // komponenty nikdy: typ „Procesor"/„Počítačová skříň" by jinak chytil slova „pc"/„počítač"
+        if (ACCESSORY_MODE || COMPONENT_MODE) return false;
         var hay = (typVal() + ' ' + modelVal()).toLowerCase();
         return ['macbook', 'notebook', 'laptop', 'počítač', 'pocitac', 'computer', 'desktop', 'pc', 'imac', 'mac mini', 'mac studio', 'mac pro']
             .some(function (needle) { return hay.indexOf(needle) >= 0; });
@@ -937,7 +1282,7 @@ $(document).on('click', '.product-label-btn', function () {
     // JS zrcadlo afxProductCoreFieldsMode(): 'apple' = Jader CPU+GPU (Mac hardware),
     // 'pc' = Jader CPU + Grafická karta (běžný notebook/PC), '' = nic (telefony…).
     function coreFieldsMode() {
-        if (ACCESSORY_MODE || !typeHasProcessorFields()) return '';
+        if (ACCESSORY_MODE || COMPONENT_MODE || !typeHasProcessorFields()) return '';
         if (typeDef().manuf === 'Apple') return 'apple';
         var hay = (typVal() + ' ' + modelVal()).toLowerCase();
         return ['macbook', 'imac', 'mac mini', 'mac studio', 'mac pro']
@@ -953,7 +1298,7 @@ $(document).on('click', '.product-label-btn', function () {
     // JS zrcadlo afxProductFieldRelevance(): Úložiště jen kde t.cap, Baterie jen
     // u zařízení s baterií, RAM jen u telefonů/tabletů/počítačů/konzolí.
     function fieldRelevance() {
-        if (ACCESSORY_MODE) return { cap: false, battery: false, ram: false };
+        if (ACCESSORY_MODE || COMPONENT_MODE) return { cap: false, battery: false, ram: false };
         var t = typeDef();
         var id = String(t.id || '').toLowerCase();
         var hay = (typVal() + ' ' + modelVal()).toLowerCase();
@@ -1056,7 +1401,7 @@ $(document).on('click', '.product-label-btn', function () {
         $processorModelC.style.display = 'none';
     }
     function syncProcessorVisibility() {
-        var show = !ACCESSORY_MODE && typeHasProcessorFields();
+        var show = !ACCESSORY_MODE && !COMPONENT_MODE && typeHasProcessorFields();
         if (show) syncProcessorFamilyOptions();
         document.querySelectorAll('.pc-processor').forEach(function (n) { n.style.display = show ? '' : 'none'; });
         if (!show) clearProcessor();
@@ -1086,8 +1431,164 @@ $(document).on('click', '.product-label-btn', function () {
         refreshPreview();
     }
 
+    // ── PC KOMPONENTY: kolonky podle typu (def.fields z includes/product_catalog.php) ──
+    var compInputs = {};   // klíč pole → { f: definice, sel, custom, input }
+    function renderComponentFields(def) {
+        $compRow.innerHTML = '';
+        compInputs = {};
+        var fields = (def && def.fields) || [];
+        fields.forEach(function (f) {
+            var col = document.createElement('div');
+            col.className = 'col-sm-6 col-md-' + (f.width || 3);
+            var lab = document.createElement('label');
+            lab.className = 'form-label small';
+            lab.textContent = f.label + (f.title ? '' : '');
+            col.appendChild(lab);
+            var rec = { f: f };
+            if (f.options && f.options.length) {
+                var sel = document.createElement('select');
+                sel.className = 'form-select';
+                sel.setAttribute('data-comp-key', f.key);
+                fillSelect(sel, f.options, true, !!f.custom);
+                col.appendChild(sel);
+                rec.sel = sel;
+                if (f.custom) {
+                    var ci = document.createElement('input');
+                    ci.type = 'text'; ci.className = 'form-control mt-1'; ci.maxLength = 80;
+                    ci.placeholder = 'vlastní hodnota…'; ci.style.display = 'none';
+                    ci.addEventListener('input', refreshPreview);
+                    col.appendChild(ci);
+                    rec.custom = ci;
+                }
+                sel.addEventListener('change', function () {
+                    if (rec.custom) { rec.custom.style.display = sel.value === CUSTOM ? '' : 'none'; if (sel.value === CUSTOM) rec.custom.focus(); }
+                    refreshPreview();
+                });
+            } else {
+                var inp = document.createElement('input');
+                inp.type = 'text'; inp.className = 'form-control'; inp.maxLength = 80;
+                inp.setAttribute('data-comp-key', f.key);
+                if (f.placeholder) inp.placeholder = f.placeholder;
+                if (f.suffix) {
+                    inp.inputMode = 'decimal';
+                    var grp = document.createElement('div'); grp.className = 'input-group';
+                    var sfx = document.createElement('span'); sfx.className = 'input-group-text'; sfx.textContent = f.suffix;
+                    grp.appendChild(inp); grp.appendChild(sfx);
+                    col.appendChild(grp);
+                } else {
+                    col.appendChild(inp);
+                }
+                inp.addEventListener('input', refreshPreview);
+                rec.input = inp;
+            }
+            compInputs[f.key] = rec;
+            $compRow.appendChild(col);
+        });
+        if (!fields.length) {
+            var none = document.createElement('div');
+            none.className = 'col-12 pc-comp-empty';
+            none.textContent = 'Tenhle typ nemá žádné zvláštní parametry.';
+            $compRow.appendChild(none);
+        }
+        el('pcCompHeading').textContent = 'Parametry' + (def && def.id ? ' — ' + def.id : '');
+        el('pcCompIcon').className = 'fas ' + ((def && def.icon) || 'fa-sliders');
+    }
+    function escapeRe(x) { return String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+    // hodnota kolonky tak, jak ji uloží server (zrcadlo afxProductComponentValues: jednotka u čísla)
+    function compFieldVal(key) {
+        var r = compInputs[key];
+        if (!r) return '';
+        var v = r.sel ? (r.sel.value === CUSTOM ? (r.custom ? r.custom.value : '') : r.sel.value) : r.input.value;
+        v = String(v || '').replace(/[|\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+        if (v.length > 80) v = v.substring(0, 80);
+        if (v && r.f.suffix) {
+            // jednotka vždy stejně: „5400h" i „5400 h" → „5400 h"
+            v = v.replace(new RegExp('\\s*' + escapeRe(r.f.suffix) + '$', 'i'), '').trim();
+            if (v) v += ' ' + r.f.suffix;
+        }
+        return v;
+    }
+    function setCompFieldVal(key, val) {
+        var r = compInputs[key];
+        val = String(val == null ? '' : val);
+        if (!r) return;
+        if (r.sel) {
+            var has = Array.prototype.some.call(r.sel.options, function (o) { return o.value === val; });
+            if (has || !val) { r.sel.value = val; if (r.custom) { r.custom.value = ''; r.custom.style.display = 'none'; } }
+            else if (r.custom) { r.sel.value = CUSTOM; r.custom.value = val; r.custom.style.display = ''; }
+            else { setSelectValue(r.sel, val); }
+        } else {
+            if (r.f.suffix) val = val.replace(new RegExp('\\s*' + escapeRe(r.f.suffix) + '$', 'i'), '');
+            r.input.value = val;
+        }
+    }
+    function compValues() {
+        var out = {};
+        Object.keys(compInputs).forEach(function (k) { var v = compFieldVal(k); if (v) out[k] = v; });
+        return out;
+    }
+    function compTitleParts(def, vals, withCap) {
+        var before = [], after = [];
+        ((def && def.fields) || []).forEach(function (f) {
+            if (!f.title) return;
+            var v = vals[f.key] || '';
+            if (!v || (f.titleSkip || []).indexOf(v) >= 0) return;
+            if (!withCap && f.key === 'capacity') return;
+            var part = f.titleFmt ? String(f.titleFmt).replace('%s', v) : v;
+            (f.before ? before : after).push(part);
+        });
+        return { before: before, after: after };
+    }
+    function compModelClean() {
+        var manuf = manufacturerVal(), m = modelVal();
+        if (manuf && m.toLowerCase() === manuf.toLowerCase()) return '';
+        if (manuf && m.toLowerCase().indexOf(manuf.toLowerCase() + ' ') === 0) m = m.substring(manuf.length).trim();
+        return m;
+    }
+    // JS zrcadlo afxProductAssembleComponent() — „Operační paměť Kingston Fury Beast 16 GB DDR4…"
+    function buildComponentTitle() {
+        var def = typeDef(), vals = compValues(), manuf = manufacturerVal(), model = compModelClean();
+        var parts = compTitleParts(def, vals, true);
+        var core = [].concat(manuf ? [manuf] : [], parts.before, model ? [model] : [], parts.after).join(' ').trim();
+        var prefix = String(def.prefix || def.id || '').trim();
+        var out = [];
+        if (prefix && core.toLowerCase().indexOf(prefix.toLowerCase()) < 0) out.push(prefix);
+        if (core) out.push(core);
+        if (colorVal()) out.push(colorVal());
+        return out.join(' ').trim();
+    }
+    function buildComponentDesc() {
+        var def = typeDef(), vals = compValues(), out = [];
+        var gr = ($grade.value || '').split(' ')[0] || 'A';
+        if (gr) out.push('Stav: ' + gr);
+        if (def.id) out.push('Typ: ' + def.id);
+        if (manufacturerVal()) out.push('Výrobce: ' + manufacturerVal());
+        if (compModelClean()) out.push('Model: ' + compModelClean());
+        (def.fields || []).forEach(function (f) { if (vals[f.key]) out.push(f.label + ': ' + vals[f.key]); });
+        if (colorVal()) out.push('Barva: ' + colorVal());
+        out.push('Neplátce DPH — cena je konečná');
+        return out.join(' | ');
+    }
+    // našeptávač modelů: dřív zadané modely téhož typu; u procesoru navíc katalog procesorů výrobce
+    function updateCompModelList() {
+        var dl = el('pcCompModelList');
+        if (!dl) return;
+        dl.innerHTML = '';
+        if (!COMPONENT_MODE) return;
+        var def = typeDef(), list = ((CATALOG.componentModels || {})[def.id] || []).slice();
+        if (def.id === 'Procesor' && CATALOG.processors[manufacturerVal()]) {
+            CATALOG.processors[manufacturerVal()].forEach(function (x) { if (list.indexOf(x) < 0) list.push(x); });
+        }
+        list.slice(0, 400).forEach(function (x) { var o = document.createElement('option'); o.value = x; dl.appendChild(o); });
+    }
+    function syncColorGroup() {
+        var g = el('pcColorGroup');
+        if (g) g.style.display = (COMPONENT_MODE && !typeDef().color) ? 'none' : '';
+    }
+
     // JS zrcadlo build_title() — jen pro živý náhled, server počítá autoritativně
     function buildTitle() {
+        if (COMPONENT_MODE) return buildComponentTitle();
         var t = typeDef();
         var model = modelVal();
         var dm = displayModelVal(t, model);
@@ -1109,10 +1610,15 @@ $(document).on('click', '.product-label-btn', function () {
         if (cores && mem) specParts.push(cores + ', ' + mem);
         else if (cores || mem) specParts.push(cores || mem);
         var spec = specParts.join(', ');
+        // hodinky: velikost a konektivita jdou do názvu (stejně jako na serveru)
+        var wrel = fieldRelevance();
+        var wv = function (sel) { return (sel.value && sel.value !== CUSTOM) ? sel.value : ''; };
+        var watchTitle = wrel.watch ? [wv($watchSize), wv($watchConn)].filter(Boolean).join(' ') : '';
         // stav (grade) do názvu nepatří — jen v buňce/parametru/popisu
-        return [titleModel, spec, colorVal()].filter(Boolean).join(' ').trim();
+        return [titleModel, spec, watchTitle, colorVal()].filter(Boolean).join(' ').trim();
     }
     function buildDesc() {
+        if (COMPONENT_MODE) return buildComponentDesc();
         var t = typeDef();
         var out = [];
         var gr = ($grade.value || '').split(' ')[0] || 'A';
@@ -1151,34 +1657,44 @@ $(document).on('click', '.product-label-btn', function () {
 
     function onType() {
         var t = typeDef();
-        fillSelect($model, t.models, true, true);
-        fillSelect($color, t.colors, true, true);
+        fillSelect($model, t.models || [], true, true);
+        fillSelect($color, t.colors || [], true, true);
         $modelC.style.display = 'none'; $colorC.style.display = 'none';
         clearProcessor();
         syncProcessorVisibility();
         document.querySelectorAll('.pc-ipad').forEach(function (n) { n.style.display = t.gen ? '' : 'none'; });
+        // PC komponenta: jiný typ = jiná sada kolonek (staré hodnoty se zahodí)
+        if (COMPONENT_MODE) { renderComponentFields(t); updateCompModelList(); }
+        syncColorGroup();
         refreshPreview();
     }
 
     function syncCatalogModeLayout() {
         var accessoryOnlyIds = ['pcCap', 'pcBattery', 'pcRam', 'pcCpu', 'pcGpu', 'pcGpuModel', 'pcRocnik'];
         var heading = el('pcDeviceHeading'), icon = el('pcDeviceIcon'), typLabel = el('pcTypLabel');
-        if (heading) heading.textContent = ACCESSORY_MODE ? 'Příslušenství' : 'Zařízení';
-        if (typLabel) typLabel.textContent = ACCESSORY_MODE ? 'Typ příslušenství' : 'Typ zařízení';
-        if (icon) icon.className = ACCESSORY_MODE ? 'fas fa-plug text-info' : 'fas fa-mobile-alt text-info';
-        if (el('pcManufacturerGroup')) el('pcManufacturerGroup').style.display = ACCESSORY_MODE ? 'none' : '';
-        if (el('pcModelGroup')) el('pcModelGroup').style.display = ACCESSORY_MODE ? 'none' : '';
-        if (el('pcAccessoryForModelGroup')) el('pcAccessoryForModelGroup').style.display = ACCESSORY_MODE ? '' : 'none';
-        if (el('pcAccessoryPropertyGroup')) el('pcAccessoryPropertyGroup').style.display = ACCESSORY_MODE ? '' : 'none';
-        if (el('pcSerialGroup')) el('pcSerialGroup').style.display = ACCESSORY_MODE ? 'none' : '';
-        if (el('pcPcrGroup')) el('pcPcrGroup').style.display = ACCESSORY_MODE ? 'none' : '';
-        if (el('pcAccessoryTextGroup')) el('pcAccessoryTextGroup').style.display = ACCESSORY_MODE ? '' : 'none';
+        // „bez zařízení" = příslušenství i PC komponenty: žádná baterie, RAM zařízení, procesor, ročník…
+        var noDevice = ACCESSORY_MODE || COMPONENT_MODE;
+        var show = function (id, on, disp) { var n = el(id); if (n) n.style.display = on ? (disp || '') : 'none'; };
+        if (heading) heading.textContent = COMPONENT_MODE ? 'PC komponenta' : (ACCESSORY_MODE ? 'Příslušenství' : 'Zařízení');
+        if (typLabel) typLabel.textContent = COMPONENT_MODE ? 'Typ komponenty' : (ACCESSORY_MODE ? 'Typ příslušenství' : 'Typ zařízení');
+        if (icon) icon.className = COMPONENT_MODE ? 'fas fa-microchip text-info' : (ACCESSORY_MODE ? 'fas fa-plug text-info' : 'fas fa-mobile-alt text-info');
+        show('pcManufacturerGroup', !ACCESSORY_MODE);
+        show('pcModelGroup', !noDevice);
+        show('pcCompModelGroup', COMPONENT_MODE);
+        show('pcComponentFields', COMPONENT_MODE);
+        show('pcAccessoryForModelGroup', ACCESSORY_MODE);
+        show('pcAccessoryPropertyGroup', ACCESSORY_MODE);
+        show('pcSerialGroup', !ACCESSORY_MODE);
+        show('pcPcrGroup', !noDevice, 'flex');
+        show('pcDeviceReadWrap', !noDevice);
+        show('pcAccessoryTextGroup', ACCESSORY_MODE);
+        if (el('pcSerialLabel')) el('pcSerialLabel').textContent = COMPONENT_MODE ? 'Sériové číslo (SN)' : 'SN / IMEI';
         accessoryOnlyIds.forEach(function (id) {
             var n = el(id), box = n ? n.closest('[class*="col-md-"]') : null;
-            if (box) box.style.display = ACCESSORY_MODE ? 'none' : '';
-            if (ACCESSORY_MODE && n) n.value = '';
+            if (box) box.style.display = noDevice ? 'none' : '';
+            if (noDevice && n) n.value = '';
         });
-        if (ACCESSORY_MODE) {
+        if (noDevice) {
             $bat.value = '';
             $ram.value = '';
             $cpu.value = '';
@@ -1188,7 +1704,7 @@ $(document).on('click', '.product-label-btn', function () {
             $gpuModelC.style.display = 'none';
             $rocnik.value = '';
             $gen.value = '';
-            $serial.value = '';
+            if (ACCESSORY_MODE) $serial.value = '';   // komponenta sériové číslo mít může
             // POZOR: editProductCode se tu NEmaže — syncCatalogModeLayout() běží i na KONCI
             // načtení existujícího kusu, takže by právě načtený kód zahodila a 360° by
             // u příslušenství nešla nahrát nikdy. Reset patří tam, kde začíná nový kus.
@@ -1197,15 +1713,33 @@ $(document).on('click', '.product-label-btn', function () {
             // Nevyhazovat zde JS chybu: jinak se onManufacturer() už nespustí
             // a dropdowny Typ a Barva zůstanou úplně bez položek.
             if (typeof badgeStyles !== 'undefined' && badgeStyles) setBadge('none');
-        } else {
+            if (typeof renderImeiInfo === 'function' && typeof $imeiInfo !== 'undefined') renderImeiInfo('');
+        }
+        if (!ACCESSORY_MODE) {
             $accessoryForModel.value = '';
             $accessoryProperty.value = '';
             $accessoryPropertyC.value = '';
             $accessoryPropertyC.style.display = 'none';
             $accessoryText.value = '';
         }
+        if (!COMPONENT_MODE) { $compModel.value = ''; }
         // režim jader/grafiky až PO přepnutí layoutu — smyčka výš boxy plošně odkryla
         syncCoreVisibility();
+        syncColorGroup();
+        syncQtyWithSerial();   // příslušenství SN maže → pole „Počet kusů" se musí zase odemknout
+    }
+    // Přepnutí druhu zboží: jiní výrobci, jiné typy, jiné kolonky. Rozepsané hodnoty
+    // specifické pro předchozí druh se zahodí (cena, počet, fotky a SN zůstávají).
+    function applyMode(m) {
+        setMode(m);
+        fillManufacturers();
+        $manufC.value = ''; $manufC.style.display = 'none';
+        $typC.value = ''; $typC.style.display = 'none';
+        if (MODE === 'product' && CATALOG.manufacturers.indexOf('Apple') >= 0) $manuf.value = 'Apple';
+        syncCatalogModeLayout();
+        onManufacturer();
+        el('pcTitleMode').textContent = $editId.value ? 'Upravit produkt' : newItemTitle();
+        refreshPreview();
     }
 
     // hodnota mimo výčet selectu se nesmí tiše zahodit (starší kusy: 3 TB, rok 2009…)
@@ -1218,8 +1752,8 @@ $(document).on('click', '.product-label-btn', function () {
     }
     function setManufacturerValue(val) {
         val = val || '';
-        if (val && CATALOG.manufacturers.indexOf(val) >= 0) {
-            $manuf.value = val;
+        if ((val && manufList().indexOf(val) >= 0) || (COMPONENT_MODE && !val)) {
+            $manuf.value = val;   // komponenta smí být bez výrobce (prázdná volba „—")
             $manufC.value = '';
             $manufC.style.display = 'none';
         } else {
@@ -1231,7 +1765,7 @@ $(document).on('click', '.product-label-btn', function () {
     }
     function inferManufacturerFromProduct(p) {
         var manuf = p.manufacturer || '';
-        if (manuf) return manuf;
+        if (manuf || COMPONENT_MODE) return manuf;
         CATALOG.types.forEach(function (t) { if (!manuf && typeMatchesCategory(t, p.category_code || '')) manuf = t.manuf || ''; });
         CATALOG.manufacturers.forEach(function (m) {
             if (!manuf && p.title && p.title.toLowerCase().indexOf(m.toLowerCase() + ' ') === 0) manuf = m;
@@ -1282,6 +1816,12 @@ $(document).on('click', '.product-label-btn', function () {
         var opts = typeOptionsForManufacturer(manufacturerVal());
         var typ = p.typ || '';
         if (typ && opts.some(function (t) { return t.id === typ; })) return typ;
+        // stejný typ jinou velikostí písmen („kabel napájecí" × „Kabel napájecí")
+        var ci = typ ? opts.filter(function (t) { return String(t.id).toLowerCase() === typ.toLowerCase(); }) : [];
+        if (ci.length) return ci[0].id;
+        // uložený typ, který nabídka nezná, se NESMÍ vrátit jako nalezený — select by zůstal
+        // prázdný a kus by nešel uložit; volající ho otevře jako „✏️ Vlastní…"
+        if (typ) return '';
         opts.forEach(function (t) { if (!typ && typeMatchesCategory(t, p.category_code || '')) typ = t.id; });
         opts.forEach(function (t) { if (!typ && p.title && p.title.indexOf(t.id) === 0) typ = t.id; });
         if (ACCESSORY_MODE && !typ) {
@@ -1295,7 +1835,8 @@ $(document).on('click', '.product-label-btn', function () {
     }
 
     // init
-    fillSelect($manuf, CATALOG.manufacturers, false, true);
+    setMode(MODE);
+    fillManufacturers();
     fillSelect($cap, CATALOG.caps, true, false);
     // hodinky: prázdná volba navrch (u starších kusů se nemusí vědět), vlastní hodnota povolená
     fillSelect($watchSize, CATALOG.watchSizes || [], true, true);
@@ -1314,17 +1855,37 @@ $(document).on('click', '.product-label-btn', function () {
     fillSelect($gen, CATALOG.gens, true, false);
     $grade.value = 'Nový';
     $stockKey.value = DEFAULT_STOCK;
-    if (!ACCESSORY_MODE && CATALOG.manufacturers.indexOf('Apple') >= 0) $manuf.value = 'Apple';
+    if (MODE === 'product' && CATALOG.manufacturers.indexOf('Apple') >= 0) $manuf.value = 'Apple';
     syncCatalogModeLayout();
     onManufacturer();
 
     $manuf.addEventListener('change', function () {
         $manufC.style.display = $manuf.value === CUSTOM ? '' : 'none';
+        // u komponent typ na výrobci nezávisí — změna výrobce nesmí smazat rozepsané kolonky
+        if (COMPONENT_MODE) { updateCompModelList(); refreshPreview(); return; }
         onManufacturer();
     });
     $typ.addEventListener('change', function () {
         $typC.style.display = $typ.value === CUSTOM ? '' : 'none';
         onType();
+    });
+    // vlastní typ komponenty napsaný stejně jako vestavěný („procesor") → přepnout na něj,
+    // ať dostane svoje kolonky místo obecné „Specifikace"
+    $typC.addEventListener('change', function () {
+        if (!COMPONENT_MODE || $typ.value !== CUSTOM) return;
+        var d = typeDef();
+        if (d && !d.custom && d.id) { $typ.value = d.id; $typC.value = ''; $typC.style.display = 'none'; onType(); }
+    });
+    $typC.addEventListener('input', function () {
+        if (COMPONENT_MODE) el('pcCompHeading').textContent = 'Parametry' + (typVal() ? ' — ' + typVal() : '');
+    });
+    $compModel.addEventListener('input', refreshPreview);
+    document.querySelectorAll('#pcModeSwitch .pc-mode-btn').forEach(function (b) {
+        b.addEventListener('click', function () {
+            if (b.dataset.mode === MODE) return;
+            USER_MODE = b.dataset.mode;
+            applyMode(b.dataset.mode);
+        });
     });
     $model.addEventListener('change', function () { $modelC.style.display = $model.value === CUSTOM ? '' : 'none'; syncProcessorVisibility(); refreshPreview(); });
     $color.addEventListener('change', function () { $colorC.style.display = $color.value === CUSTOM ? '' : 'none'; refreshPreview(); });
@@ -1336,23 +1897,25 @@ $(document).on('click', '.product-label-btn', function () {
         n.addEventListener('input', function () { syncProcessorVisibility(); refreshPreview(); });
         n.addEventListener('change', function () { syncProcessorVisibility(); refreshPreview(); });
     });
-    [$manufC, $typC, $modelC, $accessoryForModel, $accessoryPropertyC, $accessoryText, $colorC, $cap, $grade, $bat, $ram, $processorModelC, $cpu, $gpu, $gpuModelC, $rocnik, $gen].forEach(function (n) {
+    [$manufC, $typC, $modelC, $accessoryForModel, $accessoryPropertyC, $accessoryText, $colorC, $cap, $grade, $bat, $ram, $processorModelC, $cpu, $gpu, $gpuModelC, $rocnik, $gen, $watchSize, $watchConn].forEach(function (n) {
         n.addEventListener('input', refreshPreview);
         n.addEventListener('change', refreshPreview);
     });
 
     // ── PČR badge (živý, orientační — server kontroluje znovu) ──
+    // Barvy štítku jsou v CSS (#pcPcrBadge[data-pcr]) — dřív natvrdo pro tmavý vzhled,
+    // takže ve světlém byl text 2,5 : 1 a zelená/žlutá skoro nečitelné.
     var badgeStyles = {
-        clean: ['rgba(26,140,86,.25)', '#6fe08d', 'PČR: V POŘÁDKU'],
-        stolen: ['rgba(200,40,40,.3)', '#ff8080', 'PČR: POZOR – ODCIZENO'],
-        unknown: ['rgba(150,120,30,.25)', '#ffd76b', 'PČR: NEOVĚŘENO'],
-        error: ['rgba(150,120,30,.25)', '#ffd76b', 'PČR: NEOVĚŘENO (chyba)'],
-        notimei: ['rgba(255,255,255,.06)', '#9aa3b2', 'PČR: není IMEI'],
-        none: ['rgba(255,255,255,.06)', '#9aa3b2', 'PČR: nekontrolováno'],
+        clean: 'PČR: V POŘÁDKU',
+        stolen: 'PČR: POZOR – ODCIZENO',
+        unknown: 'PČR: NEOVĚŘENO',
+        error: 'PČR: NEOVĚŘENO (chyba)',
+        notimei: 'PČR: není IMEI',
+        none: 'PČR: nekontrolováno',
     };
     function setBadge(status) {
-        var s = badgeStyles[status] || badgeStyles.none;
-        $badge.style.background = s[0]; $badge.style.color = s[1]; $badge.textContent = s[2];
+        var key = badgeStyles[status] ? status : 'none';
+        $badge.setAttribute('data-pcr', key); $badge.textContent = badgeStyles[key];
     }
     // formGen: generace formuláře — pozdní odpovědi (PČR, foto) z PŘEDCHOZÍHO kusu
     // nesmí zapsat do už vyčištěného/nového formuláře
@@ -1361,8 +1924,9 @@ $(document).on('click', '.product-label-btn', function () {
 
     $serial.addEventListener('blur', function () {
         var v = $serial.value.trim();
+        if (ACCESSORY_MODE || COMPONENT_MODE) { return; }   // disk ani paměť IMEI nemají
         if (v.replace(/\D/g, '').length < 14) { setBadge(v ? 'notimei' : 'none'); return; }
-        $badge.textContent = 'PČR: kontroluji…';
+        $badge.setAttribute('data-pcr', 'none'); $badge.textContent = 'PČR: kontroluji…';
         var gen = formGen;
         var fd = new FormData();
         fd.append('imei', v); fd.append('csrf_token', CSRF);
@@ -1404,8 +1968,9 @@ $(document).on('click', '.product-label-btn', function () {
     function renderImeiInfo(html, tone) {
         if (!$imeiInfo) return;
         if (!html) { $imeiInfo.style.display = 'none'; $imeiInfo.innerHTML = ''; return; }
-        var col = tone === 'bad' ? '#ff6b6b' : (tone === 'warn' ? '#ffc46b' : (tone === 'ok' ? '#7ce39a' : 'rgba(255,255,255,.6)'));
-        $imeiInfo.style.color = col;
+        // barva podle tónu je v CSS (#pcImeiInfo[data-tone]) — pro světlý vzhled tmavší odstíny
+        $imeiInfo.setAttribute('data-tone', (tone === 'bad' || tone === 'warn' || tone === 'ok') ? tone : 'info');
+        $imeiInfo.style.color = '';
         $imeiInfo.innerHTML = html;
         $imeiInfo.style.display = '';
     }
@@ -1463,7 +2028,7 @@ $(document).on('click', '.product-label-btn', function () {
                                // varování „Find My" nikdy neukázalo)
     function lookupImei(value) {
         var digits = String(value || '').replace(/\D/g, '');
-        if (ACCESSORY_MODE) { return; }
+        if (ACCESSORY_MODE || COMPONENT_MODE) { return; }
         if (digits.length < 14) { renderImeiInfo(''); imeiAsked = ''; return; }
         // u editace je formulář vyplněný z databáze — dotaz by jen stál kredit
         if ($editId.value) { return; }
@@ -1485,7 +2050,7 @@ $(document).on('click', '.product-label-btn', function () {
                     if (d && d.brand && pcFormUntouched() && manufacturerVal() !== d.brand
                         && pcSetSelect($manuf, $manufC, d.brand)) {
                         onManufacturer(); refreshPreview();
-                        note += ' <span style="color:#7ce39a;">Výrobce doplněn.</span>';
+                        note += ' <span class="pc-ii-ok">Výrobce doplněn.</span>';
                     }
                     renderImeiInfo('<i class="fas fa-circle-info me-1"></i>' + note, 'warn');
                     return;
@@ -1499,16 +2064,16 @@ $(document).on('click', '.product-label-btn', function () {
                 if (info.purchase_date) parts.push('koupeno ' + escapeHtmlSafe(info.purchase_date));
                 var warn = imeiWarnings(info);
                 var line = '<i class="fas fa-wand-magic-sparkles me-1"></i>' + parts.join(' · ');
-                if (res.filled.length) line += '<br><span style="color:#7ce39a;">Doplněno: ' + res.filled.join(', ') + '.</span>';
+                if (res.filled.length) line += '<br><span class="pc-ii-ok">Doplněno: ' + res.filled.join(', ') + '.</span>';
                 if (res.skipped.length) {
-                    line += '<br><span style="color:#ffc46b;">Katalog nezná ' + escapeHtmlSafe(res.skipped.join(', '))
+                    line += '<br><span class="pc-ii-warn">Katalog nezná ' + escapeHtmlSafe(res.skipped.join(', '))
                         + ' — vyber ručně (nebo přes „✏️ Vlastní…").</span>';
                 }
                 if (d.source === 'cache') {
-                    line += ' <span style="opacity:.6;">(zjištěno ' + escapeHtmlSafe(String(d.checked_at || '').slice(0, 16)) + ')</span>';
+                    line += ' <span class="pc-ii-muted">(zjištěno ' + escapeHtmlSafe(String(d.checked_at || '').slice(0, 16)) + ')</span>';
                 }
                 if (warn.length) {
-                    line += '<br><span style="color:#ff6b6b;"><i class="fas fa-triangle-exclamation me-1"></i>'
+                    line += '<br><span class="pc-ii-bad"><i class="fas fa-triangle-exclamation me-1"></i>'
                         + warn.join(' · ') + '</span>';
                 }
                 renderImeiInfo(line, warn.length ? 'bad' : 'ok');
@@ -1561,13 +2126,13 @@ $(document).on('click', '.product-label-btn', function () {
                     }
                     if (info.serial) parts.push('SN ' + escapeHtmlSafe(info.serial));
                     var line = '<i class="fab fa-apple me-1"></i>' + parts.join(' · ')
-                        + ' <span style="opacity:.6;">(' + escapeHtmlSafe(d.station || 'Mac') + ')</span>';
-                    if (res.filled.length) line += '<br><span style="color:#7ce39a;">Doplněno: ' + res.filled.join(', ') + '.</span>';
+                        + ' <span class="pc-ii-muted">(' + escapeHtmlSafe(d.station || 'Mac') + ')</span>';
+                    if (res.filled.length) line += '<br><span class="pc-ii-ok">Doplněno: ' + res.filled.join(', ') + '.</span>';
                     if (res.skipped.length) {
-                        line += '<br><span style="color:#ffc46b;">Katalog nezná ' + escapeHtmlSafe(res.skipped.join(', ')) + ' — vyber ručně.</span>';
+                        line += '<br><span class="pc-ii-warn">Katalog nezná ' + escapeHtmlSafe(res.skipped.join(', ')) + ' — vyber ručně.</span>';
                     }
                     if (info.activation && info.activation !== 'Activated') {
-                        line += '<br><span style="color:#ffc46b;">Stav aktivace: ' + escapeHtmlSafe(info.activation) + '</span>';
+                        line += '<br><span class="pc-ii-warn">Stav aktivace: ' + escapeHtmlSafe(info.activation) + '</span>';
                     }
                     renderImeiInfo(line, 'ok');
                     refreshPreview();
@@ -1583,6 +2148,7 @@ $(document).on('click', '.product-label-btn', function () {
     $serial.addEventListener('input', function () {
         clearTimeout(imeiTimer);
         var v = $serial.value;
+        if (COMPONENT_MODE) { return; }
         if (String(v).replace(/\D/g, '').length < 14) { renderImeiInfo(''); imeiAsked = ''; return; }
         imeiTimer = setTimeout(function () { lookupImei(v); }, 700);   // dopsání/doskenování
     });
@@ -1632,7 +2198,8 @@ $(document).on('click', '.product-label-btn', function () {
         var c = code360();
         if (!c) {
             showAlert('Nejdřív vyplň sériové číslo kusu — 360° prohlídka se k produktu váže přes něj.'
-                + (ACCESSORY_MODE ? ' U příslušenství produkt nejdřív ulož a pak ho otevři k úpravě.' : ''));
+                + (ACCESSORY_MODE ? ' U příslušenství produkt nejdřív ulož a pak ho otevři k úpravě.' : '')
+                + (COMPONENT_MODE ? ' Komponentu bez sériového čísla nejdřív ulož a pak ji otevři k úpravě.' : ''));
         }
         return c;
     }
@@ -1905,6 +2472,45 @@ $(document).on('click', '.product-label-btn', function () {
     }
     function absorbCustomValues() {
         try {
+            if (COMPONENT_MODE) {
+                var cm = manufacturerVal();
+                if ($manuf.value === CUSTOM && cm) {
+                    if (!listHasCI(CATALOG.componentManufacturers, cm)) CATALOG.componentManufacturers.push(cm);
+                    cm = canonicalCI(CATALOG.componentManufacturers, cm);
+                    fillManufacturers();
+                    $manuf.value = cm; $manufC.value = ''; $manufC.style.display = 'none';
+                }
+                var cdef = typeDef();
+                if ($typ.value === CUSTOM && typVal()) {
+                    if (cdef.custom && !(CATALOG.componentTypes || []).some(function (x) { return x === cdef; })) {
+                        cdef = JSON.parse(JSON.stringify(cdef));
+                        CATALOG.componentTypes.push(cdef);
+                    }
+                    fillSelect($typ, CATALOG.componentTypes.map(function (x) { return x.id; }), false, true);
+                    $typ.value = cdef.id; $typC.value = ''; $typC.style.display = 'none';
+                }
+                Object.keys(compInputs).forEach(function (k) {
+                    var r = compInputs[k];
+                    if (!r.sel || !r.custom || r.sel.value !== CUSTOM) return;
+                    var v = compFieldVal(k);
+                    // r.f je táž definice jako v CATALOG.componentTypes → příští vykreslení ji už nabídne
+                    if (v && !listHasCI(r.f.options, v)) r.f.options.push(v);
+                });
+                var cmdl = compModelClean();   // bez zopakovaného výrobce, stejně jako server
+                if (cmdl && cdef.id) {
+                    CATALOG.componentModels = CATALOG.componentModels || {};
+                    var ml = CATALOG.componentModels[cdef.id] = CATALOG.componentModels[cdef.id] || [];
+                    if (!listHasCI(ml, cmdl)) ml.push(cmdl);
+                }
+                var ccol = colorVal();
+                if ($color.value === CUSTOM && ccol) {
+                    (CATALOG.componentTypes || []).forEach(function (x) {
+                        x.colors = x.colors || [];
+                        if (!listHasCI(x.colors, ccol)) x.colors.push(ccol);
+                    });
+                }
+                return;
+            }
             var mv = ACCESSORY_MODE ? '' : manufacturerVal();
             var tv = typVal();
             if (!ACCESSORY_MODE && $manuf.value === CUSTOM && mv) {
@@ -1990,7 +2596,12 @@ $(document).on('click', '.product-label-btn', function () {
             showAlert('Ještě se nahrávají fotky (' + pending + '). Počkej pár vteřin, nebo obnov stránku (F5) — rozepsaný produkt zůstane jako koncept.');
             return;
         }
-        if (!modelVal()) { $msg.innerHTML = '<span class="text-danger fw-bold">' + (ACCESSORY_MODE ? 'Vyber typ příslušenství.' : 'Vyplň model.') + '</span>'; showAlert(ACCESSORY_MODE ? 'Vyber typ příslušenství.' : 'Vyplň model.'); return; }
+        if (COMPONENT_MODE) {
+            // model je u komponenty nepovinný — stačí typ a aspoň něco, z čeho půjde složit název
+            var compErr = !typVal() ? 'Vyber typ komponenty.'
+                : ((!manufacturerVal() && !modelVal() && !Object.keys(compValues()).length) ? 'Vyplň aspoň výrobce, model nebo některý parametr komponenty.' : '');
+            if (compErr) { $msg.innerHTML = '<span class="text-danger fw-bold">' + compErr + '</span>'; showAlert(compErr); return; }
+        } else if (!modelVal()) { $msg.innerHTML = '<span class="text-danger fw-bold">' + (ACCESSORY_MODE ? 'Vyber typ příslušenství.' : 'Vyplň model.') + '</span>'; showAlert(ACCESSORY_MODE ? 'Vyber typ příslušenství.' : 'Vyplň model.'); return; }
         if (!$price.value.trim()) { $msg.innerHTML = '<span class="text-danger fw-bold">Vyplň cenu.</span>'; showAlert('Vyplň cenu.'); return; }
         saving = true;
         $msg.textContent = 'Ukládám…';
@@ -1998,7 +2609,11 @@ $(document).on('click', '.product-label-btn', function () {
         fd.append('action', $editId.value ? 'update' : 'create');
         if ($editId.value) fd.append('id', $editId.value);
         fd.append('csrf_token', CSRF);
-        fd.append('catalog_mode', ACCESSORY_MODE ? 'accessory' : 'product');
+        fd.append('catalog_mode', MODE);
+        if (COMPONENT_MODE) {
+            var cvals = compValues();
+            Object.keys(cvals).forEach(function (k) { fd.append('comp[' + k + ']', cvals[k]); });
+        }
         fd.append('manufacturer', manufacturerVal());
         fd.append('typ', typVal());
         fd.append('model', modelVal());
@@ -2058,7 +2673,8 @@ $(document).on('click', '.product-label-btn', function () {
                 }
                 if (!d.success) {
                     var m = d.message || 'Uložení selhalo.';
-                    $msg.innerHTML = '<span class="text-danger fw-bold">' + escHtml(m) + '</span>';
+                    $msg.innerHTML = '<span class="text-danger fw-bold">' + escHtml(m) + '</span>'
+                        + (d.duplicate && d.existing_url ? ' <a class="btn btn-sm btn-outline-info ms-2" href="' + escHtml(d.existing_url) + '"><i class="fas fa-arrow-up-right-from-square me-1"></i>Otevřít existující kus</a>' : '');
                     // neplatný token = mezitím proběhlo (od)přihlášení jinde a tahle
                     // záložka je zastaralá — bez jasné hlášky to vypadá jako mrtvé tlačítko
                     if (/token|přihlá/i.test(m)) {
@@ -2099,7 +2715,7 @@ $(document).on('click', '.product-label-btn', function () {
                 formGen++;
                 imeiAsked = ''; renderImeiInfo('');   // výsledek z IMEI patří předchozímu kusu
                 editProductCode = '';   // předchozí kus je uložený; 360° dalšího nesmí jít do jeho složky
-                [$modelC, $accessoryForModel, $accessoryPropertyC, $accessoryText, $colorC, $bat, $price, $purchase, $serial].forEach(function (n) { n.value = ''; });
+                [$modelC, $compModel, $accessoryForModel, $accessoryPropertyC, $accessoryText, $colorC, $bat, $price, $purchase, $serial].forEach(function (n) { n.value = ''; });
                 onType();   // Model/Barva se přeplní z katalogu — včetně právě vstřebaných vlastních hodnot
                 $model.value = ''; $color.value = ''; $cap.value = '';
                 $accessoryProperty.value = ''; $accessoryPropertyC.style.display = 'none';
@@ -2171,16 +2787,19 @@ $(document).on('click', '.product-label-btn', function () {
         imeiAsked = ''; renderImeiInfo('');
         $editId.value = '';
         editProductCode = '';   // jinak by 360° z nového kusu spadla do složky předchozího
-        el('pcTitleMode').textContent = ACCESSORY_MODE ? 'Naskladnit příslušenství' : 'Naskladnit produkt';
+        // editace mohla režim dočasně přepnout (kus jiného druhu) → zpět na volbu obsluhy
+        if (MODE !== USER_MODE) { applyMode(USER_MODE); }
+        el('pcTitleMode').textContent = newItemTitle();
         if (el('pcQty')) { el('pcQty').value = '1'; el('pcQty').readOnly = false; el('pcQty').disabled = false; }
         qtyOriginal = ''; qtyBeforeSold = '1';
-        el('pcSaveBtn').style.display = 'none';          // při naskladnění se štítek tiskne vždy
+        el('pcSaveBtnWrap').style.display = 'none';      // při naskladnění se štítek tiskne vždy
         el('pcSavePrintBtn').innerHTML = '<i class="fas fa-tag me-1"></i> Přidat a vytisknout štítek';
         $manufC.value = ''; $manufC.style.display = 'none';
-        if (!ACCESSORY_MODE && $manuf.value === CUSTOM) { $manuf.value = 'Apple'; onManufacturer(); }
+        if (!ACCESSORY_MODE && $manuf.value === CUSTOM) { $manuf.value = COMPONENT_MODE ? '' : 'Apple'; onManufacturer(); }
         $typC.value = ''; $typC.style.display = 'none';
         if ($typ.value === CUSTOM) { onManufacturer(); }
-        [$modelC, $accessoryForModel, $accessoryPropertyC, $accessoryText, $colorC, $bat, $price, $purchase, $serial].forEach(function (n) { n.value = ''; });
+        [$modelC, $compModel, $accessoryForModel, $accessoryPropertyC, $accessoryText, $colorC, $bat, $price, $purchase, $serial].forEach(function (n) { n.value = ''; });
+        if (COMPONENT_MODE) { onType(); }   // kolonky komponenty načisto
         $model.value = ''; $color.value = ''; $cap.value = '';
         $accessoryProperty.value = ''; $accessoryPropertyC.style.display = 'none';
         clearProcessor(); syncProcessorVisibility();
@@ -2220,17 +2839,36 @@ $(document).on('click', '.product-label-btn', function () {
                 // původní počet — server podle něj pozná, že mezitím někdo prodával
                 qtyOriginal = (p.stock_qty !== undefined && p.stock_qty !== null) ? String(p.stock_qty) : '';
                 qtyBeforeSold = (parseInt(qtyOriginal, 10) > 0) ? qtyOriginal : '1';
-                el('pcSaveBtn').style.display = '';   // u editace se štítek tisknout nemusí
+                el('pcSaveBtnWrap').style.display = '';   // u editace se štítek tisknout nemusí
                 el('pcSaveBtn').innerHTML = '<i class="fas fa-save me-1"></i> Uložit změny';
                 el('pcSavePrintBtn').innerHTML = '<i class="fas fa-tag me-1"></i> Uložit a vytisknout štítek';
+                // Druh zboží podle KUSU, ne podle záložky: komponenta má příznak, příslušenství se
+                // pozná podle vyplněných „doplňkových" polí nebo typu, který zařízení nemají.
+                var devTypeIds = CATALOG.types.map(function (x) { return x.id; });
+                var accOnlyType = !!p.typ && (CATALOG.accessoryTypes || []).some(function (x) { return x.id === p.typ; }) && devTypeIds.indexOf(p.typ) < 0;
+                // „Sluchátka" apod. jsou typ příslušenství I zařízení: starší doplněk se pozná tak,
+                // že nemá výrobce a jeho model začíná názvem typu (tak ho skládá režim příslušenství).
+                var accByShape = !!p.typ && !p.manufacturer
+                    && (CATALOG.accessoryTypes || []).some(function (x) { return x.id === p.typ; })
+                    && String(p.model || '').toLowerCase().indexOf(String(p.typ).toLowerCase()) === 0;
+                var pMode = p.catalog_kind === 'component' ? 'component'
+                    : ((p.catalog_kind === 'accessory' || p.accessory_for_model || p.accessory_property || p.accessory_note || accOnlyType || accByShape) ? 'accessory'
+                        : (DEFAULT_MODE === 'accessory' ? 'accessory' : 'product'));
+                if (pMode !== MODE) { setMode(pMode); fillManufacturers(); syncCatalogModeLayout(); }
                 setManufacturerValue(inferManufacturerFromProduct(p));
                 // typ odvodit z raw_csv / kategorie / názvu; NEZNÁMÝ typ se drží jako Vlastní,
                 // aby editace starého nebo ručně založeného kusu nespadla na cizí kategorii.
                 var typ = inferTypeFromProduct(p);
                 if (typ) { $typ.value = typ; $typC.value = ''; $typC.style.display = 'none'; }
-                else { $typ.value = CUSTOM; $typC.value = ''; $typC.style.display = ''; }
+                else { $typ.value = CUSTOM; $typC.value = p.typ || ''; $typC.style.display = ''; }
                 onType();
                 var t = typeDef();
+                if (COMPONENT_MODE) {
+                    // komponenta: model je volný text, kolonky se plní z uložených hodnot
+                    $compModel.value = p.comp_model || '';
+                    var pc = p.component || {};
+                    Object.keys(pc).forEach(function (k) { setCompFieldVal(k, pc[k]); });
+                } else {
                 // model bez prefixu typu (display_model ho přidává zpět)
                 var m = p.model || '';
                 var mvNow = manufacturerVal();
@@ -2239,6 +2877,7 @@ $(document).on('click', '.product-label-btn', function () {
                 }
                 if (t.models.indexOf(m) >= 0) { $model.value = m; }
                 else if (m) { $model.value = CUSTOM; $modelC.style.display = ''; $modelC.value = m; }
+                }
                 $accessoryForModel.value = p.accessory_for_model || '';
                 $accessoryText.value = p.accessory_note || '';
                 setSelectValue($accessoryProperty, p.accessory_property || '');
@@ -2323,7 +2962,7 @@ $(document).on('click', '.product-delete-btn', function () {
 $(document).on('click', '.product-loan-btn', function () {
     var d = this.dataset;
     if (d.loaned === '1') {
-        showConfirm('Vrátit „' + escHtml(d.title || '') + '" zpět do skladu? Půjde zase na e-shop.', function () {
+        showConfirm('Kus „' + escHtml(d.title || '') + '" je vrácený? Vrátí se do skladu a půjde zase na e-shop.', function () {
             $.post('api/product_loan.php', { id: d.id, action: 'return', csrf_token: '<?php echo $_SESSION['csrf_token'] ?? ''; ?>' }, function (res) {
                 if (res.success) { location.reload(); } else { showAlert(res.message || 'Nepovedlo se'); }
             });
@@ -2334,8 +2973,48 @@ $(document).on('click', '.product-loan-btn', function () {
     document.getElementById('loanProductTitle').textContent = d.title || '';
     document.getElementById('loanTo').value = d.to || '';
     document.getElementById('loanNote').value = d.note || '';
+    loanSetCustomer(0);
     new bootstrap.Modal(document.getElementById('productLoanModal')).show();
 });
+// Našeptávač klientů z databáze (api/search_customers.php) — výběr uloží vazbu na klienta,
+// ruční přepsání jména vazbu zruší (zůstane jen volné jméno)
+var loanSugTimer = null, loanSugSeq = 0;
+function loanSetCustomer(id, label) {
+    document.getElementById('loanCustomerId').value = id > 0 ? id : '';
+    var h = document.getElementById('loanToHint');
+    h.innerHTML = id > 0
+        ? '<i class="fas fa-link me-1" style="color:#8B5CF6"></i>Propojeno s klientem <b>' + escHtml(label || '') + '</b> — zápůjčka se ukáže v jeho kartě.'
+        : 'Vyber klienta z databáze — zápůjčka se pak ukáže v jeho kartě. Jde napsat i jméno mimo databázi.';
+}
+function loanHideSuggest() { var b = document.getElementById('loanToSuggest'); b.style.display = 'none'; b.innerHTML = ''; }
+$(document).on('input', '#loanTo', function () {
+    loanSetCustomer(0);
+    var q = this.value.trim();
+    clearTimeout(loanSugTimer);
+    if (q.length < 2) { loanHideSuggest(); return; }
+    loanSugTimer = setTimeout(function () {
+        var seq = ++loanSugSeq;
+        $.getJSON('api/search_customers.php', { q: q }, function (d) {
+            if (seq !== loanSugSeq) return;
+            var box = document.getElementById('loanToSuggest'), res = (d && d.results) || [];
+            if (!res.length) { loanHideSuggest(); return; }
+            box.innerHTML = res.slice(0, 10).map(function (r) {
+                return '<button type="button" class="loan-sug" data-id="' + r.id + '" data-name="' + escHtml(r.name || r.text) + '">'
+                    + '<div class="fw-semibold">' + escHtml(r.name || r.text) + '</div>'
+                    + (r.phone ? '<div class="small">' + escHtml(r.phone) + '</div>' : '') + '</button>';
+            }).join('');
+            box.style.display = 'block';
+        });
+    }, 220);
+});
+$(document).on('mousedown', '.loan-sug', function (e) {
+    e.preventDefault();
+    document.getElementById('loanTo').value = this.dataset.name;
+    loanSetCustomer(parseInt(this.dataset.id, 10), this.dataset.name);
+    loanHideSuggest();
+});
+$(document).on('blur', '#loanTo', function () { setTimeout(loanHideSuggest, 150); });
+$(document).on('keydown', '#loanTo', function (e) { if (e.key === 'Escape') { loanHideSuggest(); e.stopPropagation(); } });
 $(document).on('click', '#loanSaveBtn', function () {
     var to = document.getElementById('loanTo').value.trim();
     if (!to) { showAlert('Vyplň, komu je kus zapůjčen.'); return; }
@@ -2343,6 +3022,7 @@ $(document).on('click', '#loanSaveBtn', function () {
     $.post('api/product_loan.php', {
         id: document.getElementById('loanProductId').value, action: 'lend', loan_to: to,
         loan_note: document.getElementById('loanNote').value.trim(),
+        loan_customer_id: document.getElementById('loanCustomerId').value || 0,
         csrf_token: '<?php echo $_SESSION['csrf_token'] ?? ''; ?>'
     }, function (res) {
         if (res.success) { location.reload(); }
@@ -2367,111 +3047,393 @@ $(document).on('click', '.tr-add-btn', function () {
 });
 </script>
 
-<!-- Náhled položky (read-only) — klik na název řádku; funguje ve všech záložkách produktů -->
+<!-- Detail produktu (v4.7.0) — klik na název řádku; funguje ve všech záložkách produktů.
+     Data z api/product_detail.php (jen ke čtení) + časová osa kontrol PČR s ruční kontrolou. -->
+<style>
+#prodPreviewModal .modal-dialog { max-width: 940px; }
+#prodPreviewModal .modal-body { padding: 18px 20px 20px; }
+#prodPreviewModal .pd span, #prodPreviewModal .pd small, #prodPreviewModal .pd a, #prodPreviewModal .pd code { font-size: inherit !important; }
+.pd { font-size: 13.5px; line-height: 1.45; color: #eef2f8; }
+.pd-hero { display: flex; gap: 18px; align-items: stretch; }
+.pd-photo {
+  flex: 0 0 132px; width: 132px; height: 132px; border-radius: 16px; overflow: hidden;
+  background: linear-gradient(160deg, rgba(255,255,255,.1), rgba(255,255,255,.03));
+  border: 1px solid rgba(255,255,255,.12);
+  display: flex; align-items: center; justify-content: center;
+}
+.pd-photo img { width: 100%; height: 100%; object-fit: contain; padding: 6px; }
+.pd-photo i { font-size: 34px; color: rgba(255,255,255,.22); }
+.pd-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.pd-title { font-size: 20px !important; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.pd-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pd-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+  font-size: 12px !important; font-weight: 600; line-height: 1.3; white-space: nowrap;
+  background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.12); color: #e8edf5;
+}
+.pd-chip i { font-size: 11px; opacity: .85; }
+.pd-chip code { background: none; color: inherit; padding: 0; font-weight: 600; }
+.pd-chip.is-ok { background: rgba(48,209,88,.16); border-color: rgba(48,209,88,.4); color: #7fe7a0; }
+.pd-chip.is-off { background: rgba(142,142,147,.18); border-color: rgba(142,142,147,.38); color: #c9ccd3; }
+.pd-chip.is-warn { background: rgba(255,159,10,.16); border-color: rgba(255,159,10,.42); color: #ffc46b; }
+.pd-chip.is-bad { background: rgba(255,69,58,.18); border-color: rgba(255,69,58,.45); color: #ff9a92; }
+.pd-chip.is-info { background: rgba(85,212,255,.14); border-color: rgba(85,212,255,.38); color: #9fe6ff; }
+.pd-chip.is-violet { background: rgba(139,92,246,.2); border-color: rgba(139,92,246,.45); color: #cdbdff; }
+.pd-price { flex: 0 0 auto; text-align: right; display: flex; flex-direction: column; justify-content: center; padding-left: 8px; }
+.pd-price-main { font-size: 26px !important; font-weight: 800; line-height: 1.1; color: #6fd0ff; white-space: nowrap; }
+.pd-price-sub { font-size: 12px !important; color: rgba(235,240,250,.62); margin-top: 4px; white-space: nowrap; }
+.pd-price-sub b { color: #7fe7a0; font-weight: 700; }
+.pd-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
+.pd-card {
+  border-radius: 16px; padding: 14px 16px;
+  background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.1);
+}
+.pd-card.is-wide { grid-column: 1 / -1; }
+.pd-card-head {
+  display: flex; align-items: center; gap: 9px; margin-bottom: 10px;
+  font-size: 12px !important; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: rgba(235,240,250,.6);
+}
+.pd-card-head i {
+  width: 26px; height: 26px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 12px; color: #fff; background: #0a84ff;
+}
+.pd-card-head i.c-green { background: #30b158; } .pd-card-head i.c-amber { background: #e08a00; }
+.pd-card-head i.c-violet { background: #7d5bed; } .pd-card-head i.c-slate { background: #5b6472; }
+.pd-card-head i.c-red { background: #e0453a; }
+.pd-rows { display: grid; grid-template-columns: minmax(96px, 38%) 1fr; column-gap: 12px; row-gap: 7px; }
+.pd-rows dt { margin: 0; font-weight: 400; color: rgba(235,240,250,.58); }
+.pd-rows dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.pd-rows dd .pd-muted { font-weight: 400; }
+.pd-muted { color: rgba(235,240,250,.58); }
+.pd-text { white-space: pre-line; overflow-wrap: anywhere; }
+.pd-thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
+.pd-thumbs a { width: 64px; height: 64px; border-radius: 10px; overflow: hidden; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05); display: block; }
+.pd-thumbs img { width: 100%; height: 100%; object-fit: cover; }
+/* ── kontrola PČR ── */
+.pd-pcr-now {
+  display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 13px; margin-bottom: 12px;
+  background: rgba(142,142,147,.14); border: 1px solid rgba(142,142,147,.3);
+}
+.pd-pcr-now .pd-pcr-ico { width: 38px; height: 38px; border-radius: 50%; flex: 0 0 38px; display: flex; align-items: center; justify-content: center; font-size: 17px; background: rgba(255,255,255,.1); }
+.pd-pcr-now .pd-pcr-h { font-size: 15px !important; font-weight: 700; line-height: 1.25; }
+.pd-pcr-now .pd-pcr-s { font-size: 12.5px !important; color: rgba(235,240,250,.68); margin-top: 1px; }
+.pd-pcr-now.is-clean { background: rgba(48,209,88,.13); border-color: rgba(48,209,88,.4); }
+.pd-pcr-now.is-clean .pd-pcr-ico { background: #30b158; color: #fff; } .pd-pcr-now.is-clean .pd-pcr-h { color: #7fe7a0; }
+.pd-pcr-now.is-stolen { background: rgba(255,69,58,.16); border-color: rgba(255,69,58,.5); }
+.pd-pcr-now.is-stolen .pd-pcr-ico { background: #e0453a; color: #fff; } .pd-pcr-now.is-stolen .pd-pcr-h { color: #ff9a92; }
+.pd-pcr-now.is-unknown { background: rgba(255,159,10,.13); border-color: rgba(255,159,10,.42); }
+.pd-pcr-now.is-unknown .pd-pcr-ico { background: #e08a00; color: #fff; } .pd-pcr-now.is-unknown .pd-pcr-h { color: #ffc46b; }
+.pd-pcr-act { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.pd-pcr-act input { width: 190px; }
+.pd-tl { list-style: none; margin: 0; padding: 0 0 0 4px; }
+.pd-tl li { position: relative; padding: 0 0 14px 26px; }
+.pd-tl li:last-child { padding-bottom: 0; }
+.pd-tl li::before { content: ''; position: absolute; left: 6px; top: 16px; bottom: -2px; width: 2px; background: rgba(255,255,255,.12); }
+.pd-tl li:last-child::before { display: none; }
+.pd-tl .pd-dot { position: absolute; left: 0; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: #8e8e93; box-shadow: 0 0 0 3px rgba(142,142,147,.22); }
+.pd-tl li.is-clean .pd-dot { background: #30d158; box-shadow: 0 0 0 3px rgba(48,209,88,.24); }
+.pd-tl li.is-stolen .pd-dot { background: #ff453a; box-shadow: 0 0 0 3px rgba(255,69,58,.26); }
+.pd-tl li.is-unknown .pd-dot { background: #ff9f0a; box-shadow: 0 0 0 3px rgba(255,159,10,.24); }
+.pd-tl .pd-tl-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.pd-tl .pd-tl-kind { font-weight: 700; }
+.pd-tl .pd-tl-when { color: rgba(235,240,250,.62); }
+.pd-tl .pd-tl-text { margin-top: 3px; color: rgba(235,240,250,.7); font-size: 12.5px !important; overflow-wrap: anywhere; }
+.pd-tl li.is-new { animation: pdFlash 1.8s ease-out 1; border-radius: 10px; }
+@keyframes pdFlash { 0% { background: rgba(85,212,255,.28); } 100% { background: transparent; } }
+.pd-list { list-style: none; margin: 0; padding: 0; }
+.pd-list li { display: flex; flex-wrap: wrap; gap: 2px 10px; padding: 6px 0; border-top: 1px solid rgba(255,255,255,.07); }
+.pd-list li:first-child { border-top: 0; padding-top: 0; }
+.pd-list .pd-list-main { font-weight: 600; }
+.pd-list .pd-list-side { margin-left: auto; color: rgba(235,240,250,.62); white-space: nowrap; }
+.pd-list .pd-list-sub { flex: 0 0 100%; color: rgba(235,240,250,.62); font-size: 12.5px !important; overflow-wrap: anywhere; }
+@media (max-width: 767.98px) {
+  .pd-hero { flex-wrap: wrap; }
+  .pd-photo { flex-basis: 96px; width: 96px; height: 96px; }
+  .pd-main { flex-basis: calc(100% - 114px); }
+  .pd-price { flex-basis: 100%; text-align: left; padding-left: 0; flex-direction: row; align-items: baseline; gap: 12px; }
+  .pd-grid { grid-template-columns: 1fr; }
+  .pd-pcr-now { flex-wrap: wrap; }
+  .pd-pcr-act { margin-left: 0; width: 100%; justify-content: flex-start; }
+  .pd-pcr-act input { flex: 1 1 150px; width: auto; }
+}
+html[data-lg-theme="light"] .pd { color: #10161f; }
+html[data-lg-theme="light"] .pd-photo { background: #f2f4f8; border-color: rgba(16,22,34,.12); }
+html[data-lg-theme="light"] .pd-photo i { color: rgba(16,22,34,.22); }
+html[data-lg-theme="light"] .pd-chip { background: rgba(16,22,34,.06); border-color: rgba(16,22,34,.12); color: #1b2430; }
+html[data-lg-theme="light"] .pd-chip.is-ok { background: rgba(36,160,74,.13); border-color: rgba(36,160,74,.4); color: #14702f; }
+html[data-lg-theme="light"] .pd-chip.is-off { background: rgba(16,22,34,.07); border-color: rgba(16,22,34,.16); color: #4a5361; }
+html[data-lg-theme="light"] .pd-chip.is-warn { background: rgba(224,138,0,.14); border-color: rgba(224,138,0,.42); color: #8a5200; }
+html[data-lg-theme="light"] .pd-chip.is-bad { background: rgba(224,69,58,.12); border-color: rgba(224,69,58,.42); color: #b3261c; }
+html[data-lg-theme="light"] .pd-chip.is-info { background: rgba(10,132,255,.1); border-color: rgba(10,132,255,.36); color: #0a5cc0; }
+html[data-lg-theme="light"] .pd-chip.is-violet { background: rgba(125,91,237,.12); border-color: rgba(125,91,237,.4); color: #5b33c4; }
+html[data-lg-theme="light"] .pd-price-main { color: #0a6fe0; }
+html[data-lg-theme="light"] .pd-price-sub, html[data-lg-theme="light"] .pd-muted,
+html[data-lg-theme="light"] .pd-rows dt, html[data-lg-theme="light"] .pd-card-head,
+html[data-lg-theme="light"] .pd-tl .pd-tl-when, html[data-lg-theme="light"] .pd-tl .pd-tl-text,
+html[data-lg-theme="light"] .pd-list .pd-list-side, html[data-lg-theme="light"] .pd-list .pd-list-sub,
+html[data-lg-theme="light"] .pd-pcr-now .pd-pcr-s { color: rgba(16,22,34,.62); }
+html[data-lg-theme="light"] .pd-price-sub b { color: #14702f; }
+html[data-lg-theme="light"] .pd-card { background: #fff; border-color: rgba(16,22,34,.1); box-shadow: 0 1px 2px rgba(16,22,34,.05); }
+html[data-lg-theme="light"] .pd-thumbs a { border-color: rgba(16,22,34,.12); background: #f2f4f8; }
+html[data-lg-theme="light"] .pd-pcr-now { background: rgba(16,22,34,.05); border-color: rgba(16,22,34,.14); }
+html[data-lg-theme="light"] .pd-pcr-now:not(.is-clean):not(.is-stolen):not(.is-unknown) .pd-pcr-ico { background: rgba(16,22,34,.1); }
+html[data-lg-theme="light"] .pd-pcr-now.is-clean { background: rgba(36,160,74,.1); border-color: rgba(36,160,74,.4); }
+html[data-lg-theme="light"] .pd-pcr-now.is-clean .pd-pcr-h { color: #14702f; }
+html[data-lg-theme="light"] .pd-pcr-now.is-stolen { background: rgba(224,69,58,.1); border-color: rgba(224,69,58,.45); }
+html[data-lg-theme="light"] .pd-pcr-now.is-stolen .pd-pcr-h { color: #b3261c; }
+html[data-lg-theme="light"] .pd-pcr-now.is-unknown { background: rgba(224,138,0,.1); border-color: rgba(224,138,0,.42); }
+html[data-lg-theme="light"] .pd-pcr-now.is-unknown .pd-pcr-h { color: #8a5200; }
+html[data-lg-theme="light"] .pd-tl li::before { background: rgba(16,22,34,.12); }
+html[data-lg-theme="light"] .pd-list li { border-top-color: rgba(16,22,34,.08); }
+</style>
 <div class="modal fade" id="prodPreviewModal" tabindex="-1" data-bs-focus="false">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title text-truncate"><i class="fas fa-mobile-alt me-2 text-info"></i><span id="ppName">Náhled položky</span></h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <h5 class="modal-title"><i class="fas fa-box-open me-2 text-info"></i>Detail produktu</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zavřít"></button>
             </div>
             <div class="modal-body" id="ppBody"><div class="text-center py-4 text-white-75"><i class="fas fa-circle-notch fa-spin me-2"></i>Načítám…</div></div>
             <div class="modal-footer">
                 <button type="button" id="ppLabel" class="btn btn-sm btn-outline-info"><i class="fas fa-tag me-1"></i>Cenový štítek</button>
                 <span class="flex-grow-1"></span>
+                <span class="d-none d-sm-inline"><button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Zavřít</button></span>
                 <button type="button" id="ppEdit" class="btn btn-sm btn-warning" style="display:none;"><i class="fas fa-edit me-1"></i>Upravit</button>
             </div>
         </div>
     </div>
 </div>
 <script>
-// ── náhled položky: klik na řádek → read-only detail (data z action=get) ──
+// ── detail produktu: klik na název řádku → přehledné okno (api/product_detail.php) ──
 (function () {
     var modalEl = document.getElementById('prodPreviewModal');
     var modal = modalEl ? new bootstrap.Modal(modalEl) : null;
-    var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); };
-    var kc = function (v) { return (v == null || v === '') ? '—' : (Number(v).toLocaleString('cs-CZ') + ' Kč'); };
-    var ppId = 0;
+    var body = document.getElementById('ppBody');
+    var CSRF = '<?php echo $_SESSION['csrf_token'] ?? ''; ?>';
+    var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); };
+    var kc = function (v) { return (v == null || v === '') ? '—' : (Number(v).toLocaleString('cs-CZ', {maximumFractionDigits: 2}) + ' Kč'); };
+    var ppId = 0, ppSeq = 0;
+
+    var PCR = {
+        clean:   { cls: 'is-clean',   chip: 'is-ok',   ico: 'fa-shield-halved',        h: 'V pořádku',  s: 'IMEI není v databázi odcizených mobilních telefonů.' },
+        stolen:  { cls: 'is-stolen',  chip: 'is-bad',  ico: 'fa-triangle-exclamation', h: 'ODCIZENO',   s: 'IMEI je vedené v databázi Policie ČR jako odcizené!' },
+        unknown: { cls: 'is-unknown', chip: 'is-warn', ico: 'fa-circle-question',      h: 'Neověřeno',  s: 'Databáze PČR nevrátila jednoznačnou odpověď.' },
+        error:   { cls: 'is-unknown', chip: 'is-warn', ico: 'fa-plug-circle-xmark',    h: 'Kontrola se nepovedla', s: 'Web PČR neodpověděl — zkus to za chvíli znovu.' },
+        notimei: { cls: '',           chip: 'is-off',  ico: 'fa-barcode',              h: 'Není IMEI',  s: 'Kus je vedený pod sériovým číslem — podle něj PČR hledat neumí.' },
+        none:    { cls: '',           chip: 'is-off',  ico: 'fa-shield',               h: 'Nekontrolováno', s: 'U tohoto kusu zatím žádná kontrola neproběhla.' }
+    };
+    var KIND = { stock: 'Při naskladnění', edit: 'Při změně SN / IMEI', manual: 'Ruční kontrola' };
+
+    function rowsHtml(rows) {
+        var h = '';
+        rows.forEach(function (r) { if (r && r[1] !== '' && r[1] != null) { h += '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; } });
+        return h ? '<dl class="pd-rows">' + h + '</dl>' : '<div class="pd-muted">Žádné údaje.</div>';
+    }
+    function card(icon, color, title, inner, wide, id) {
+        return '<section class="pd-card' + (wide ? ' is-wide' : '') + '"' + (id ? ' id="' + id + '"' : '') + '>'
+            + '<div class="pd-card-head"><i class="fas ' + icon + (color ? ' ' + color : '') + '"></i><span>' + title + '</span></div>' + inner + '</section>';
+    }
+    function timelineHtml(history, newId, ownImei) {
+        if (!history || !history.length) { return '<div class="pd-muted">Zatím žádná kontrola.</div>'; }
+        var h = '<ol class="pd-tl">';
+        history.forEach(function (r) {
+            var st = PCR[r.status] || PCR.unknown;
+            h += '<li class="' + st.cls + (newId && r.id === newId ? ' is-new' : '') + '"><span class="pd-dot"></span>'
+                + '<div class="pd-tl-top"><span class="pd-tl-kind">' + esc(KIND[r.kind] || 'Kontrola') + '</span>'
+                + '<span class="pd-chip ' + st.chip + '">' + esc(st.h) + '</span>'
+                + '<span class="pd-tl-when"><i class="far fa-clock me-1"></i>' + esc(r.at_label || '—')
+                + (r.by ? ' · <i class="fas fa-user me-1" style="font-size:.85em;"></i>' + esc(r.by) : '')
+                // ručně dopsané IMEI (kus vedený pod SN) — ať je vidět, které číslo se ověřovalo
+                + ((r.imei && /^\d{14,16}$/.test(r.imei) && r.imei !== ownImei) ? ' · IMEI ' + esc(r.imei) : '') + '</span></div>'
+                + (r.text ? '<div class="pd-tl-text">' + esc(r.text) + '</div>' : '')
+                + '</li>';
+        });
+        return h + '</ol>';
+    }
+    function pcrNowHtml(pcr) {
+        var last = (pcr.history && pcr.history.length) ? pcr.history[pcr.history.length - 1] : null;
+        // „stav teď" = poslední JEDNOZNAČNÁ kontrola; nepovedený pokus dřívější výsledek nepřebíjí
+        var decisive = null;
+        (pcr.history || []).forEach(function (r) { if (r.status === 'clean' || r.status === 'stolen') { decisive = r; } });
+        var cur = decisive || last;
+        var st = cur ? (PCR[cur.status] || PCR.unknown) : (pcr.imei ? PCR.none : PCR.notimei);
+        var sub = cur ? ('Poslední kontrola ' + esc(cur.at_label || '—') + (cur.by ? ' · ' + esc(cur.by) : '')) : st.s;
+        var act = '';
+        if (pcr.can_check) {
+            act = '<div class="pd-pcr-act">'
+                + (pcr.imei ? '' : '<input type="text" id="ppPcrImei" class="form-control form-control-sm" inputmode="numeric" maxlength="17" placeholder="IMEI (15 číslic)" aria-label="IMEI pro kontrolu">')
+                + '<button type="button" id="ppPcrBtn" class="btn btn-sm btn-primary"><i class="fas fa-rotate me-1"></i>Zkontrolovat teď</button></div>';
+        }
+        return '<div class="pd-pcr-now ' + st.cls + '"><div class="pd-pcr-ico"><i class="fas ' + st.ico + '"></i></div>'
+            + '<div><div class="pd-pcr-h">' + esc(st.h) + '</div><div class="pd-pcr-s">' + sub + '</div></div>' + act + '</div>';
+    }
+    function pcrCardInner(pcr, newId) {
+        return pcrNowHtml(pcr)
+            + (pcr.imei ? '' : '<div class="pd-muted mb-2">Kus není vedený pod IMEI. Pokud IMEI znáš (krabička, *#06#), zadej ho a kontrola se k tomuto kusu zapíše.</div>')
+            + timelineHtml(pcr.history, newId, pcr.imei || '');
+    }
+
+    function render(p) {
+        var photo = p.studio || p.image || (p.gallery && p.gallery[0]) || '';
+        var chips = '';
+        var codeIco = p.code_kind === 'imei' ? 'IMEI' : (p.code_kind === 'serial' ? 'SN' : 'Kód');
+        chips += '<span class="pd-chip"><i class="fas fa-barcode"></i>' + codeIco + ' <code>' + esc(p.code) + '</code></span>';
+        if (p.type) { chips += '<span class="pd-chip is-info">' + esc(p.type) + '</span>'; }
+        if (p.grade) { chips += '<span class="pd-chip"><i class="fas fa-star"></i>Stav ' + esc(p.grade_label || p.grade) + '</span>'; }
+        var st = '';
+        if (p.loaned) { st += '<span class="pd-chip is-violet"><i class="fas fa-hand-holding-heart"></i>Zapůjčeno</span>'; }
+        else if (p.stock_qty > 0) { st += '<span class="pd-chip is-ok"><i class="fas fa-check"></i>Skladem ' + p.stock_qty + ' ks</span>'; }
+        else { st += '<span class="pd-chip is-off"><i class="fas fa-box-archive"></i>' + (p.pos_sold ? 'Prodáno na kase' : 'Vyprodáno') + '</span>'; }
+        if (p.reserved_qty > 0) { st += '<span class="pd-chip is-warn"><i class="fas fa-clock"></i>Rezervace e-shopu ' + p.reserved_qty + ' ks</span>'; }
+        if (p.repair) { st += '<a class="pd-chip is-warn text-decoration-none" href="view_order.php?id=' + p.repair.id + '"><i class="fas fa-screwdriver-wrench"></i>V opravě ' + esc(p.repair.code) + '</a>'; }
+        if (p.hide_eshop) { st += '<span class="pd-chip is-off"><i class="fas fa-eye-slash"></i>Skrytý na e-shopu</span>'; }
+        else if (p.stock_qty > 0 && !p.loaned) { st += '<span class="pd-chip is-info"><i class="fas fa-globe"></i>Na e-shopu</span>'; }
+        if (p.pcr && p.pcr.applicable) {
+            var dec = null;
+            (p.pcr.history || []).forEach(function (r) { if (r.status === 'clean' || r.status === 'stolen') { dec = r; } });
+            if (dec) { st += '<span class="pd-chip ' + PCR[dec.status].chip + '"><i class="fas ' + PCR[dec.status].ico + '"></i>PČR: ' + esc(PCR[dec.status].h) + '</span>'; }
+        }
+
+        var priceSub = '';
+        if (p.purchase_price != null) {
+            priceSub += 'nákup ' + kc(p.purchase_price);
+            if (p.margin != null) { priceSub += ' · marže <b>' + kc(p.margin) + (p.margin_pct != null ? ' (' + p.margin_pct + ' %)' : '') + '</b>'; }
+        }
+        var h = '<div class="pd"><div class="pd-hero">'
+            + '<div class="pd-photo">' + (photo
+                ? '<a href="' + esc(photo) + '" data-fancybox="prodprev"><img src="' + esc(photo) + '" alt=""></a>'
+                : '<i class="fas fa-image"></i>') + '</div>'
+            + '<div class="pd-main"><div class="pd-title">' + esc(p.title) + '</div>'
+            + '<div class="pd-chips">' + chips + '</div><div class="pd-chips">' + st + '</div></div>'
+            + '<div class="pd-price"><div class="pd-price-main">' + (p.price > 0 ? kc(p.price) : '<span class="pd-muted" style="font-size:16px !important;">bez prodejní ceny</span>') + '</div>'
+            + (priceSub ? '<div class="pd-price-sub">' + priceSub + '</div>' : '')
+            + (p.stock_value != null && p.stock_qty > 1 ? '<div class="pd-price-sub">skladem za ' + kc(p.stock_value) + '</div>' : '')
+            + '</div></div><div class="pd-grid">';
+
+        // parametry
+        h += card(p.kind === 'component' ? 'fa-microchip' : 'fa-sliders', '', 'Parametry',
+            rowsHtml((p.params || []).map(function (x) { return [esc(x.label), esc(x.value)]; })));
+
+        // sklad a prodej
+        var origin = p.is_vykup ? ('Výkup' + (p.vykup_document_id ? ' · <a href="dokument.php?id=' + p.vykup_document_id + '">výkupní list</a>' : ''))
+            : (p.source === 'crm' ? 'Naskladněno v CRM' : 'Import z původní appky');
+        var stockRows = [
+            ['Pobočka', esc(p.branch || '—')],
+            ['Počet', '<span>' + p.stock_qty + ' ks</span>' + (p.reserved_qty > 0 ? ' <span class="pd-muted">(z toho ' + p.reserved_qty + ' rezervováno)</span>' : '')],
+            ['Naskladněno', p.added_at ? esc(p.added_at) + (p.created_by ? ' <span class="pd-muted">· ' + esc(p.created_by) + '</span>' : '') : ''],
+            ['Původ', origin],
+            ['Poslední prodej', p.last_sold_at ? esc(p.last_sold_at) : ''],
+            ['Poslední změna', p.updated_at ? esc(p.updated_at) : ''],
+            ['Číslo kusu', '#' + p.id]
+        ];
+        if (p.loaned && p.loan) {
+            stockRows.splice(2, 0, ['Zapůjčeno', (p.loan.customer_id ? '<a href="edit_customer.php?id=' + p.loan.customer_id + '">' + esc(p.loan.to || 'klient') + '</a>' : esc(p.loan.to || 'ano'))
+                + (p.loan.at ? ' <span class="pd-muted">· od ' + esc(p.loan.at) + '</span>' : '')
+                + (p.loan.note ? '<div class="pd-muted">' + esc(p.loan.note) + '</div>' : '')]);
+        }
+        if (p.moved_to_inventory_id) {
+            stockRows.push(['Převedeno', '<a href="edit_inventory.php?id=' + p.moved_to_inventory_id + '">na sklad náhradních dílů</a>']);
+        }
+        h += card('fa-warehouse', 'c-green', 'Sklad a prodej', rowsHtml(stockRows));
+
+        // PČR
+        if (p.pcr && p.pcr.applicable) {
+            h += card('fa-shield-halved', 'c-violet', 'Kontrola v databázi Policie ČR', '<div id="ppPcrBox">' + pcrCardInner(p.pcr, 0) + '</div>', true);
+        }
+
+        // popis pro e-shop (strojový souhrn parametrů se neopakuje — je v kartě Parametry)
+        if (p.eshop_note) {
+            h += card('fa-align-left', 'c-slate', 'Popis pro e-shop', '<div class="pd-text">' + esc(p.eshop_note) + '</div>', true);
+        }
+
+        // fotky
+        var pics = [];
+        if (p.studio) { pics.push(p.studio); }
+        if (p.image && pics.indexOf(p.image) < 0) { pics.push(p.image); }
+        (p.gallery || []).forEach(function (g) { if (pics.indexOf(g) < 0) { pics.push(g); } });
+        if (pics.length > 1 || p.has_360) {
+            h += card('fa-images', 'c-amber', 'Fotky a média',
+                '<div class="pd-thumbs">' + pics.map(function (u) { return '<a href="' + esc(u) + '" data-fancybox="prodprev"><img src="' + esc(u) + '" alt="" loading="lazy"></a>'; }).join('') + '</div>'
+                + '<div class="pd-muted mt-2">' + pics.length + ' ' + (pics.length === 1 ? 'fotka' : (pics.length >= 2 && pics.length <= 4 ? 'fotky' : 'fotek'))
+                + (p.studio_inherited ? ' · studiová fotka zděděná z knihovny modelů' : '')
+                + (p.has_360 ? ' · <i class="fas fa-rotate"></i> 360° prohlídka' : '') + '</div>', !(p.sales && p.sales.length));
+        }
+
+        // prodeje
+        if (p.sales && p.sales.length) {
+            h += card('fa-cash-register', 'c-green', 'Prodeje', '<ul class="pd-list">' + p.sales.map(function (s) {
+                return '<li><span class="pd-list-main">' + esc(s.number) + (s.cancelled ? ' <span class="pd-chip is-bad">storno</span>' : '') + '</span>'
+                    + '<span class="pd-list-side">' + s.qty + ' ks · ' + kc(s.price) + '</span>'
+                    + '<span class="pd-list-sub">' + esc(s.at) + ' · ' + esc(s.pay) + (s.seller ? ' · ' + esc(s.seller) : '') + '</span></li>';
+            }).join('') + '</ul>', !(pics.length > 1 || p.has_360));
+        }
+
+        // historie
+        if (p.events && p.events.length) {
+            h += card('fa-clock-rotate-left', 'c-slate', 'Co se s kusem dělo', '<ul class="pd-list">' + p.events.map(function (e) {
+                return '<li><span class="pd-list-main">' + esc(e.label) + '</span><span class="pd-list-side">' + esc(e.at) + (e.by ? ' · ' + esc(e.by) : '') + '</span>'
+                    + (e.summary ? '<span class="pd-list-sub">' + esc(e.summary) + '</span>' : '') + '</li>';
+            }).join('') + '</ul>', true);
+        }
+        h += '</div></div>';
+        body.innerHTML = h;
+    }
+
+    function load(id) {
+        var seq = ++ppSeq;
+        body.innerHTML = '<div class="text-center py-5 text-white-75"><i class="fas fa-circle-notch fa-spin me-2"></i>Načítám…</div>';
+        fetch('api/product_detail.php?id=' + encodeURIComponent(id), {credentials: 'same-origin', cache: 'no-store'})
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (seq !== ppSeq) { return; }
+                if (!d.success) { body.innerHTML = '<div class="alert alert-danger mb-0">' + esc(d.message || 'Chyba') + '</div>'; return; }
+                render(d.product);
+                modalEl._pcr = d.product.pcr;
+            })
+            .catch(function () { if (seq === ppSeq) { body.innerHTML = '<div class="alert alert-danger mb-0">Síťová chyba — zkus to znovu.</div>'; } });
+    }
 
     $(document).on('click', '.prod-preview', function () {
         var id = this.dataset.id;
         if (!id || !modal) { return; }
         ppId = id;
-        document.getElementById('ppName').textContent = 'Náhled položky';
-        document.getElementById('ppBody').innerHTML = '<div class="text-center py-4 text-white-75"><i class="fas fa-circle-notch fa-spin me-2"></i>Načítám…</div>';
         var editRowBtn = document.querySelector('.product-edit-btn[data-id="' + id + '"]');
         document.getElementById('ppEdit').style.display = editRowBtn ? '' : 'none';
         modal.show();
-        fetch('api/product_create.php?action=get&id=' + id, {credentials: 'same-origin'})
+        load(id);
+    });
+
+    // ruční kontrola PČR → nový řádek časové osy (kdy, kdo, jak dopadla)
+    $(document).on('click', '#ppPcrBtn', function () {
+        var btn = this, box = document.getElementById('ppPcrBox'), pcr = modalEl._pcr || {};
+        var imeiEl = document.getElementById('ppPcrImei');
+        var imei = imeiEl ? imeiEl.value.replace(/\D/g, '') : '';
+        if (imeiEl && (imei.length < 14 || imei.length > 16)) { showAlert('Zadej platné IMEI (14–15 číslic).'); imeiEl.focus(); return; }
+        var forId = ppId;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-circle-notch fa-spin me-1"></i>Kontroluji v databázi PČR…';
+        var fd = new FormData();
+        fd.append('action', 'pcr_check'); fd.append('id', forId); fd.append('csrf_token', CSRF);
+        if (imei) { fd.append('imei', imei); }
+        fetch('api/product_detail.php', {method: 'POST', body: fd, credentials: 'same-origin'})
             .then(function (r) { return r.json(); })
             .then(function (d) {
-                if (!d.success) { document.getElementById('ppBody').innerHTML = '<div class="alert alert-danger mb-0">' + esc(d.message || 'Chyba') + '</div>'; return; }
-                var p = d.product;
-                document.getElementById('ppName').textContent = p.title || 'Náhled položky';
-                var img = p.image_path || p.image_url || '';
-                var h = '<div class="row g-3"><div class="col-auto">';
-                h += img
-                    ? '<a href="' + esc(img) + '" data-fancybox="prodprev"><img src="' + esc(img) + '" class="rounded shadow-sm" style="width:96px;height:96px;object-fit:cover;"></a>'
-                    : '<div class="bg-dark bg-opacity-25 rounded d-flex align-items-center justify-content-center border border-secondary" style="width:96px;height:96px;"><i class="fas fa-image fa-2x text-muted opacity-25"></i></div>';
-                h += '</div><div class="col"><div class="row g-2 small">';
-                var device = [p.manufacturer, p.model, p.capacity, p.color].filter(Boolean).join(' · ');
-                var loaned = !!p.loan_at;
-                var rows = [
-                    ['Kus', '#' + p.id + (p.source ? ' <span class="text-white-75">· založeno: ' + (p.source === 'crm' ? 'v CRM' : esc(p.source)) + '</span>' : '')],
-                    ['Kód / sériovko', p.product_code ? '<code>' + esc(p.product_code) + '</code>' : '—'],
-                    ['Zařízení', device ? esc(device) : '—'],
-                    ['Stav (grade)', p.grade ? esc(p.grade) : '—'],
-                    ['Skladem', '<b>' + (p.stock_qty != null ? p.stock_qty : '—') + ' ks</b>' + (Number(p.stock_qty) > 0 ? ' <span class="badge bg-success">skladem</span>' : ' <span class="badge bg-secondary">vyprodáno</span>')],
-                    ['Prodejní cena', kc(p.price) + (p.price > 0 && Number(p.stock_qty) > 0 ? ' <span class="text-white-75">· hodnota ' + kc(p.price * p.stock_qty) + '</span>' : '')],
-                    ['Nákupní / výkupní cena', kc(p.purchase_price) + (p.price > 0 && p.purchase_price > 0 ? ' <span class="text-white-75">· marže ' + kc(p.price - p.purchase_price) + '</span>' : '')],
-                    ['Prodejna', p.stock_key === 'vaclavak' ? 'Václavák' : (p.stock_key === 'karlin' ? 'Karlín' : '—')],
-                    ['E-shop', Number(p.hide_eshop) ? '<span class="badge bg-secondary">skrytý</span>' : '<span class="badge bg-success">zobrazuje se</span>'],
-                    ['Naskladněno', (p.added_at ? esc(p.added_at) : '—') + (p.created_by ? ' · ' + esc(p.created_by) : '')],
-                ];
-                if (loaned) {
-                    rows.push(['Zapůjčeno / komise', '<span class="text-warning">' + (p.loan_to ? esc(p.loan_to) : 'ano') + '</span>'
-                        + (p.loan_at ? ' <span class="text-white-75">· od ' + esc(p.loan_at) + '</span>' : '')
-                        + (p.loan_by ? ' <span class="text-white-75">· zapsal(a) ' + esc(p.loan_by) + '</span>' : '')
-                        + (p.loan_note ? '<div class="text-white-75">' + esc(p.loan_note) + '</div>' : '')]);
+                if (forId !== ppId || !box) { return; }
+                if (!d.success) {
+                    btn.disabled = false; btn.innerHTML = '<i class="fas fa-rotate me-1"></i>Zkontrolovat teď';
+                    showAlert(d.message || 'Kontrola se nepovedla.'); return;
                 }
-                if (Number(p.is_vykup)) {
-                    rows.push(['Původ', 'Výkup' + (p.vykup_document_id ? ' · <a href="dokument.php?id=' + Number(p.vykup_document_id) + '">výkupní list</a>' : '')]);
-                }
-                if (p.moved_to_inventory_id) {
-                    rows.push(['Převedeno', '<a href="edit_inventory.php?id=' + Number(p.moved_to_inventory_id) + '">na sklad náhradních dílů (karta #' + Number(p.moved_to_inventory_id) + ')</a>']);
-                }
-                if (p.last_sold_at) { rows.push(['Prodáno', esc(p.last_sold_at)]); }
-                if (p.updated_at) { rows.push(['Poslední změna', esc(p.updated_at)]); }
-                rows.forEach(function (r2) {
-                    h += '<div class="col-5 col-md-4 text-white-75">' + r2[0] + '</div><div class="col-7 col-md-8">' + r2[1] + '</div>';
-                });
-                h += '</div></div></div>';
-                if (p.description) {
-                    h += '<hr class="border-secondary my-3"><div class="small text-white-75 mb-1">Popis</div><div class="small">' + esc(p.description).replace(/\n/g, '<br>') + '</div>';
-                }
-                // ── „vše, co o kusu víme": zbylá neprázdná pole, která nemají vlastní řádek ──
-                var shown = ['id', 'title', 'product_code', 'model', 'manufacturer', 'capacity', 'color', 'grade', 'price',
-                    'purchase_price', 'stock_qty', 'stock_key', 'branch_id', 'hide_eshop', 'added_at', 'created_by',
-                    'last_sold_at', 'updated_at', 'is_vykup', 'vykup_document_id', 'moved_to_inventory_id',
-                    'loan_to', 'loan_at', 'loan_note', 'loan_by', 'description', 'image_path', 'image_url', 'source',
-                    'first_seen_at', 'last_seen_at', 'sold'];
-                var extra = '';
-                Object.keys(p).forEach(function (k) {
-                    if (shown.indexOf(k) >= 0) { return; }
-                    if (/raw|_json|csv|html/i.test(k)) { return; }
-                    var v = p[k];
-                    if (v === null || v === '' || v === undefined || v === 0 || v === '0') { return; }
-                    if (typeof v === 'object') { return; }
-                    v = String(v);
-                    if (v.length > 160) { v = v.slice(0, 160) + '…'; }
-                    extra += '<div class="col-5 col-md-4 text-white-75"><code class="small">' + esc(k) + '</code></div><div class="col-7 col-md-8">' + esc(v) + '</div>';
-                });
-                if (extra) {
-                    h += '<hr class="border-secondary my-3"><div class="small text-white-75 mb-1">Další údaje</div><div class="row g-2 small">' + extra + '</div>';
-                }
-                document.getElementById('ppBody').innerHTML = h;
+                pcr.history = d.history || [];
+                modalEl._pcr = pcr;
+                var newId = pcr.history.length ? pcr.history[pcr.history.length - 1].id : 0;
+                box.innerHTML = pcrCardInner(pcr, newId);
+                if (imeiEl && document.getElementById('ppPcrImei')) { document.getElementById('ppPcrImei').value = imei; }
+                if (d.status === 'stolen') { showAlert('⚠️ POZOR — IMEI je v databázi Policie ČR vedené jako ODCIZENÉ. Kus neprodávej a informuj vedení.'); }
             })
-            .catch(function () { document.getElementById('ppBody').innerHTML = '<div class="alert alert-danger mb-0">Síťová chyba.</div>'; });
+            .catch(function () {
+                btn.disabled = false; btn.innerHTML = '<i class="fas fa-rotate me-1"></i>Zkontrolovat teď';
+                showAlert('Síťová chyba — kontrola neproběhla.');
+            });
     });
 
     document.getElementById('ppEdit').addEventListener('click', function () {

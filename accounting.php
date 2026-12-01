@@ -65,10 +65,18 @@ afxEnsureInvoiceEmailColumns();
 afxEnsureInvoiceBranch();
 // Manažer je pobočková role → vidí jen doklady své provozovny. Admin, Boss
 // a účetní vidí obě (účetnictví se vede za firmu, ne za prodejnu).
+// PO SPLATNOSTI (v3.93.0): vystavená faktura, splatnost minula, není celá uhrazená
+$__overdueSql = "i.invoice_type = 'invoice' AND i.status IN ('issued','overdue') AND i.date_due < CURDATE()
+    AND COALESCE(i.paid_amount, 0) < i.total_amount - 0.009";
+$accFilter = (string)($_GET['f'] ?? '') === 'overdue' ? 'overdue' : '';
+$__ov = $pdo->query("SELECT COUNT(*) n, COALESCE(SUM(i.total_amount - COALESCE(i.paid_amount,0)),0) s FROM invoices i
+    WHERE $__overdueSql" . crmInvoiceBranchSql('i.branch_id'))->fetch(PDO::FETCH_ASSOC);
 $stmt = $pdo->query("SELECT i.*, c.first_name, c.last_name, c.company, c.email AS cust_email,
-    (SELECT GROUP_CONCAT(item_name SEPARATOR ', ') FROM invoice_items WHERE invoice_id = i.id) as item_names
+    (SELECT GROUP_CONCAT(item_name SEPARATOR ', ') FROM invoice_items WHERE invoice_id = i.id) as item_names,
+    ($__overdueSql) AS is_overdue, DATEDIFF(CURDATE(), i.date_due) AS overdue_days
     FROM invoices i LEFT JOIN customers c ON i.customer_id = c.id
-    WHERE 1=1" . crmInvoiceBranchSql('i.branch_id') . " ORDER BY i.created_at DESC");
+    WHERE 1=1" . ($accFilter === 'overdue' ? " AND $__overdueSql" : '') . crmInvoiceBranchSql('i.branch_id')
+    . ($accFilter === 'overdue' ? " ORDER BY i.date_due ASC" : " ORDER BY i.created_at DESC"));
 $invoices = $stmt->fetchAll();
 
 // mazat doklady smí jen vedení (§11 zák. 563/1991 — doklad se stornuje, nemaže);
@@ -114,6 +122,16 @@ $__canCreditNote = !function_exists('crmCanAccountingEdit') || crmCanAccountingE
 
 <div class="card shadow-sm border-0">
     <div class="card-body p-0">
+        <div class="px-4 pt-3 d-flex align-items-center gap-2 flex-wrap">
+            <a href="accounting.php" class="btn btn-sm <?php echo $accFilter === '' ? 'btn-primary' : 'btn-outline-secondary'; ?>">Všechny faktury</a>
+            <a href="accounting.php?f=overdue" class="btn btn-sm <?php echo $accFilter === 'overdue' ? 'btn-danger' : 'btn-outline-danger'; ?>">
+                <i class="fas fa-hourglass-end me-1"></i>Po splatnosti <span class="badge bg-light text-dark ms-1"><?php echo (int)$__ov['n']; ?></span>
+                <span class="ms-1"><?php echo number_format((float)$__ov['s'], 0, ',', ' '); ?> Kč</span>
+            </a>
+            <?php if ($accFilter === 'overdue'): ?>
+            <span class="small text-white-50">Než pošleš upomínku, nahraj čerstvý výpis v <a href="banka.php">Bance</a> — zaplacené faktury se samy spárují a z přehledu zmizí.</span>
+            <?php endif; ?>
+        </div>
         <ul class="nav nav-pills px-4 pt-3 mb-3" id="accTabs" role="tablist">
             <li class="nav-item">
                 <button class="nav-link active" id="list-tab" data-bs-toggle="tab" data-bs-target="#list-pane" type="button">📜 <?php echo __('all_orders'); ?></button>
@@ -145,7 +163,7 @@ $__canCreditNote = !function_exists('crmCanAccountingEdit') || crmCanAccountingE
                                 <?php foreach ($invoices as $inv): ?>
                                 <tr>
                                     <td class="fw-bold">
-                                        <a href="javascript:void(0)" onclick="openUniversalPreview('print_invoice.php?id=<?php echo $inv['id']; ?>', '<?php echo __('invoice'); ?> <?php echo $inv['invoice_number']; ?>')" class="text-decoration-underline">
+                                        <a href="javascript:void(0)" onclick="openUniversalPreview('print_invoice.php?id=<?php echo $inv['id']; ?>', '<?php echo (($inv['invoice_type'] ?? 'invoice') === 'credit_note') ? __('credit_note') : __('invoice'); ?> <?php echo $inv['invoice_number']; ?>')" class="text-decoration-underline">
                                             <?php echo htmlspecialchars($inv['invoice_number']); ?>
                                         </a>
                                         <?php if($inv['order_id']): ?>
@@ -160,18 +178,27 @@ $__canCreditNote = !function_exists('crmCanAccountingEdit') || crmCanAccountingE
                                     <td><?php echo date('d.m.Y', strtotime($inv['date_issue'])); ?></td>
                                     <td><?php echo htmlspecialchars(trim((string)($inv['cust_name_override'] ?: ($inv['company'] ?: trim($inv['first_name'] . ' ' . $inv['last_name'])))) ?: '—'); ?></td>
                                     <td class="small"><?php echo htmlspecialchars($inv['item_names'] ?: '—'); ?></td>
-                                    <td><?php echo getInvoiceStatusBadge($inv['status'], $inv); ?></td>
-                                    <td class="fw-bold"><?php echo number_format((float)$inv['total_amount'], 0, ',', ' ') . ' ' . $inv['currency']; ?></td>
+                                    <td><?php echo getInvoiceStatusBadge($inv['status'], $inv); ?>
+                                        <?php if (!empty($inv['is_overdue'])): ?>
+                                            <div class="small text-danger mt-1"><i class="fas fa-hourglass-end me-1"></i><?php echo (int)$inv['overdue_days']; ?> dní po splatnosti</div>
+                                            <?php if (!empty($inv['reminded_at'])): ?><div class="small text-warning" title="Počet upomínek: <?php echo (int)($inv['reminder_count'] ?? 0); ?>"><i class="fas fa-bell me-1"></i>upomenuto <?php echo date('j. n.', strtotime((string)$inv['reminded_at'])); ?></div><?php endif; ?>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="fw-bold"><?php echo (($inv['invoice_type'] ?? 'invoice') === 'credit_note' ? '−' : '') . number_format((float)$inv['total_amount'], 0, ',', ' ') . ' ' . $inv['currency']; ?></td>
                                     <td class="text-end">
                                         <div class="btn-group btn-group-sm">
-                                            <button class="btn btn-outline-dark" onclick="openUniversalPreview('print_invoice.php?id=<?php echo $inv['id']; ?>', '<?php echo __('invoice'); ?> <?php echo $inv['invoice_number']; ?>')" title="<?php echo __('preview'); ?>"><i class="fas fa-eye"></i></button>
+                                            <button class="btn btn-outline-dark" onclick="openUniversalPreview('print_invoice.php?id=<?php echo $inv['id']; ?>', '<?php echo (($inv['invoice_type'] ?? 'invoice') === 'credit_note') ? __('credit_note') : __('invoice'); ?> <?php echo $inv['invoice_number']; ?>')" title="<?php echo __('preview'); ?>"><i class="fas fa-eye"></i></button>
                                             <button class="btn btn-outline-primary" onclick="editInvoice(<?php echo $inv['id']; ?>)" title="<?php echo __('edit'); ?>"><i class="fas fa-edit"></i></button>
-                                            <?php if ($__canCreditNote): ?>
+                                            <?php /* dobropis jen k faktuře (ne k dobropisu ani stornu) — server to hlídá taky */ ?>
+                                            <?php if ($__canCreditNote && ($inv['invoice_type'] ?? 'invoice') !== 'credit_note' && $inv['status'] !== 'cancelled'): ?>
                                             <button class="btn btn-outline-warning" onclick="createCreditNote(<?php echo $inv['id']; ?>)" title="<?php echo __('credit_note'); ?>"><i class="fas fa-undo"></i></button>
                                             <?php endif; ?>
                                             <button class="btn btn-outline-info" onclick="exportPohoda(<?php echo $inv['id']; ?>)" title="Pohoda"><i class="fas fa-file-export"></i></button>
                                             <button class="btn btn-outline-secondary" onclick="exportS3(<?php echo $inv['id']; ?>)" title="S3 Money"><i class="fas fa-file-csv"></i></button>
-                                            <button class="btn btn-outline-dark" onclick="openUniversalPreview('print_invoice.php?id=<?php echo $inv['id']; ?>', '<?php echo __('print'); ?> <?php echo __('invoice'); ?>')"><i class="fas fa-print"></i></button>
+                                            <button class="btn btn-outline-dark" onclick="openUniversalPreview('print_invoice.php?id=<?php echo $inv['id']; ?>', '<?php echo __('print'); ?> <?php echo (($inv['invoice_type'] ?? 'invoice') === 'credit_note') ? __('credit_note') : __('invoice'); ?>')"><i class="fas fa-print"></i></button>
+                                            <?php if (!empty($inv['is_overdue'])): ?>
+                                            <button class="btn btn-outline-warning" onclick="remindInvoice(<?php echo (int)$inv['id']; ?>, <?php echo htmlspecialchars(json_encode(trim((string)($inv['cust_email_override'] ?: ($inv['cust_email'] ?? ''))), JSON_UNESCAPED_UNICODE), ENT_QUOTES); ?>, <?php echo htmlspecialchars(json_encode((string)$inv['invoice_number'], JSON_UNESCAPED_UNICODE), ENT_QUOTES); ?>)" title="Poslat upomínku"><i class="fas fa-bell"></i></button>
+                                            <?php endif; ?>
                                             <button class="btn btn-outline-success" onclick="emailInvoice(<?php echo $inv['id']; ?>, <?php echo htmlspecialchars(json_encode(trim((string)($inv['cust_email_override'] ?: ($inv['cust_email'] ?? ''))), JSON_UNESCAPED_UNICODE), ENT_QUOTES); ?>, <?php echo htmlspecialchars(json_encode((string)$inv['invoice_number'], JSON_UNESCAPED_UNICODE), ENT_QUOTES); ?>)" title="Odeslat e-mailem"><i class="fas fa-paper-plane"></i></button>
                                             <?php if ($__canDeleteInvoice): ?>
                                             <button class="btn btn-outline-danger" onclick="deleteInvoice(<?php echo $inv['id']; ?>)"><i class="fas fa-trash"></i></button>
@@ -188,8 +215,11 @@ $__canCreditNote = !function_exists('crmCanAccountingEdit') || crmCanAccountingE
             
             <div class="tab-pane fade" id="stats-pane">
                 <?php
+                // dobropisy nejsou příjem — do dlaždic podle stavu nepatří, mají vlastní (v4.1.1)
                 $stats = $pdo->query("SELECT status, COUNT(*) as count, SUM(total_amount) as total FROM invoices i
-                    WHERE 1=1" . crmInvoiceBranchSql('i.branch_id') . " GROUP BY status")->fetchAll();
+                    WHERE COALESCE(i.invoice_type, 'invoice') <> 'credit_note'" . crmInvoiceBranchSql('i.branch_id') . " GROUP BY status")->fetchAll();
+                $cnStats = $pdo->query("SELECT COUNT(*) as count, COALESCE(SUM(total_amount), 0) as total FROM invoices i
+                    WHERE COALESCE(i.invoice_type, 'invoice') = 'credit_note' AND i.status <> 'cancelled'" . crmInvoiceBranchSql('i.branch_id'))->fetch();
                 ?>
                 <div class="row g-4">
                     <?php foreach ($stats as $s): ?>
@@ -201,6 +231,15 @@ $__canCreditNote = !function_exists('crmCanAccountingEdit') || crmCanAccountingE
                         </div>
                     </div>
                     <?php endforeach; ?>
+                    <?php if ((int)($cnStats['count'] ?? 0) > 0): ?>
+                    <div class="col-md-3">
+                        <div class="card bg-dark bg-opacity-25 border-0 text-center p-3">
+                            <h6 class="text-muted text-uppercase mb-2"><?php echo __('credit_note'); ?></h6>
+                            <h3 class="mb-0 text-warning">−<?php echo number_format((float)$cnStats['total'], 0, ',', ' '); ?> <small>Kč</small></h3>
+                            <div class="text-primary small mt-1"><?php echo (int)$cnStats['count']; ?> <?php echo __('pieces_short'); ?></div>
+                        </div>
+                    </div>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
@@ -419,7 +458,9 @@ $__canCreditNote = !function_exists('crmCanAccountingEdit') || crmCanAccountingE
                         <hr>
                         <div class="col-md-4">
                             <label class="form-label"><?php echo __('invoice_prefix'); ?></label>
-                            <input type="text" name="acc_invoice_prefix" class="form-control" value="<?php echo get_setting('acc_invoice_prefix', date('Y')); ?>">
+                            <?php /* zobrazit prefix s aktuálním rokem (řada přechází na nový rok sama, v4.1.1) */ ?>
+                            <input type="text" name="acc_invoice_prefix" class="form-control" value="<?php echo htmlspecialchars(afxInvoiceSeriesPrefix('acc_invoice_prefix', date('Y'))); ?>">
+                            <div class="form-text">Rok v prefixu se mění automaticky (2026… → 2027… od 1. 1.).</div>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label"><?php echo __('vat_rate'); ?></label>
@@ -490,7 +531,7 @@ $__canCreditNote = !function_exists('crmCanAccountingEdit') || crmCanAccountingE
                         </div>
                         <div class="col-md-4">
                             <label class="form-label">Prefix číselné řady</label>
-                            <input type="text" name="ico_supplier_invoice_prefix" class="form-control" value="<?php echo htmlspecialchars(get_setting('ico_supplier_invoice_prefix', '9' . date('Y'))); ?>">
+                            <input type="text" name="ico_supplier_invoice_prefix" class="form-control" value="<?php echo htmlspecialchars(afxInvoiceSeriesPrefix('ico_supplier_invoice_prefix', '9' . date('Y'))); ?>">
                         </div>
                         <div class="col-12">
                             <div class="form-check">
@@ -545,6 +586,9 @@ document.addEventListener('DOMContentLoaded', function() {
     if (invModalEl) {
         invModal = new bootstrap.Modal(invModalEl);
     }
+    // ?edit_invoice=ID (tlačítko Upravit u faktury v detailu zakázky) -> rovnou otevřít úpravu
+    const __editInv = parseInt(new URLSearchParams(location.search).get('edit_invoice') || '0', 10);
+    if (__editInv > 0 && typeof editInvoice === 'function') { setTimeout(function () { editInvoice(__editInv); }, 150); }
 
     // ── vyhledávání klienta (v3.69.0) ───────────────────────────────────────
     // Dřív pole zapínala globální inicializace $('.select2') v main.js — BEZ
@@ -659,7 +703,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 // ať se kvůli tomu nemusí hledat řádek v seznamu
                 // adresu vrací server: ruční e-mail odběratele, jinak e-mail z karty klienta
                 var mailTo = (data.email || document.getElementById('inv_cust_email').value || '').trim();
-                var cislo = (document.getElementById('inv_number').value || '').trim();
+                // číslo ze serveru: při kolizi (dva otevřené formuláře) ho model přidělil nové
+                var cislo = (data.invoice_number || document.getElementById('inv_number').value || '').trim();
                 if (data.id) {
                     var odesilam = false;
                     if (invModal) { invModal.hide(); }   // ať se nekupí dvě okna na sobě
@@ -689,6 +734,24 @@ document.addEventListener('DOMContentLoaded', function() {
 /** Odeslání faktury e-mailem (v3.70.0). Adresa se předvyplní z dokladu nebo
  *  z karty klienta a obsluha ji smí přepsat — u faktury bez klienta v CRM je
  *  ruční adresa jediná cesta, jak se doklad k odběrateli dostane. */
+function remindInvoice(id, defaultTo, number) {
+    var to = window.prompt('Poslat UPOMÍNKU k faktuře ' + number + ' po splatnosti — na e-mail:', defaultTo || '');
+    if (to === null) { return; }
+    to = to.trim();
+    if (to === '') { showAlert('Bez e-mailové adresy upomínku poslat nejde.'); return; }
+    fetch('api/invoice_email.php', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ csrf_token: '<?php echo $_SESSION['csrf_token'] ?? ''; ?>', invoice_id: id, to: to, reminder: 1 })
+    })
+    .then(function (r) { return r.json(); })
+    .then(function (j) {
+        if (j.ok) { showAlert('Upomínka odeslána na <b>' + String(j.to || '').replace(/[<>&"]/g, '') + '</b>.'); setTimeout(function () { location.reload(); }, 1500); }
+        else { showAlert(j.error || j.message || 'Odeslání se nepovedlo.'); }
+    })
+    .catch(function () { showAlert('Síťová chyba — upomínka neodešla.'); });
+}
+
 function emailInvoice(id, defaultTo, number, reloadOnCancel) {
     var konec = function () { if (reloadOnCancel) { location.reload(); } };
     var to = window.prompt('Kam odeslat fakturu ' + (number || ('#' + id)) + '?', defaultTo || '');
@@ -766,8 +829,8 @@ function showNewInvoiceModal() {
     // Návrh čísla z MAXIMA řady s.r.o. (afxNextInvoiceNumber) — dřívější count()+1
     // počítalo VŠECHNY faktury (vč. řady OSVČ a storen) a dělalo díry v řadě
     document.getElementById('inv_number').value = "<?php
-        try { echo e(afxNextInvoiceNumber($pdo, (string)get_setting('acc_invoice_prefix', date('Y')))); }
-        catch (Throwable $e) { echo e(get_setting('acc_invoice_prefix', date('Y')) . str_pad((string)(count($invoices) + 1), 4, '0', STR_PAD_LEFT)); }
+        try { echo e(afxNextInvoiceNumber($pdo, afxInvoiceSeriesPrefix('acc_invoice_prefix', date('Y')))); }
+        catch (Throwable $e) { echo e(afxInvoiceSeriesPrefix('acc_invoice_prefix', date('Y')) . str_pad((string)(count($invoices) + 1), 4, '0', STR_PAD_LEFT)); }
     ?>";
     
     addInvItem();
@@ -916,7 +979,15 @@ function deleteInvoice(id) {
         formData.append('action', 'delete_invoice');
         formData.append('id', id);
         formData.append('csrf_token', '<?php echo $_SESSION['csrf_token'] ?? ''; ?>');
-        fetch('accounting_actions.php', { method: 'POST', body: formData }).then(() => location.reload());
+        // odpověď číst — server smazání odmítá (dobropis, zamčený měsíc, práva) a dřív
+        // se jen tiše obnovila stránka s fakturou pořád v seznamu (v4.1.1)
+        fetch('accounting_actions.php', { method: 'POST', body: formData })
+            .then(r => r.json())
+            .then(data => {
+                if (data && data.success) { location.reload(); }
+                else { showAlert((data && data.error) || 'Fakturu se nepodařilo smazat.'); }
+            })
+            .catch(() => showAlert('Fakturu se nepodařilo smazat.'));
     });
 }
 

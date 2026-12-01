@@ -16,6 +16,11 @@ if (!function_exists('settingsDebugLog')) {
 
 // Processing before header to avoid header already sent
 $is_admin_check = crmCanManageSettings();
+// Pobočkový MANAŽER smí přidávat zaměstnance — jen na SVOU pobočku a jen v rolích
+// bez vedoucích práv (technik, brigádník). Vyšší role zakládá admin/Boss (16.10.2026).
+$is_branch_manager = !$is_admin_check && getCurrentStaffRole() === 'manager';
+$manager_branch_id = $is_branch_manager ? (int)crmStaffBranchIdStrict() : 0;
+$manager_roles     = ['engineer', 'brigadnik'];
 
 if (isset($_POST['set_lang']) && $is_admin_check) {
     if (!validateCsrfToken($_POST['csrf_token'] ?? '')) { die(__('csrf_invalid')); }
@@ -62,6 +67,19 @@ if (isset($_POST['update_company']) && $is_admin_check) {
 }
 
 // ── Push notifikace (APNs) — .p8 klíč + identifikátory pro iOS appku ──
+// Přístup hlasového asistenta Jarvis (api/jarvis.php): prázdný token = rozhraní vypnuté.
+if (isset($_POST['jarvis_token_action']) && $is_admin_check) {
+    if (!validateCsrfToken($_POST['csrf_token'] ?? '')) { die(__('csrf_invalid')); }
+    $jarvisEnable = $_POST['jarvis_token_action'] === 'create';
+    set_setting('jarvis_api_token', $jarvisEnable ? bin2hex(random_bytes(32)) : '');
+    // Token patří profilu, který ho vytvořil: api/jarvis.php pod ním zakázky zakládá.
+    set_setting('jarvis_api_profile', $jarvisEnable ? json_encode(array_intersect_key($_SESSION,
+        array_flip(['user_id', 'username', 'role', 'full_name', 'tech_id', 'branch_id', 'internal_role'])), JSON_UNESCAPED_UNICODE) : '');
+    crmAuditLog('settings.update', ['entity_type' => 'settings', 'summary' => 'Přístup Jarvise: ' . ($jarvisEnable ? 'vytvořen nový token' : 'zrušen')]);
+    header("Location: settings.php?tab=integrations&updated=1");
+    exit;
+}
+
 if (isset($_POST['update_apns']) && $is_admin_check) {
     if (!validateCsrfToken($_POST['csrf_token'] ?? '')) { die(__('csrf_invalid')); }
     set_setting('apns_key_id', trim($_POST['apns_key_id'] ?? ''));
@@ -79,21 +97,10 @@ if (isset($_POST['update_apns']) && $is_admin_check) {
 
 if (isset($_POST['update_integrations']) && $is_admin_check) {
     if (!validateCsrfToken($_POST['csrf_token'] ?? '')) { die(__('csrf_invalid')); }
-    set_setting('tg_bot_token', trim($_POST['tg_bot_token']));
-    set_setting('admin_telegram_id', trim((string)($_POST['admin_telegram_id'] ?? '')));   // přehledy pro admina (users)
-    set_setting('fixer_webhook_url', trim($_POST['fixer_webhook_url'] ?? ''));
-    set_setting('fixer_webhook_secret', trim($_POST['fixer_webhook_secret'] ?? ''));
-    set_setting('fixer_api_token', trim($_POST['fixer_api_token'] ?? ''));
     set_setting('ai_provider', $_POST['ai_provider']);
     set_setting('ai_api_key', trim($_POST['ai_api_key']));
     set_setting('ai_model', $_POST['ai_model']);
     set_setting('ifreeicloud_api_key', trim($_POST['ifreeicloud_api_key'] ?? ''));
-    // SMS brána GoSMS
-    set_setting('gosms_client_id', trim($_POST['gosms_client_id'] ?? ''));
-    if (trim($_POST['gosms_client_secret'] ?? '') !== '') { set_setting('gosms_client_secret', trim($_POST['gosms_client_secret'])); }
-    set_setting('gosms_channel', trim($_POST['gosms_channel'] ?? ''));
-    set_setting('sms_pickup_enabled', isset($_POST['sms_pickup_enabled']) ? '1' : '0');
-    set_setting('gosms_token', '');   // po změně přihlášení vynutit nový token
     set_setting('ifreeicloud_service_id', (string) intval($_POST['ifreeicloud_service_id'] ?? 0));
 
     // ── SMTP (odesílání zakázkových listů klientům e-mailem) ──
@@ -116,17 +123,6 @@ if (isset($_POST['update_integrations']) && $is_admin_check) {
     }
     set_setting('caldav_booking_duration_minutes', (string) max(5, (int)($_POST['caldav_booking_duration_minutes'] ?? 30)));
 
-    if (!empty($_POST['tg_bot_token'])) {
-        $token = trim($_POST['tg_bot_token']);
-        $webhook_url = rtrim((string)get_setting("fixer_webhook_url", "https://admin.applefix.cloud"), "/") . "/tg_webhook.php";
-        $api_url = "https://api.telegram.org/bot" . $token . "/setWebhook?url=" . urlencode($webhook_url) . "&drop_pending_updates=true";
-        $ch = curl_init();
-        curl_setopt($ch, CURLOPT_URL, $api_url);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
-        curl_exec($ch);
-        curl_close($ch);
-    }
     crmAuditLog('settings.update', ['entity_type' => 'settings', 'summary' => 'Změna nastavení — Integrace (API klíče / SMTP / webhooky) — hodnoty se z bezpečnostních důvodů nezaznamenávají']);
     header("Location: settings.php?tab=integrations&updated=1");
     exit;
@@ -169,7 +165,7 @@ if (isset($_POST['update_loyalty']) && $is_admin_check) {
     exit;
 }
 
-if (isset($_POST['add_tech']) && $is_admin_check) {
+if (isset($_POST['add_tech']) && ($is_admin_check || ($is_branch_manager && $manager_branch_id > 0))) {
     settingsDebugLog(['event' => 'add_tech_hit', 'post' => $_POST, 'time' => date('c')]);
     if (!validateCsrfToken($_POST['csrf_token'] ?? '')) { die(__('csrf_invalid')); }
     $name = $_POST['tech_name'];
@@ -178,15 +174,15 @@ if (isset($_POST['add_tech']) && $is_admin_check) {
     $spec = $_POST['tech_spec'];
     $role = $_POST['role'] ?? 'engineer';
     $branch_id = (int)(filter_input(INPUT_POST, 'branch_id', FILTER_VALIDATE_INT) ?: 0);
+    if (!$is_admin_check) {   // manažer: pobočka i role se berou ze serveru, ne z formuláře
+        $branch_id = $manager_branch_id;
+        if (!in_array($role, $manager_roles, true)) { $role = 'engineer'; }
+    }
     // Pobočka je POVINNÁ a musí být platná aktivní pobočka (žádný tichý fallback)
     $__branchOk = false;
     foreach (getBranches() as $__b) { if ((int)$__b['id'] === $branch_id) { $__branchOk = true; break; } }
     if (!$__branchOk) { header("Location: settings.php?tab=staff&error=branch_required"); exit; }
-    $telegramContact = parseTelegramContactInput($_POST['tech_tg'] ?? '');
-    if (!$telegramContact['valid']) {
-        header("Location: settings.php?tab=staff&error=telegram_contact_invalid");
-        exit;
-    }
+    $telegramContact = ['id' => null, 'username' => null, 'valid' => true];   // Telegram bot odstraněn 16.10.2026
     $username = trim($_POST['tech_username'] ?? '');
     $password = $_POST['tech_password'] ?? '';
 
@@ -204,7 +200,9 @@ if (isset($_POST['add_tech']) && $is_admin_check) {
     $stmt->execute([$name, $email, $phone, $spec, $role, $branch_id, $telegramContact['id'], $telegramContact['username'], $username_val, $hashed_password, $pay_by_time_new]);
     crmAuditLog('staff.create', [
         'entity_type' => 'technician', 'entity_id' => (int)$pdo->lastInsertId(), 'entity_label' => $name,
-        'summary' => 'Vytvořen zaměstnanec ' . $name . ' (' . $role . ')' . ($username_val ? ', login @' . $username_val : ''),
+        'summary' => 'Vytvořen zaměstnanec ' . $name . ' (' . $role . ')' . ($username_val ? ', login @' . $username_val : '')
+            . (!$is_admin_check ? ' — přidal manažer pobočky' : ''),
+        'branch_id' => $branch_id,
     ]);
     header("Location: settings.php?tab=staff&tech_added=1");
     exit;
@@ -216,8 +214,18 @@ if (isset($_POST['edit_tech'])) {
     ensurePayByTimeColumn();
     $id = $_POST['tech_id'];
     
+    // Manažer smí upravit zaměstnance SVÉ pobočky v rolích technik/brigádník (ne sebe
+    // touto cestou, ne vedení): jméno, kontakt, login, heslo, role technik↔brigádník,
+    // aktivní/neaktivní. Pobočku, sazbu a práva dál mění jen admin/Boss (16.10.2026).
+    $mgrEdit = false;
+    if ($is_branch_manager && $manager_branch_id > 0 && (int)$id !== (int)($_SESSION['tech_id'] ?? 0)) {
+        $__ck = $pdo->prepare("SELECT role, branch_id FROM technicians WHERE id = ?");
+        $__ck->execute([(int)$id]);
+        $__ckr = $__ck->fetch(PDO::FETCH_ASSOC);
+        $mgrEdit = $__ckr && (int)$__ckr['branch_id'] === $manager_branch_id && in_array((string)$__ckr['role'], $manager_roles, true);
+    }
     // Security check: technicians can only edit themselves
-    if (!$is_admin_check && $id != ($_SESSION['tech_id'] ?? 0)) {
+    if (!$is_admin_check && !$mgrEdit && $id != ($_SESSION['tech_id'] ?? 0)) {
         header("Location: settings.php?tab=staff&error=unauthorized");
         exit;
     }
@@ -235,11 +243,11 @@ if (isset($_POST['edit_tech'])) {
         foreach (getBranches() as $__b) { if ((int)$__b['id'] === $branch_id) { $__branchOk = true; break; } }
         if (!$__branchOk) { header("Location: settings.php?tab=staff&error=branch_required"); exit; }
     }
-    $telegramContact = parseTelegramContactInput($_POST['tech_tg'] ?? '');
-    if (!$telegramContact['valid']) {
-        header("Location: settings.php?tab=staff&error=telegram_contact_invalid");
-        exit;
-    }
+    // Telegram bot odstraněn 16.10.2026 — uložené Telegram údaje se jen nemění
+    $__tgq = $pdo->prepare("SELECT telegram_id, telegram_username FROM technicians WHERE id = ?");
+    $__tgq->execute([(int)$id]);
+    $__tgr = $__tgq->fetch(PDO::FETCH_ASSOC) ?: [];
+    $telegramContact = ['id' => $__tgr['telegram_id'] ?? null, 'username' => $__tgr['telegram_username'] ?? null, 'valid' => true];
     $active = isset($_POST['is_active']) ? 1 : 0;
     $username = trim($_POST['tech_username'] ?? '');
     $password = $_POST['tech_password'] ?? '';
@@ -247,8 +255,21 @@ if (isset($_POST['edit_tech'])) {
     // Odměna z času v systému (brigádník) — smí přepnout jen admin
     $pay_by_time = $is_admin_check ? (isset($_POST['pay_by_time']) ? 1 : 0) : null;
 
+    if ($mgrEdit) {
+        $stmt = $pdo->prepare("SELECT role, branch_id, engineer_rate, telegram_id, telegram_username FROM technicians WHERE id = ?");
+        $stmt->execute([$id]);
+        $current = $stmt->fetch();
+        $branch_id = (int)$current['branch_id'];                       // pobočku nemění
+        $engineer_rate = $current['engineer_rate'];                     // sazbu nemění
+        if (!in_array($role, $manager_roles, true)) { $role = (string)$current['role']; }
+        $pay_by_time = $role === 'brigadnik' ? 1 : null;
+        if (trim((string)$name) === '') { header("Location: settings.php?tab=staff&error=unauthorized"); exit; }
+        if (empty($_POST['tech_tg'])) {
+            $telegramContact = ['id' => $current['telegram_id'] ?? null, 'username' => $current['telegram_username'] ?? null, 'valid' => true];
+        }
+    }
     // Re-verify important fields if NOT admin
-    if (!$is_admin_check) {
+    if (!$is_admin_check && !$mgrEdit) {
         $stmt = $pdo->prepare("SELECT role, branch_id, is_active, username, engineer_rate, name, specialization, email, phone, telegram_id, telegram_username FROM technicians WHERE id = ?");
         $stmt->execute([$id]);
         $current = $stmt->fetch();
@@ -272,7 +293,7 @@ if (isset($_POST['edit_tech'])) {
         }
     }
 
-    if (!empty($username) && $is_admin_check) { // Only admin can change username or check it
+    if (!empty($username) && ($is_admin_check || $mgrEdit)) { // Only admin (or branch manager for own staff) can change username
         $stmt = $pdo->prepare("SELECT id FROM technicians WHERE username = ? AND id != ?");
         $stmt->execute([$username, $id]);
         if ($stmt->fetch()) { header("Location: settings.php?tab=staff&error=username_taken"); exit; }
@@ -311,12 +332,14 @@ if (isset($_POST['edit_tech'])) {
     // (relace jinak drží stará práva 8 hodin, viz crmBumpStaffPermsRev). Jen u
     // admina: neadmin si tu mění pouze vlastní kontakt, role/aktivita se přebírá
     // beze změny a zbytečné razítko by nutilo všechny relace znovu číst práva.
-    if ($is_admin_check) {
+    if ($is_admin_check || $mgrEdit) {
         crmBumpStaffPermsRev();
     }
     crmAuditLog('staff.update', [
         'entity_type' => 'technician', 'entity_id' => (int)$id, 'entity_label' => $name,
-        'summary' => 'Upraven zaměstnanec ' . $name . ' (role: ' . $role . ', ' . ($active ? 'aktivní' : 'neaktivní') . ')',
+        'summary' => 'Upraven zaměstnanec ' . $name . ' (role: ' . $role . ', ' . ($active ? 'aktivní' : 'neaktivní') . ')'
+            . ($mgrEdit ? ' — upravil manažer pobočky' : ''),
+        'branch_id' => (int)$branch_id,
     ]);
     settingsDebugLog([
         'event' => 'edit_tech_saved',
@@ -343,6 +366,9 @@ if (isset($_POST['delete_tech']) && $is_admin_check) {
     try { $ns = $pdo->prepare("SELECT name FROM technicians WHERE id = ?"); $ns->execute([$_POST['delete_tech']]); $__tn = (string)$ns->fetchColumn(); } catch (Throwable $e) {}
     $stmt = $pdo->prepare("DELETE FROM technicians WHERE id = ?");
     $stmt->execute([$_POST['delete_tech']]);
+    // jeho telefony už nesmí dostávat notifikace (nesou jména zákazníků)
+    require_once __DIR__ . '/includes/push.php';
+    pushForgetStaff($pdo, 'tech:' . (int)$_POST['delete_tech']);
     // smazaný zaměstnanec nesmí dál pracovat ve své otevřené relaci
     crmBumpStaffPermsRev();
     crmAuditLog('staff.delete', [
@@ -461,6 +487,8 @@ if (isset($_POST['delete_admin']) && $is_admin_check) {
         header("Location: settings.php?tab=admins&error=admin_self_delete"); exit;
     }
     $pdo->prepare("DELETE FROM users WHERE id = ?")->execute([$delId]);
+    require_once __DIR__ . '/includes/push.php';
+    pushForgetStaff($pdo, 'user:' . $delId);
     // smazaný administrátor musí přijít o relaci hned, ne až za 8 hodin
     crmBumpStaffPermsRev();
     crmAuditLog('admin.delete', [
@@ -576,7 +604,7 @@ if (isset($__sysMerge[$active_tab])) {
     if (!isset($_GET['sub'])) { $_GET['sub'] = $__sysMerge[$active_tab]; }
     $active_tab = 'system';
 }
-// Pod-sekce Systému a kdo je smí: Integrace/Databáze jen admin, Aktualizace i vedení.
+// Pod-sekce Systému a kdo je smí: Integrace/Databáze jen admin, Aktualizace všichni zaměstnanci (v4.3.6).
 $sys_subs_allowed = [];
 if ($is_admin_user) { $sys_subs_allowed[] = 'integrace'; $sys_subs_allowed[] = 'databaze'; }
 if (crmCanRunUpdates()) { $sys_subs_allowed[] = 'aktualizace'; }
@@ -595,13 +623,24 @@ $sysSubnav = function (string $cur) use ($sys_subs_allowed) {
         $isActive = ($cur === $key);
         echo '<li class="nav-item"><a class="nav-link ' . ($isActive ? 'active' : 'text-white-75')
            . '" href="?tab=system&sub=' . $key . '"><i class="fas ' . $it[0] . ' me-2"></i>'
-           . htmlspecialchars($it[1]) . '</a></li>';
+           . htmlspecialchars($it[1])
+           // vykřičník i na podzáložce Aktualizace — ať je uvnitř Systému vidět, PROČ svítí záložka
+           . ($key === 'aktualizace' ? ' <span class="update-badge-wrap" hidden><span class="badge bg-warning text-dark ms-1 update-badge-sub">!</span></span>' : '')
+           . '</a></li>';
     }
     // Třídění pošty má vlastní stránku (trideni-posty.php) — jen odkaz, admin-only
     if (in_array('integrace', $sys_subs_allowed, true)) {
         echo '<li class="nav-item"><a class="nav-link text-white-75" href="trideni-posty.php"><i class="fas fa-envelope-open-text me-2"></i>Třídění pošty</a></li>';
     }
     echo '</ul>';
+    // Proužek „nová verze k dispozici" na každé podzáložce Systému (plní JS po kontrole
+    // aktualizací) — vykřičník na záložce svítí JEN když je na GitHubu novější verze;
+    // dřív ale uvnitř Systému nic neřeklo proč, a vypadalo to, že svítí pořád (3. 11. 2026).
+    if ($cur !== 'aktualizace') {
+        echo '<div class="alert alert-warning border-0 bg-warning bg-opacity-10 small py-2 px-3 mb-4 update-banner-sys" style="display:none;">'
+           . '<i class="fas fa-arrow-circle-up me-2 text-warning"></i><span class="update-banner-text"></span> '
+           . '<a href="?tab=system&sub=aktualizace" class="fw-semibold ms-1">Otevřít Aktualizace →</a></div>';
+    }
 };
 
 // Uvítací zvuky při přihlášení (admin)
@@ -630,8 +669,8 @@ if (isset($_POST['delete_greeting']) && crmCanManageSettings()) {
 
 // Security for technicians
 if (!$is_admin_user) {
-    // Systém smí manažer/Boss jen kvůli Aktualizacím; jinak je celý admin-only.
-    $__blocked = in_array($active_tab, ['company', 'loyalty', 'banka'], true)
+    // Systém smí ostatní jen kvůli Aktualizacím (všichni zaměstnanci, v4.3.6); jinak je celý admin-only.
+    $__blocked = in_array($active_tab, ['company', 'loyalty', 'banka', 'dodavatele'], true)
         || ($active_tab === 'admins' && !hasPermission('manage_passwords'))   // „Správa hesel" (dřív se právo uložilo, ale záložka zůstala zavřená)
         || ($active_tab === 'system' && !crmCanRunUpdates());
     if ($__blocked) { $active_tab = 'staff'; }
@@ -678,6 +717,9 @@ require_once 'includes/header.php';
         <li class="nav-item">
             <a class="nav-link <?php echo $active_tab == 'banka' ? 'active' : 'text-white-75'; ?>" href="?tab=banka"><i class="fas fa-building-columns me-2"></i>Banka</a>
         </li>
+        <li class="nav-item">
+            <a class="nav-link <?php echo $active_tab == 'dodavatele' ? 'active' : 'text-white-75'; ?>" href="?tab=dodavatele"><i class="fas fa-truck-field me-2"></i>Dodavatelé</a>
+        </li>
         <?php endif; ?>
         <?php /* Uzávěrka období vidí i ÚČETNÍ — proto MIMO blok $is_admin_user. */ ?>
         <?php if (crmCanAccountingRead()): ?>
@@ -696,10 +738,10 @@ require_once 'includes/header.php';
             <a class="nav-link <?php echo $active_tab == 'admins' ? 'active' : 'text-white-75'; ?>" href="?tab=admins"><i class="fas fa-user-shield me-2"></i><?php echo __('admin_tab'); ?></a>
         </li>
         <?php endif; ?>
-        <?php /* Systém = Integrace + Databáze + Aktualizace. Admin vidí vše; manažer/Boss jen kvůli Aktualizacím. */ ?>
+        <?php /* Systém = Integrace + Databáze + Aktualizace. Admin vidí vše; ostatní zaměstnanci jen Aktualizace. */ ?>
         <?php if ($is_admin_user || crmCanRunUpdates()): ?>
         <li class="nav-item">
-            <a class="nav-link <?php echo $active_tab == 'system' ? 'active' : 'text-white-75'; ?>" href="?tab=system" id="updatesNavLink"><i class="fas fa-server me-2"></i><?php echo __('system_tab'); ?> <span id="updateBadgeNav" class="badge bg-warning text-dark ms-1" style="display:none;">!</span></a>
+            <a class="nav-link <?php echo $active_tab == 'system' ? 'active' : 'text-white-75'; ?>" href="?tab=system" id="updatesNavLink"><i class="fas fa-server me-2"></i><?php echo __('system_tab'); ?> <span class="update-badge-wrap" hidden><span id="updateBadgeNav" class="badge bg-warning text-dark ms-1" title="">!</span></span></a>
         </li>
         <?php endif; ?>
     </ul>
@@ -787,6 +829,28 @@ require_once 'includes/header.php';
         <!-- SYSTÉM › INTEGRACE -->
         <div class="tab-pane fade <?php echo ($active_tab == 'system' && $sys_sub == 'integrace' && $is_admin_user) ? 'show active' : ''; ?>">
             <?php $sysSubnav('integrace'); ?>
+                <div class="glass-panel p-3 border-secondary mb-4">
+                    <?php $jarvisToken = (string)get_setting('jarvis_api_token', ''); ?>
+                    <h5 class="mb-2 text-warning"><i class="fas fa-microphone me-2"></i>Hlasový asistent Jarvis</h5>
+                    <div class="small text-white-75 mb-2">Jarvis vám umožní zakládat klienty a zakázky hlasem. Nemá vlastní účet: vše dělá pod profilem, který token vytvořil. Token vložte do Jarvise (Nastavení → CRM) a nikomu ho neposílejte. Nový token ten starý zneplatní.</div>
+                    <?php $jarvisProfile = json_decode((string)get_setting('jarvis_api_profile', ''), true); ?>
+                    <?php if ($jarvisToken !== '' && is_array($jarvisProfile)): ?>
+                    <div class="small text-white-75 mb-2">Zakázky se zakládají na profil: <strong><?php echo e(($jarvisProfile['full_name'] ?? '') ?: ($jarvisProfile['username'] ?? '')); ?></strong></div>
+                    <?php endif; ?>
+                    <?php if ($jarvisToken !== ''): ?>
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-4"><label class="form-label small text-white-75">Adresa CRM</label><input type="text" class="form-control" readonly onclick="this.select()" value="https://admin.applefix.cloud"></div>
+                        <div class="col-md-8"><label class="form-label small text-white-75">Token</label><input type="text" class="form-control" readonly onclick="this.select()" value="<?php echo e($jarvisToken); ?>"></div>
+                    </div>
+                    <?php endif; ?>
+                    <form method="POST" class="d-flex gap-2">
+                        <?php echo csrfField(); ?>
+                        <button type="submit" name="jarvis_token_action" value="create" class="btn btn-sm btn-primary"><?php echo $jarvisToken !== '' ? 'Vytvořit nový token' : 'Povolit Jarvise a vytvořit token'; ?></button>
+                        <?php if ($jarvisToken !== ''): ?>
+                        <button type="submit" name="jarvis_token_action" value="revoke" class="btn btn-sm btn-outline-danger">Zrušit přístup</button>
+                        <?php endif; ?>
+                    </form>
+                </div>
             <form method="POST">
                 <?php echo csrfField(); ?>
                 <div class="row g-4 settings-integrations-row">
@@ -801,39 +865,7 @@ require_once 'includes/header.php';
                             <div class="small text-white-50 mt-2">Parametry: <code>?in_stock=1</code> (jen skladem) · <code>&amp;updated_since=2026-07-20T00:00:00</code> (inkrementální sync) · <code>&amp;code=…</code> · <code>&amp;limit=&amp;offset=</code>. Ceny jsou s DPH; použité zboží má <code>vat_margin_scheme_90=true</code> (režim §90 — e-shop nevyčísluje DPH). Fotka v poli <code>image</code>, kompletní data v <code>attributes</code>.</div>
                         </div>
                     </div>
-                    <div class="col-md-6 border-end border-secondary">
-                        <h5 class="mb-3 text-info"><i class="fab fa-telegram-plane me-2"></i>Telegram Bot</h5>
-                        <div class="mb-3">
-                            <label class="form-label small text-white-75">API Bot Token</label>
-                            <input type="password" name="tg_bot_token" class="form-control" value="<?php echo htmlspecialchars(get_setting('tg_bot_token')); ?>">
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label small text-white-75">Telegram administrátora (přehledové notifikace)</label>
-                            <input type="text" name="admin_telegram_id" class="form-control" value="<?php echo htmlspecialchars((string)get_setting('admin_telegram_id', '')); ?>" placeholder="chat ID, např. 123456789">
-                            <div class="form-text small text-white-50">Administrátor není v tabulce zaměstnanců, proto se jeho Telegram nastavuje tady. Prázdné = přehledy admin nedostává.</div>
-                        </div>
-                        <div class="row g-2 mb-3">
-                            <div class="col-12"><label class="form-label small text-white-75">Fixer webhook URL</label><input type="text" name="fixer_webhook_url" class="form-control" value="<?php echo htmlspecialchars(get_setting('fixer_webhook_url', '')); ?>" placeholder="https://your-domain.com"></div>
-                            <div class="col-12"><label class="form-label small text-white-75">Fixer webhook secret</label><input type="text" name="fixer_webhook_secret" class="form-control" value="<?php echo htmlspecialchars(get_setting('fixer_webhook_secret', '')); ?>" placeholder="random-secret"></div>
-                            <div class="col-12"><label class="form-label small text-white-75">Fixer API token</label><input type="text" name="fixer_api_token" class="form-control" value="<?php echo htmlspecialchars(get_setting('fixer_api_token', '')); ?>" placeholder="another-random-secret"></div>
-                        </div>
-                        <div class="glass-panel webhook-status-panel p-3 border-secondary mb-3">
-                            <h6 class="small fw-bold mb-2 text-white"><?php echo __('webhook_status'); ?></h6>
-                            <?php 
-                            $current_token = get_setting('tg_bot_token');
-                            if (!empty($current_token)) {
-                                $api_url = "https://api.telegram.org/bot" . $current_token . "/getWebhookInfo";
-                                $ch = curl_init(); curl_setopt($ch, CURLOPT_URL, $api_url); curl_setopt($ch, CURLOPT_RETURNTRANSFER, true); curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true); $webhook_info = curl_exec($ch); curl_close($ch);
-                                $info = json_decode($webhook_info, true);
-                                if ($info && $info['ok']) {
-                                    $url = $info['result']['url'] ?: __('not_set');
-                                    echo '<div class="small text-break text-white-75"><strong>URL:</strong> ' . htmlspecialchars($url) . '</div>';
-                                } else { echo '<div class="small text-danger">'.__('token_invalid').'</div>'; }
-                            } else { echo '<div class="small text-muted">'.__('token_not_set').'</div>'; }
-                            ?>
-                        </div>
-                    </div>
-                    <div class="col-md-6">
+                    <div class="col-12">
                         <h5 class="mb-3 text-primary"><i class="fas fa-robot me-2"></i><?php echo __('ai_integration'); ?></h5>
                         <div class="mb-3">
                             <label class="form-label small text-white-75"><?php echo __('provider'); ?></label>
@@ -858,44 +890,6 @@ require_once 'includes/header.php';
                             <input type="number" name="ifreeicloud_service_id" class="form-control" value="<?php echo htmlspecialchars(get_setting_with_fallback('ifreeicloud_service_id', (string) IFREEICLOUD_SERVICE_ID_FALLBACK, 'IFREEICLOUD_SERVICE_ID')); ?>" min="0" step="1">
                             <div class="form-text small text-white-75 mt-2"><?php echo __('service_id_hint'); ?></div>
 
-                            <hr class="border-secondary my-4">
-                            <h6 class="small fw-bold text-info mb-3"><i class="fas fa-comment-sms me-2"></i>SMS brána GoSMS.cz</h6>
-                            <div class="row g-3">
-                                <div class="col-md-4">
-                                    <label class="form-label small text-white-75">Client ID</label>
-                                    <input type="text" name="gosms_client_id" class="form-control" value="<?php echo htmlspecialchars(get_setting('gosms_client_id', '')); ?>" placeholder="z GoSMS → Můj účet → API">
-                                </div>
-                                <div class="col-md-4">
-                                    <label class="form-label small text-white-75">Client Secret</label>
-                                    <input type="password" name="gosms_client_secret" class="form-control" value="" placeholder="<?php echo get_setting('gosms_client_secret', '') !== '' ? '••••••• (uloženo — vyplň jen při změně)' : 'client secret'; ?>">
-                                </div>
-                                <div class="col-md-4">
-                                    <label class="form-label small text-white-75">Kanál (číslo)</label>
-                                    <input type="number" name="gosms_channel" class="form-control" value="<?php echo htmlspecialchars(get_setting('gosms_channel', '')); ?>" placeholder="ID kanálu z GoSMS">
-                                </div>
-                                <div class="col-12">
-                                    <div class="form-check form-switch">
-                                        <input class="form-check-input" type="checkbox" name="sms_pickup_enabled" id="smsPickupEnabled" <?php echo get_setting('sms_pickup_enabled', '0') === '1' ? 'checked' : ''; ?>>
-                                        <label class="form-check-label" for="smsPickupEnabled">Posílat klientům SMS, když je zakázka <b>připravena k vyzvednutí</b> <span class="text-white-50 small">(v jazyce klienta, každé zakázce jen jednou)</span></label>
-                                    </div>
-                                </div>
-                                <div class="col-12 d-flex gap-2 align-items-center">
-                                    <input type="text" id="smsTestNumber" class="form-control" style="max-width:220px;" placeholder="+420777123456">
-                                    <button type="button" class="btn btn-outline-info" onclick="afxSmsTest()"><i class="fas fa-paper-plane me-1"></i>Poslat testovací SMS</button>
-                                    <span id="smsTestResult" class="small text-white-75"></span>
-                                </div>
-                            </div>
-                            <script>
-                            function afxSmsTest() {
-                                var n = document.getElementById('smsTestNumber').value.trim();
-                                var out = document.getElementById('smsTestResult');
-                                if (!n) { out.textContent = 'Zadej číslo.'; return; }
-                                out.textContent = 'Odesílám…';
-                                $.post('api/sms_test.php', { phone: n }, function (r) {
-                                    out.textContent = r.success ? '✓ Odesláno — zkontroluj telefon.' : ('✗ ' + (r.message || 'Chyba'));
-                                }, 'json').fail(function () { out.textContent = '✗ Chyba spojení'; });
-                            }
-                            </script>
                         </div>
                         <div class="form-text small text-white-75"><?php echo __('ai_hint'); ?></div>
                     </div>
@@ -1301,6 +1295,13 @@ require_once 'includes/header.php';
         </div>
 
         <!-- VĚRNOSTNÍ KARTA TAB -->
+        <!-- DODAVATELÉ: ceny dodavatelů + denní synchronizace katalogů (v4.0.1, přesunuto z Nákupů) -->
+        <?php if ($is_admin_user && $active_tab == 'dodavatele'): ?>
+        <div class="tab-pane fade show active">
+            <?php require_once __DIR__ . '/includes/catalog_sync.php'; require __DIR__ . '/includes/partials/supplier_pricing.php'; ?>
+        </div>
+        <?php endif; ?>
+
         <div class="tab-pane fade <?php echo $active_tab == 'loyalty' ? 'show active' : ''; ?>">
             <?php
                 $lc = crmLoyaltyConfig();
@@ -1414,16 +1415,20 @@ require_once 'includes/header.php';
         <div class="tab-pane fade <?php echo $active_tab == 'staff' ? 'show active' : ''; ?>">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <h5 class="mb-0"><?php echo __('staff_and_techs'); ?></h5>
-                <?php if ($is_admin_user): ?>
+                <?php if ($is_admin_user || ($is_branch_manager && $manager_branch_id > 0)): ?>
                     <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#addTechModal"><i class="fas fa-plus me-1"></i> <?php echo __('add_btn'); ?></button>
                 <?php endif; ?>
             </div>
             <div class="table-responsive">
                 <table class="table table-dark table-hover align-middle border-secondary">
-                    <thead class="table-dark"><tr><th><?php echo __('name_col'); ?></th><th><?php echo __('login_col'); ?></th><th><?php echo __('role_col'); ?></th><th>Pobočka</th><th><?php echo __('spec_col'); ?></th><th>Telegram</th><th><?php echo __('status_col'); ?></th><th class="text-end"><?php echo __('actions_col'); ?></th></tr></thead>
+                    <thead class="table-dark"><tr><th><?php echo __('name_col'); ?></th><th><?php echo __('login_col'); ?></th><th><?php echo __('role_col'); ?></th><th>Pobočka</th><th><?php echo __('spec_col'); ?></th><th><?php echo __('status_col'); ?></th><th class="text-end"><?php echo __('actions_col'); ?></th></tr></thead>
                     <tbody>
                         <?php 
-                        $techs_query = $can_view_all_staff ? "SELECT * FROM technicians ORDER BY name ASC" : "SELECT * FROM technicians WHERE id = " . intval($_SESSION['tech_id'] ?? 0);
+                        $techs_query = $can_view_all_staff ? "SELECT * FROM technicians ORDER BY name ASC"
+                            // manažer vidí lidi své pobočky (i ty, které právě přidal)
+                            : ($is_branch_manager && $manager_branch_id > 0
+                                ? "SELECT * FROM technicians WHERE branch_id = " . (int)$manager_branch_id . " OR id = " . intval($_SESSION['tech_id'] ?? 0) . " ORDER BY name ASC"
+                                : "SELECT * FROM technicians WHERE id = " . intval($_SESSION['tech_id'] ?? 0));
                         $techs = $pdo->query($techs_query)->fetchAll();
                         // Admin účty (Správa administrátorů) mají přednost před rolí na kartě
                         // zaměstnance — jinak povýšený admin dál svítil jako Manažer/Technik.
@@ -1455,21 +1460,17 @@ require_once 'includes/header.php';
                             </td>
                             <td><span class="badge bg-dark border border-secondary"><i class="fas fa-store me-1"></i><?php echo e(getBranchLabel((int)($t['branch_id'] ?? 0))); ?></span></td>
                             <td><span class="badge glass-panel text-white border-secondary"><?php echo htmlspecialchars($t['specialization']); ?></span></td>
-                            <td>
-                                <?php if (!empty($t['telegram_id'])): ?>
-                                    <code class="small"><?php echo htmlspecialchars($t['telegram_id']); ?></code>
-                                    <button class="btn btn-link btn-sm p-0 ms-1 text-info" title="<?php echo __('test_notification'); ?>" onclick="testTechTG(<?php echo $t['id']; ?>)"><i class="fab fa-telegram-plane"></i></button>
-                                <?php else: ?>
-                                    <span class="text-muted small"><?php echo __('not_linked'); ?></span>
-                                <?php endif; ?>
-                            </td>
                             <td><?php echo ($t['is_active'] ?? 1) ? '<span class="badge bg-success">'.__('active_status').'</span>' : '<span class="badge bg-secondary">'.__('inactive_status').'</span>'; ?></td>
                             <td class="text-end">
                                 <div class="btn-group btn-group-sm">
                                     <?php if ($is_admin_user): ?>
                                         <button class="btn btn-outline-warning" data-bs-toggle="modal" data-bs-target="#permModal<?php echo $t['id']; ?>"><i class="fas fa-shield-alt"></i></button>
                                     <?php endif; ?>
-                                    <?php if ($is_admin_user || (int)$t['id'] === (int)($_SESSION['tech_id'] ?? 0)): ?>
+                                    <?php
+                                    // manažer upraví lidi své pobočky v rolích technik/brigádník
+                                    $__mgrRow = $is_branch_manager && $manager_branch_id > 0 && (int)($t['branch_id'] ?? 0) === $manager_branch_id
+                                        && in_array((string)($t['role'] ?? ''), $manager_roles, true) && (int)$t['id'] !== (int)($_SESSION['tech_id'] ?? 0);
+                                    if ($is_admin_user || $__mgrRow || (int)$t['id'] === (int)($_SESSION['tech_id'] ?? 0)): ?>
                                         <button class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editTechModal<?php echo $t['id']; ?>"><i class="fas fa-edit"></i></button>
                                     <?php endif; ?>
                                     <?php if ($is_admin_user): ?>
@@ -1625,6 +1626,7 @@ require_once 'includes/header.php';
                     <div class="overflow-auto border-secondary glass-panel p-2" style="max-height: 480px; font-family: monospace; font-size: 0.75rem;">
                         <?php
                         try {
+                            if (function_exists('afxEnsureSystemErrorsTable')) { afxEnsureSystemErrorsTable(); }
                             $errors = $pdo->query("SELECT * FROM system_errors ORDER BY created_at DESC LIMIT 50")->fetchAll();
                         } catch (Exception $e) {
                             $errors = [];
@@ -1633,6 +1635,9 @@ require_once 'includes/header.php';
                         foreach ($errors as $err): ?>
                             <div class="text-white border-bottom border-secondary mb-1 pb-1">
                                 <span class="text-danger">[<?php echo $err['created_at']; ?>]</span> <strong><?php echo htmlspecialchars($err['error_type']); ?>:</strong> <?php echo htmlspecialchars($err['message']); ?>
+                                <?php if (!empty($err['details'])): ?>
+                                    <div class="text-white-50 ps-3" style="white-space: pre-wrap; word-break: break-word;"><?php echo htmlspecialchars(mb_substr((string)$err['details'], 0, 400)); ?></div>
+                                <?php endif; ?>
                             </div>
                         <?php endforeach; ?>
                     </div>
@@ -1665,7 +1670,7 @@ require_once 'includes/header.php';
                 Uzavřený měsíc znamená, že <strong>doklady s datem v tomto měsíci už nejde měnit</strong> —
                 faktury, platby, doklady kasy ani pohyby hotovosti. Zavírá se až po odevzdání přiznání,
                 aby se čísla v CRM nerozešla s tím, co je odevzdané na úřadě.
-                Uzavřít smí vedení i účetní, <strong>odemknout jen administrátor</strong> a každé odemčení jde do historie.
+                Uzavřít smí vedení i účetní, <strong>odemknout jen administrátor nebo Boss</strong> a každé odemčení jde do historie.
                 <span class="ms-2"><a href="ucetni_sestavy.php" class="link-info"><i class="fas fa-file-lines me-1"></i>Podklady pro účetní (sestavy za období)</a></span>
             </div>
 
@@ -1724,7 +1729,7 @@ require_once 'includes/header.php';
                                         </button>
                                     </form>
                                 <?php elseif ($row): ?>
-                                    <span class="text-white-50 small">odemkne jen administrátor</span>
+                                    <span class="text-white-50 small">odemkne jen administrátor nebo Boss</span>
                                 <?php elseif (!$isFuture && $canLock): ?>
                                     <form method="POST" class="d-inline d-flex gap-2 justify-content-end">
                                         <?php echo csrfField(); ?>
@@ -2683,7 +2688,7 @@ require_once 'includes/header.php';
             <?php endif; ?>
         </div>
 
-        <!-- SYSTÉM › AKTUALIZACE — vedení (admin, manažer, Boss) -->
+        <!-- SYSTÉM › AKTUALIZACE — všichni zaměstnanci (v4.3.6) -->
         <?php if (crmCanRunUpdates()): ?>
         <div class="tab-pane fade <?php echo ($active_tab == 'system' && $sys_sub == 'aktualizace') ? 'show active' : ''; ?>">
             <?php $sysSubnav('aktualizace'); ?>
@@ -2732,10 +2737,8 @@ require_once 'includes/header.php';
                                 <div class="glass-panel p-3 text-center border-secondary h-100">
                                     <div class="text-white-75 small"><?php echo __('current_version'); ?></div>
                                     <div class="h4 text-white mb-1" id="localVersion">Verze <?php echo e(crmAppVersion()); ?></div>
-                                    <?php if (!empty($gitInfo['local_date'])): ?>
-                                        <div class="small text-white-75"><i class="far fa-calendar-check me-1 text-info"></i><?php echo e(crmCzechDateTime((string)$gitInfo['local_date'])); ?></div>
-                                    <?php endif; ?>
-                                    <div class="text-muted mt-1" style="font-size:.72rem;" title="technické označení sestavení">
+                                    <div class="small text-white-75" id="localDate"><?php if (!empty($gitInfo['local_date'])): ?><i class="far fa-calendar-check me-1 text-info"></i><?php echo e(crmCzechDateTime((string)$gitInfo['local_date'])); ?><?php endif; ?></div>
+                                    <div class="text-muted mt-1" style="font-size:.72rem;" title="technické označení sestavení" id="localBuild">
                                         <?php echo htmlspecialchars(trim($branchLabel . ' @ ' . $localShort)); ?> · <?php echo !empty($gitInfo['dirty']) ? 'dirty' : 'clean'; ?>
                                     </div>
                                 </div>
@@ -2932,11 +2935,13 @@ require_once 'includes/header.php';
                     <select name="role" class="form-select">
                         <option value="engineer"><?php echo __('role_engineer'); ?></option>
                         <option value="brigadnik">Brigádník</option>
+                        <?php if ($is_admin_user): /* manažer zakládá jen technika/brigádníka */ ?>
                         <option value="manager"><?php echo __('role_manager'); ?></option>
                         <?php /* Účetní = neprovozní role, do zakázek ani skladu se nedostane (viz accounting_role.php) */ ?>
                         <option value="accountant">Účetní</option>
                         <option value="boss">Boss</option>
                         <option value="admin"><?php echo __('role_admin'); ?></option>
+                        <?php endif; ?>
                     </select>
                 </div>
                 <div class="col-md-6 mb-3">
@@ -2945,19 +2950,20 @@ require_once 'includes/header.php';
                 </div>
                 <div class="col-md-12 mb-3">
                     <label class="form-label"><i class="fas fa-store me-1"></i>Pobočka</label>
+                    <?php if ($is_admin_user): ?>
                     <select name="branch_id" class="form-select" required>
                         <?php $__defB = (int)getDefaultBranchId(); foreach ($branches_settings as $branch): ?>
                             <option value="<?php echo (int)$branch['id']; ?>" <?php echo (int)$branch['id'] === $__defB ? 'selected' : ''; ?>><?php echo e($branch['name']); ?></option>
                         <?php endforeach; ?>
                     </select>
+                    <?php else: /* manažer: vždy jeho pobočka (server ji stejně vynutí) */ ?>
+                    <?php $__mb = ''; foreach ($branches_settings as $branch) { if ((int)$branch['id'] === (int)$manager_branch_id) { $__mb = (string)$branch['name']; } } ?>
+                    <input type="hidden" name="branch_id" value="<?php echo (int)$manager_branch_id; ?>">
+                    <div class="form-control bg-dark bg-opacity-25 border-secondary text-white"><?php echo e($__mb ?: ('#' . (int)$manager_branch_id)); ?></div>
+                    <?php endif; ?>
                 </div>
             </div>
             <div class="row"><div class="col-md-6 mb-3"><label class="form-label"><?php echo __('email'); ?></label><input type="email" name="tech_email" class="form-control"></div><div class="col-md-6 mb-3"><label class="form-label"><?php echo __('phone_label'); ?></label><input type="text" name="tech_phone" class="form-control"></div></div>
-            <div class="mb-3">
-                <label class="form-label">Telegram ID nebo @username</label>
-                <input type="text" name="tech_tg" class="form-control" value="" placeholder="<?php echo __('tg_placeholder'); ?>">
-                <div class="form-text small"><?php echo __('tech_tg_hint'); ?></div>
-            </div>
             <hr><h6 class="mb-3"><?php echo __('system_access_header'); ?></h6>
             <div class="row"><div class="col-md-6 mb-3"><label class="form-label"><?php echo __('login_col'); ?></label><input type="text" name="tech_username" class="form-control"></div><div class="col-md-6 mb-3"><label class="form-label"><?php echo __('password_btn'); ?></label><input type="password" name="tech_password" class="form-control"></div></div>
         </div>
@@ -2972,8 +2978,11 @@ require_once 'includes/header.php';
         <input type="hidden" name="edit_tech" value="1">
         <input type="hidden" name="tech_id" value="<?php echo $t['id']; ?>">
         <div class="modal-header border-secondary"><h5 class="modal-title"><?php echo __('edit_title'); ?><?php echo htmlspecialchars($t['name']); ?></h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+        <?php $__mgrRow = $is_branch_manager && $manager_branch_id > 0 && (int)($t['branch_id'] ?? 0) === $manager_branch_id
+            && in_array((string)($t['role'] ?? ''), $manager_roles, true) && (int)$t['id'] !== (int)($_SESSION['tech_id'] ?? 0);
+            $__basic = $is_admin_user || $__mgrRow;   /* manažer: jméno, specializace, login, aktivita */ ?>
         <div class="modal-body">
-            <?php if ($is_admin_user): ?>
+            <?php if ($__basic): ?>
             <div class="mb-3">
                 <label class="form-label"><?php echo __('full_name_label'); ?></label>
                 <input type="text" name="tech_name" class="form-control" value="<?php echo htmlspecialchars($t['name']); ?>" required>
@@ -2993,6 +3002,11 @@ require_once 'includes/header.php';
                         <option value="boss" <?php echo ($t['role'] ?? 'engineer') == 'boss' ? 'selected' : ''; ?>>Boss</option>
                         <option value="admin" <?php echo ($t['role'] ?? 'engineer') == 'admin' ? 'selected' : ''; ?>><?php echo __('role_admin'); ?></option>
                     </select>
+                    <?php elseif ($__mgrRow): ?>
+                    <select name="role" class="form-select">
+                        <option value="engineer" <?php echo ($t['role'] ?? 'engineer') == 'engineer' ? 'selected' : ''; ?>><?php echo __('role_engineer'); ?></option>
+                        <option value="brigadnik" <?php echo ($t['role'] ?? 'engineer') == 'brigadnik' ? 'selected' : ''; ?>>Brigádník</option>
+                    </select>
                     <?php else: ?>
                         <div class="form-control bg-dark bg-opacity-25 border-secondary text-white"><?php echo ($t['role'] ?? 'engineer') == 'admin' ? __('role_admin') : (($t['role'] ?? 'engineer') == 'boss' ? 'Boss' : (($t['role'] ?? 'engineer') == 'accountant' ? 'Účetní' : (($t['role'] ?? 'engineer') == 'manager' ? __('role_manager') : (($t['role'] ?? 'engineer') == 'brigadnik' ? 'Brigádník' : __('role_engineer'))))); ?></div>
                         <input type="hidden" name="role" value="<?php echo htmlspecialchars($t['role'] ?? 'engineer'); ?>">
@@ -3000,7 +3014,7 @@ require_once 'includes/header.php';
                 </div>
                 <div class="col-md-6 mb-3">
                     <label class="form-label"><?php echo __('spec_col'); ?></label>
-                    <?php if ($is_admin_user): ?>
+                    <?php if ($__basic): ?>
                         <input type="text" name="tech_spec" class="form-control" value="<?php echo htmlspecialchars($t['specialization'] ?? ''); ?>">
                     <?php else: ?>
                         <div class="form-control bg-dark bg-opacity-25 border-secondary text-white"><?php echo htmlspecialchars($t['specialization'] ?? ''); ?></div>
@@ -3037,7 +3051,7 @@ require_once 'includes/header.php';
             </div>
             <div class="mb-3">
                 <label class="form-label"><?php echo __('login_col'); ?></label>
-                <?php if ($is_admin_user): ?>
+                <?php if ($__basic): ?>
                     <input type="text" name="tech_username" class="form-control" value="<?php echo htmlspecialchars($t['username'] ?? ''); ?>">
                 <?php else: ?>
                     <div class="form-control bg-dark bg-opacity-25 border-secondary text-white"><?php echo htmlspecialchars($t['username'] ?? ''); ?></div>
@@ -3054,16 +3068,6 @@ require_once 'includes/header.php';
                     <input type="text" name="tech_phone" class="form-control" value="<?php echo htmlspecialchars($t['phone'] ?? ''); ?>">
                 </div>
             </div>
-            <div class="mb-3">
-                <label class="form-label">Telegram ID nebo @username</label>
-                <div class="input-group">
-                    <input type="text" name="tech_tg" class="form-control" value="<?php echo htmlspecialchars(telegramContactDisplayValue($t['telegram_id'] ?? '', $t['telegram_username'] ?? '')); ?>" placeholder="123456789 nebo @uzivatel">
-                    <?php if ($is_admin_user): ?>
-                    <button class="btn btn-outline-info" type="button" onclick="testTechTG(<?php echo $t['id']; ?>)"><i class="fab fa-telegram-plane"></i></button>
-                    <?php endif; ?>
-                </div>
-                <div class="form-text small"><?php echo __('tg_notification_hint'); ?></div>
-            </div>
             <div class="mb-3"><label class="form-label"><?php echo __('new_password_label'); ?></label><input type="password" name="tech_password" class="form-control" placeholder="<?php echo __('password_placeholder'); ?>"></div>
             <?php if ($is_admin_user): ?>
             <div class="mb-3">
@@ -3079,6 +3083,9 @@ require_once 'includes/header.php';
                 <label class="form-check-label" for="payByTime<?php echo $t['id']; ?>">Odměna z času v systému <span class="text-white-50 small">(brigádník — počítají se hodiny, ne zakázky)</span></label>
             </div>
             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="is_active" id="isActive<?php echo $t['id']; ?>" <?php echo ($t['is_active'] ?? 1) ? 'checked' : ''; ?>><label class="form-check-label" for="isActive<?php echo $t['id']; ?>"><?php echo __('active_status'); ?></label></div>
+            <?php elseif ($__mgrRow): ?>
+                <input type="hidden" name="engineer_rate" value="<?php echo htmlspecialchars($t['engineer_rate'] ?? 0); ?>">
+                <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="is_active" id="isActive<?php echo $t['id']; ?>" <?php echo ($t['is_active'] ?? 1) ? 'checked' : ''; ?>><label class="form-check-label" for="isActive<?php echo $t['id']; ?>"><?php echo __('active_status'); ?> <span class="text-white-50 small">(vypnutím se zaměstnanec nepřihlásí)</span></label></div>
             <?php else: ?>
                 <input type="hidden" name="engineer_rate" value="<?php echo htmlspecialchars($t['engineer_rate'] ?? 0); ?>">
                 <input type="hidden" name="is_active" value="1">
@@ -3147,7 +3154,6 @@ require_once 'includes/header.php';
 <?php endif; ?>
 
 <script>
-function testTechTG(id) { if (!id) return; $.post('api/test_tech_tg.php', {id: id, csrf_token: $('meta[name="csrf-token"]').attr('content')}, function(res) { if (res.success) { showAlert('OK'); } else { showAlert(res.message); } }); }
 function triggerDownload(path, filename) {
     if (!path) return;
     const a = document.createElement('a');
@@ -3234,6 +3240,16 @@ const UPDATE_TRANSLATIONS = {
     build:             '<?php echo __('build'); ?>'
 };
 
+// Vykřičník „nová verze" u záložky Systém a podzáložky Aktualizace. Schovává se
+// atributem hidden na OBALU — samotný .badge má v globálním stylu display !important,
+// takže style.display='none' na něm nefungoval a vykřičník svítil pořád (3. 11. 2026).
+function setUpdateBadges(show, title) {
+    document.querySelectorAll('.update-badge-wrap').forEach(w => {
+        w.hidden = !show;
+        const b = w.querySelector('.badge');
+        if (b) b.title = show ? (title || '') : '';
+    });
+}
 function checkForUpdates(force = false) {
     const btn = document.getElementById('btnCheckUpdates');
     const installBtn = document.getElementById('btnInstallUpdate');
@@ -3292,9 +3308,14 @@ function checkForUpdates(force = false) {
                     <div class="mt-1 text-muted small"><i class="fas fa-code-branch me-1"></i>${UPDATE_TRANSLATIONS.build}: ${escapeHtml(data.build || '')}</div>
                 </div>`;
                 if (installBtn) installBtn.style.display = 'block';
-                // Show badge
-                const badge = document.getElementById('updateBadgeNav');
-                if (badge) badge.style.display = 'inline';
+                // Show badge (+ proč: nová verze) — na záložce, podzáložce i proužkem na ostatních podzáložkách Systému
+                const verTxt = /^\d+\.\d+\.\d+$/.test(String(data.remote_version || '')) ? ('Verze ' + data.remote_version) : 'Nová verze';
+                setUpdateBadges(true, verTxt + ' je připravená k instalaci (Systém → Aktualizace)');
+                document.querySelectorAll('.update-banner-sys').forEach(el => {
+                    el.style.display = '';
+                    const t = el.querySelector('.update-banner-text');
+                    if (t) t.textContent = 'Na GitHubu je ' + verTxt + ' (nainstalováno ' + (data.local_version ? 'Verze ' + data.local_version : 'starší') + ') — proto svítí vykřičník u záložky Systém.';
+                });
             } else {
                 statusArea.innerHTML = `<div class="alert alert-success border-0 bg-success bg-opacity-10 small mb-0">
                     <i class="fas fa-check-circle me-2 text-success"></i>
@@ -3303,8 +3324,8 @@ function checkForUpdates(force = false) {
                     <div class="mt-1 text-muted small"><i class="fas fa-code-branch me-1"></i>${UPDATE_TRANSLATIONS.build}: ${escapeHtml(data.build || '')}</div>
                 </div>`;
                 if (installBtn) installBtn.style.display = 'none';
-                const badge = document.getElementById('updateBadgeNav');
-                if (badge) badge.style.display = 'none';
+                setUpdateBadges(false, '');
+                document.querySelectorAll('.update-banner-sys').forEach(el => { el.style.display = 'none'; });
             }
 
             // Cache info
@@ -3456,8 +3477,8 @@ function installUpdate() {
                 ${migrationsHtml}
                 <div class="mt-2"><a href="settings.php?tab=updates" class="btn btn-sm btn-outline-light"><i class="fas fa-redo me-1"></i> <?php echo __('reload_btn'); ?></a></div>
             </div>`;
-            const badge = document.getElementById('updateBadgeNav');
-            if (badge) badge.style.display = 'none';
+            setUpdateBadges(false, '');
+            document.querySelectorAll('.update-banner-sys').forEach(el => { el.style.display = 'none'; });
             const installBtn = document.getElementById('btnInstallUpdate');
             if (installBtn) installBtn.style.display = 'none';
             // Update the "current version" label only if we actually got a version (never blank it)
@@ -3465,6 +3486,13 @@ function installUpdate() {
                 const lv = document.getElementById('localVersion');
                 if (lv) lv.textContent = newVer;
             }
+            // po aktualizaci přepsat i štítek sestavení a datum commitu (dřív zůstaly ze starého načtení stránky)
+            const lb = document.getElementById('localBuild');
+            if (lb && data.local_short) { lb.textContent = ((data.branch || 'main') + ' @ ' + data.local_short) + ' · clean'; }
+            const ld = document.getElementById('localDate');
+            if (ld && data.local_date_label) { ld.innerHTML = '<i class="far fa-calendar-check me-1 text-info"></i>' + escapeHtml(data.local_date_label); }
+            const rv = document.getElementById('remoteVersion');
+            if (rv && newVer) { rv.textContent = newVer; }
         } else {
             statusArea.innerHTML = `<div class="alert alert-danger border-0 bg-danger bg-opacity-10 small mb-0">
                 <i class="fas fa-exclamation-circle me-2"></i>

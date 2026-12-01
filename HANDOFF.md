@@ -30,8 +30,8 @@ Fix-CRM — interní CRM pro servis elektroniky **AppleFix**. Live: **https://ad
 | Fakturace | `accounting.php`, `models/InvoiceManager.php` | DPH plátce/neplátce, express i plná, dobropisy, export Pohoda |
 | Reporty | `reports.php` | statistiky techniků, tržby/náklady/zisk, výdělky dle `engineer_rate` |
 | Klient portál | `klient/dashboard.php`, `klient/includes/auth.php` | login číslo zakázky + PIN, klient vidí stav + fotky |
-| Telegram | `tg_webhook.php`, `fixer_chat.php`, `api/fixer_*.php` | obousměrný fixer chat, notifikace, AI bridge |
-| AI | `models/nvidia_ai.php`, `api/telegram_ai.php` | NVIDIA kimi-k2.5 / OpenRouter |
+| Telegram | — | odstraněn 16.10.2026 (v3.93.2) |
+| AI | `models/nvidia_ai.php` | NVIDIA kimi-k2.5 / OpenRouter |
 | IMEI | `api/check_imei.php` | Police.gov.cz + iFreeiCloud |
 | Speciální | `vykup-zarizeni.php`, `zastava.php`, `reklamace.php` | výkup, zástava, reklamace |
 
@@ -50,7 +50,7 @@ Pobočky: Karlín + Na Příkopě (filtrují zakázky i přiřazení techniků).
 - [ ] `final_cost` se nikdy nenastaví automaticky → reporty počítají tržby z `estimated_cost`. Nastavit při výdeji / z faktury.
 - [ ] Status logika duplikovaná ve 3 souborech (`api/update_order_status.php`, `api/update_order_full.php`, `edit_order.php`) → refaktor do jednoho helperu v `functions.php`.
 - [ ] Export do Pohody neověřený proti reálnému importu.
-- [ ] `sync_from_site.php` nedokumentovaný (co a odkud synchronizuje).
+- [x] `sync_from_site.php` odstraněn (v3.93.0 — výchozí token v kódu, jednorázová synchronizace ze starého webu).
 - [ ] Tichý `catch` u logování změn stavů → audit trail nemusí být úplný.
 
 ### 🟢 Drobnosti

@@ -3,7 +3,61 @@ require_once 'includes/config.php';
 require_once 'includes/functions.php';
 require_once 'includes/header.php';
 
+// ── Možné duplicity (v3.93.0): klienti se stejným telefonem → sloučit (admin, Boss) ──
+if (isset($_GET['dupes']) && crmIsAdminLevel()) {
+    $__dg = [];
+    try {
+        $__keys = $pdo->query("SELECT RIGHT(REGEXP_REPLACE(phone, '[^0-9]', ''), 9) k FROM customers
+            WHERE LENGTH(REGEXP_REPLACE(COALESCE(phone,''), '[^0-9]', '')) >= 9 GROUP BY k HAVING COUNT(*) > 1 LIMIT 300")->fetchAll(PDO::FETCH_COLUMN);
+        $__keys = array_values(array_filter($__keys, fn($k) => crmPhoneKey((string)$k) !== ''));   // bez výplňových čísel
+        $__q = $pdo->prepare("SELECT c.*, (SELECT COUNT(*) FROM orders o WHERE o.customer_id = c.id) oc,
+                (SELECT MAX(o.created_at) FROM orders o WHERE o.customer_id = c.id) lastc
+            FROM customers c WHERE RIGHT(REGEXP_REPLACE(COALESCE(c.phone,''), '[^0-9]', ''), 9) = ? ORDER BY oc DESC, c.id ASC");
+        foreach ($__keys as $__k) { $__q->execute([$__k]); $__dg[] = $__q->fetchAll(PDO::FETCH_ASSOC); }
+    } catch (Throwable $e) { error_log('customers dupes: ' . $e->getMessage()); }
+    ?>
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2><i class="fas fa-clone me-2 text-warning"></i>Možné duplicity klientů <span class="text-white-50 fs-6"><?php echo count($__dg); ?> skupin</span></h2>
+        <a href="customers.php" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i>Klienti</a>
+    </div>
+    <div class="alert alert-info small">Klienti se stejným telefonním číslem. Zkontroluj, že jde o stejného člověka, a klikni <b>Sloučit sem</b> u záznamu, který má zůstat — zakázky, reklamace, faktury, účtenky i věrnostní body ostatních na něj přejdou a duplicita se smaže. Vystavené faktury si odběratele ponechají beze změny.</div>
+    <?php if (!$__dg): ?><div class="glass-panel p-4 text-center text-white-50">Žádné duplicity podle telefonu. 🎉</div><?php endif; ?>
+    <?php foreach ($__dg as $__grp): ?>
+    <div class="glass-panel p-3 mb-3">
+        <table class="table table-dark table-sm align-middle mb-0">
+            <thead><tr><th>Klient</th><th>Telefon</th><th>E-mail</th><th>Zakázek</th><th>Poslední</th><th class="text-end"></th></tr></thead>
+            <tbody>
+            <?php foreach ($__grp as $__c): $__nm = trim((string)$__c['company']) !== '' ? $__c['company'] : trim($__c['first_name'] . ' ' . $__c['last_name']); ?>
+                <tr>
+                    <td><a href="edit_customer.php?id=<?php echo (int)$__c['id']; ?>"><?php echo e($__nm ?: '—'); ?></a> <span class="text-white-50 small">#<?php echo (int)$__c['id']; ?></span></td>
+                    <td><?php echo e((string)$__c['phone']); ?></td>
+                    <td class="small"><?php echo e((string)$__c['email']); ?></td>
+                    <td><?php echo (int)$__c['oc']; ?></td>
+                    <td class="small text-white-50"><?php echo $__c['lastc'] ? e(date('j. n. Y', strtotime((string)$__c['lastc']))) : '—'; ?></td>
+                    <td class="text-end">
+                        <?php $__others = array_values(array_filter($__grp, fn($x) => (int)$x['id'] !== (int)$__c['id'])); ?>
+                        <button type="button" class="btn btn-sm btn-outline-warning" onclick="(function(){var ids=<?php echo json_encode(array_map(fn($x) => (int)$x['id'], $__others)); ?>;var go=function(i){if(i>=ids.length){location.reload();return;}var fd=new FormData();fd.append('keep_id',<?php echo (int)$__c['id']; ?>);fd.append('drop_id',ids[i]);fd.append('csrf_token',(document.querySelector('meta[name=csrf-token]')||{}).content||'');fetch('api/customer_merge.php',{method:'POST',body:fd,credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){if(!d.ok){alert(d.error||'Nepovedlo se');location.reload();return;}go(i+1);});};if(confirm('Sloučit '+ids.length+' duplicit do klienta <?php echo e(addslashes($__nm)); ?> (#<?php echo (int)$__c['id']; ?>)? Nejde vrátit.'))go(0);})()"><i class="fas fa-code-merge me-1"></i>Sloučit sem</button>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+    <?php endforeach; ?>
+    <?php require_once 'includes/footer.php'; exit;
+}
+
 $customers = [];
+// Řazení seznamu klikem na záhlaví (v4.6.0) — klíč sloupce → SQL; výchozí zůstává last_name ASC.
+// Počet zakázek je spočítaný sloupec → stejný korelovaný dotaz jako v přehledu duplicit.
+$sort = crmListSort([
+    'id'      => 'id',
+    'name'    => 'last_name, first_name',
+    'phone'   => 'phone',
+    'email'   => 'email',
+    'address' => 'address',
+    'orders'  => '(SELECT COUNT(*) FROM orders o WHERE o.customer_id = customers.id)',
+], 'last_name ASC');
 if (isset($pdo)) {
     try {
         $limit = 50; // Show 50 customers per page
@@ -31,14 +85,14 @@ if (isset($pdo)) {
                 ico LIKE ? OR
                 dic LIKE ? OR
                 company LIKE ?$exact_id_filter)
-                ORDER BY (CASE WHEN id = ? THEN 1 ELSE 2 END), last_name ASC LIMIT $limit OFFSET $offset");
+                ORDER BY (CASE WHEN id = ? THEN 1 ELSE 2 END), {$sort['sql']} LIMIT $limit OFFSET $offset");
             $search_id = is_numeric($search) ? (int)$search : 0;
             $exec_params = $params;
             $exec_params[] = $search_id;
             $stmt->execute($exec_params);
         } else {
             $total_customers = $pdo->query("SELECT COUNT(*) FROM customers")->fetchColumn();
-            $stmt = $pdo->query("SELECT * FROM customers ORDER BY last_name ASC LIMIT $limit OFFSET $offset");
+            $stmt = $pdo->query("SELECT * FROM customers ORDER BY {$sort['sql']} LIMIT $limit OFFSET $offset");
         }
         $customers = $stmt->fetchAll();
         $total_pages = ceil($total_customers / $limit);
@@ -53,6 +107,14 @@ if (isset($pdo)) {
             while ($row = $c_stmt->fetch()) {
                 $order_counts[$row['customer_id']] = (int)$row['cnt'];
             }
+            // zapůjčené kusy ze skladu (fialová značka u jména)
+            $loan_counts = [];
+            try {
+                ensureProductsLoanColumns();
+                $l_stmt = $pdo->prepare("SELECT loan_customer_id, COUNT(*) AS cnt FROM products WHERE loan_at IS NOT NULL AND loan_customer_id IN ($placeholders) GROUP BY loan_customer_id");
+                $l_stmt->execute($customer_ids);
+                while ($row = $l_stmt->fetch()) { $loan_counts[(int)$row['loan_customer_id']] = (int)$row['cnt']; }
+            } catch (Throwable $e) { }
         }
 
     } catch (PDOException $e) { }
@@ -93,6 +155,9 @@ function customersOrdersStyleDisplayName(array $customer): string
         <?php if(!empty($_GET['search'])): ?>
             <a href="customers.php" class="btn btn-outline-secondary"><?php echo __('reset_search'); ?></a>
         <?php endif; ?>
+        <?php if (crmIsAdminLevel()): ?>
+        <a href="customers.php?dupes=1" class="btn btn-outline-warning"><i class="fas fa-clone me-2"></i>Možné duplicity</a>
+        <?php endif; ?>
         <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newCustomerModal">
             <i class="fas fa-user-plus me-2"></i> <?php echo __('add_customer'); ?>
         </button>
@@ -106,15 +171,15 @@ function customersOrdersStyleDisplayName(array $customer): string
 <div class="card">
     <div class="card-body">
         <div class="table-responsive">
-            <table class="table table-hover align-middle">
+            <table class="table table-hover align-middle"<?php echo crmSortTableAttrs($sort); ?>>
                 <thead>
                     <tr>
-                        <th>ID</th>
-                        <th><?php echo __('name_col'); ?></th>
-                        <th><?php echo __('phone'); ?></th>
-                        <th><?php echo __('email'); ?></th>
-                        <th><?php echo __('address'); ?></th>
-                        <th><?php echo __('orders'); ?></th>
+                        <?php echo crmSortTh('id', 'ID'); ?>
+                        <?php echo crmSortTh('name', __('name_col')); ?>
+                        <?php echo crmSortTh('phone', __('phone')); ?>
+                        <?php echo crmSortTh('email', __('email')); ?>
+                        <?php echo crmSortTh('address', __('address')); ?>
+                        <?php echo crmSortTh('orders', __('orders')); ?>
                         <th><?php echo __('actions'); ?></th>
                     </tr>
                 </thead>
@@ -138,6 +203,9 @@ function customersOrdersStyleDisplayName(array $customer): string
                                         <small class="text-muted">(Firma)</small>
                                     <?php endif; ?>
                                 </strong>
+                                <?php if (!empty($loan_counts[(int)$customer['id']])): ?>
+                                    <a href="edit_customer.php?id=<?php echo (int)$customer['id']; ?>" class="badge text-decoration-none ms-1" style="background:#8B5CF6" title="Klient má zapůjčený kus ze skladu"><i class="fas fa-hand-holding-heart me-1"></i>Zapůjčeno<?php echo $loan_counts[(int)$customer['id']] > 1 ? ' ' . (int)$loan_counts[(int)$customer['id']] . '×' : ''; ?></a>
+                                <?php endif; ?>
                                 <?php if (($customer['customer_type'] ?? 'private') === 'company' && $companyName !== '' && $companyName !== $primaryName): ?>
                                     <div class="small text-muted">Firma: <?php echo e($companyName); ?></div>
                                 <?php endif; ?>
@@ -195,7 +263,7 @@ function customersOrdersStyleDisplayName(array $customer): string
 <nav class="mt-4">
     <ul class="pagination justify-content-center">
         <?php 
-        $params = $_GET;
+        $params = array_merge($_GET, crmSortQueryParams($sort));   // řazení se nese i přes stránkování
         unset($params['cp']);
         $query_str = http_build_query($params);
         $url_prefix = $query_str ? "&$query_str" : "";
@@ -428,6 +496,15 @@ $(document).ready(function() {
     });
 });
 </script>
+
+<style>
+/* QA 12/2026 — dotyk / telefon: tužka „Upravit" v .btn-group-sm měla 34 px na šířku
+   a počet zakázek klienta (pilulka) 32 px na výšku → cíl aspoň 40 × 40 px. */
+@media (pointer: coarse), (max-width: 575.98px) {
+  .afx-row-actions.btn-group-sm > .btn { min-width: 40px !important; min-height: 40px !important; display: inline-flex; align-items: center; justify-content: center; }
+  td > .btn.btn-sm.rounded-pill[onclick^="showCustomerOrders"] { min-height: 40px !important; min-width: 40px !important; }
+}
+</style>
 
 <?php require_once 'includes/footer.php'; ?>
 

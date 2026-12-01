@@ -6,6 +6,8 @@ require_once 'includes/header.php';
 ensureProcurementSchema();
 ensureInventoryStockedSchema();
 ensureSkladBranchSchema();
+require_once __DIR__ . '/includes/catalog_sync.php';
+ensureSupplierSyncSchema();   // ceny dodavatelů + denní synchronizace (v4.0.0)
 
 $suppliers = getSupplierCatalogs();
 $selectedOrderId = max(0, (int)($_GET['order_id'] ?? 0));
@@ -54,6 +56,18 @@ if ($selectedSupplier !== '' && isset($suppliers[$selectedSupplier])) {
 
 $catalogWhereSql = ' WHERE ' . implode(' AND ', $catalogWhere);
 
+// řazení katalogu klikem na záhlaví (v4.6.0) — bílý seznam sloupců, výchozí zůstává podle názvu dílu.
+// Seznam požadavků níže není stránkovaný → řadí se v prohlížeči (table-sort.js), tu nic neřešíme.
+$catalogSort = crmListSort([
+    'name'           => 'part_name',
+    'sku'            => 'sku',
+    'supplier'       => 'source_supplier',
+    'availability'   => 'supplier_availability, supplier_stock_qty',
+    'stock'          => 'quantity',
+    'supplier_price' => 'supplier_price_czk',
+    'price'          => 'sale_price',
+], 'part_name ASC');
+
 $catalog = [];
 $catalogTotal = 0;
 $catalogPages = 0;
@@ -63,7 +77,7 @@ try {
     $catalogTotal = (int)$countStmt->fetchColumn();
     $catalogPages = (int)ceil($catalogTotal / $catalogLimit);
 
-    $catalogStmt = $pdo->prepare("SELECT * FROM inventory" . $catalogWhereSql . " ORDER BY part_name ASC LIMIT $catalogLimit OFFSET $catalogOffset");
+    $catalogStmt = $pdo->prepare("SELECT * FROM inventory" . $catalogWhereSql . " ORDER BY {$catalogSort['sql']} LIMIT $catalogLimit OFFSET $catalogOffset");
     $catalogStmt->execute($catalogParams);
     $catalog = $catalogStmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (Throwable $e) {
@@ -195,7 +209,7 @@ $my_key = function_exists('crmStaffKey') ? crmStaffKey() : '';
         <h2 class="mb-1"><?php echo __('procurement_queue'); ?></h2>
         <div class="text-white-75 small"><?php echo __('proc_desc'); ?></div>
     </div>
-    <div class="d-flex gap-2">
+    <div class="d-flex gap-2 flex-wrap justify-content-end">
         <?php if (crmCanManageCatalogs()): ?>
         <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#catalogUpdateModal">
             <i class="fas fa-sync me-2"></i><?php echo __('update_catalog'); ?>
@@ -203,6 +217,9 @@ $my_key = function_exists('crmStaffKey') ? crmStaffKey() : '';
         <button type="button" class="btn btn-outline-info" data-bs-toggle="modal" data-bs-target="#catalogAddModal">
             <i class="fas fa-plus me-2"></i><?php echo __('add_catalog'); ?>
         </button>
+        <a href="settings.php?tab=dodavatele" class="btn btn-outline-secondary" title="Nastavení cen dodavatelů a denní synchronizace katalogů">
+            <i class="fas fa-percent me-2"></i>Ceny dodavatelů
+        </a>
         <?php endif; ?>
         <?php if ($can_add_procurement): ?>
         <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#requestModal">
@@ -214,7 +231,13 @@ $my_key = function_exists('crmStaffKey') ? crmStaffKey() : '';
 </div>
 
 <?php require 'includes/inventory_tabs.php'; ?>
-
+<style>
+/* sloupec „Cena u dodavatele" v katalogu (v4.0.0) */
+.sup-price-age{font-size:12px !important;color:rgba(233,238,247,.55)}
+html[data-lg-theme="light"] .sup-price-age{color:rgba(16,23,42,.66)}
+.sup-gone{display:inline-block;margin-top:2px;padding:1px 7px;border-radius:6px;font-size:11.5px !important;font-weight:600;background:rgba(255,69,58,.16);color:#ff8a80}
+html[data-lg-theme="light"] .sup-gone{color:#b42318}
+</style>
 <?php
 // Flash: přidání katalogu dodavatele
 if (isset($_GET['catalog_source_added'])): ?>
@@ -268,6 +291,41 @@ if (isset($_GET['catalog_imported'])):
     </div>
 <?php endif; ?>
 
+<!-- Dodavatelé: čeká / objednáno / přijato + kopírovat seznam (nahoře — v4.0.1) -->
+<div class="row g-3 mb-4">
+    <?php foreach ($suppliers as $supplierKey => $supplier): ?>
+        <?php $s = $stats[$supplierKey] ?? ['pending' => 0, 'ordered' => 0, 'received' => 0, 'cancelled' => 0, 'total_qty' => 0]; ?>
+        <div class="col-12 col-sm-6 col-xl">
+            <div class="card glass-card border-0 h-100 shadow-sm">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-start mb-3">
+                        <div>
+                            <div class="text-white-75 small"><?php echo __('supplier_col'); ?></div>
+                            <h5 class="mb-0"><?php echo e($supplier['name']); ?></h5>
+                        </div>
+                        <span class="badge bg-primary bg-opacity-75"><?php echo (int)$s['total_qty']; ?> <?php echo __('pieces_short'); ?></span>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 mb-3 small">
+                        <span class="badge bg-warning text-dark"><?php echo __('pending_status'); ?>: <?php echo (int)$s['pending']; ?></span>
+                        <span class="badge bg-primary"><?php echo __('ordered_status'); ?>: <?php echo (int)$s['ordered']; ?></span>
+                        <span class="badge bg-success"><?php echo __('received_status'); ?>: <?php echo (int)$s['received']; ?></span>
+                    </div>
+                    <?php if ($can_add_procurement): ?>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <button class="btn btn-sm btn-outline-primary copy-supplier-list" data-supplier="<?php echo e($supplierKey); ?>">
+                            <i class="fas fa-copy me-1"></i><?php echo __('copy_list'); ?>
+                        </button>
+                        <button class="btn btn-sm btn-outline-success open-supplier-request" data-supplier="<?php echo e($supplierKey); ?>">
+                            <i class="fas fa-plus me-1"></i><?php echo __('add_btn_proc'); ?>
+                        </button>
+                    </div>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+    <?php endforeach; ?>
+</div>
+
 <!-- ── HLAVNÍ SEKCE: Katalog dílů k objednání (styl Sklad) ─────────────────── -->
 <div class="card glass-card shadow-sm border-0 mb-4">
     <div class="card-header bg-transparent border-0 d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
@@ -302,17 +360,17 @@ if (isset($_GET['catalog_imported'])):
         </form>
 
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
+            <table class="table table-hover align-middle mb-0"<?php echo crmSortTableAttrs($catalogSort); ?>>
                 <thead class="table-dark">
                     <tr>
                         <th class="ps-2"><?php echo __('photo_col'); ?></th>
-                        <th><?php echo __('part_name'); ?></th>
-                        <th><?php echo __('sku'); ?></th>
-                        <th><?php echo __('supplier_col'); ?></th>
-                        <th><?php echo __('availability_col'); ?></th>
-                        <th><?php echo __('in_stock_col'); ?></th>
-                        <th><?php echo __('buy_price'); ?></th>
-                        <th><?php echo __('sell_price'); ?></th>
+                        <?php echo crmSortTh('name', __('part_name')); ?>
+                        <?php echo crmSortTh('sku', __('sku')); ?>
+                        <?php echo crmSortTh('supplier', __('supplier_col')); ?>
+                        <?php echo crmSortTh('availability', __('availability_col')); ?>
+                        <?php echo crmSortTh('stock', __('in_stock_col')); ?>
+                        <?php echo crmSortTh('supplier_price', 'Cena u dodavatele'); ?>
+                        <?php echo crmSortTh('price', __('sell_price')); ?>
                         <th class="text-end pe-2"><?php echo __('actions_col'); ?></th>
                     </tr>
                 </thead>
@@ -371,7 +429,17 @@ if (isset($_GET['catalog_imported'])):
                                 <?php endif; ?>
                             </td>
                             <td><span class="fw-medium"><?php echo (int)($item['quantity'] ?? 0); ?> <?php echo __('pcs_short'); ?></span></td>
-                            <td><?php echo formatMoney($item['cost_price'] ?? 0); ?></td>
+                            <td>
+                                <?php /* v4.0.0: skutečná cena u dodavatele (kurz dne, DPH, naše sleva) + kdy ověřena */
+                                $__sp = (float)($item['supplier_price_czk'] ?? 0); ?>
+                                <?php if ($__sp > 0): ?>
+                                    <div class="fw-medium"><?php echo formatMoney($__sp); ?></div>
+                                    <div class="sup-price-age" title="<?php echo e(trim(($item['supplier_price'] ?? '') . ' ' . ($item['supplier_currency'] ?? '') . ' na webu dodavatele')); ?>">ověřeno <?php echo e(date('j. n.', strtotime((string)$item['price_synced_at']))); ?></div>
+                                <?php else: ?>
+                                    <span class="text-white-75">—</span>
+                                <?php endif; ?>
+                                <?php if (!empty($item['supplier_gone_at'])): ?><div><b class="sup-gone">Dodavatel už nenabízí</b></div><?php endif; ?>
+                            </td>
                             <td class="fw-bold text-primary"><?php echo formatMoney($item['sale_price'] ?? 0); ?></td>
                             <td class="text-end pe-2">
                                 <?php if ($can_add_procurement): ?>
@@ -398,6 +466,9 @@ if (isset($_GET['catalog_imported'])):
         <?php
             $params_p = $_GET;
             unset($params_p['p']);
+            // stránkování nese jen ověřené řazení (v4.6.0) — neznámý sort/dir z URL se do odkazů nepropisuje
+            unset($params_p['sort'], $params_p['dir']);
+            $params_p = array_merge($params_p, crmSortQueryParams($catalogSort));
             $qs = http_build_query($params_p);
             $url_pre = $qs ? "&$qs" : "";
 
@@ -438,41 +509,6 @@ if (isset($_GET['catalog_imported'])):
         </nav>
         <?php endif; ?>
     </div>
-</div>
-
-<!-- Supplier stat cards -->
-<div class="row g-3 mb-4">
-    <?php foreach ($suppliers as $supplierKey => $supplier): ?>
-        <?php $s = $stats[$supplierKey] ?? ['pending' => 0, 'ordered' => 0, 'received' => 0, 'cancelled' => 0, 'total_qty' => 0]; ?>
-        <div class="col-md-4">
-            <div class="card glass-card border-0 h-100 shadow-sm">
-                <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-start mb-3">
-                        <div>
-                            <div class="text-white-75 small"><?php echo __('supplier_col'); ?></div>
-                            <h5 class="mb-0"><?php echo e($supplier['name']); ?></h5>
-                        </div>
-                        <span class="badge bg-primary bg-opacity-75"><?php echo (int)$s['total_qty']; ?> <?php echo __('pieces_short'); ?></span>
-                    </div>
-                    <div class="d-flex flex-wrap gap-2 mb-3 small">
-                        <span class="badge bg-warning text-dark"><?php echo __('pending_status'); ?>: <?php echo (int)$s['pending']; ?></span>
-                        <span class="badge bg-primary"><?php echo __('ordered_status'); ?>: <?php echo (int)$s['ordered']; ?></span>
-                        <span class="badge bg-success"><?php echo __('received_status'); ?>: <?php echo (int)$s['received']; ?></span>
-                    </div>
-                    <?php if ($can_add_procurement): ?>
-                    <div class="d-flex gap-2 flex-wrap">
-                        <button class="btn btn-sm btn-outline-primary copy-supplier-list" data-supplier="<?php echo e($supplierKey); ?>">
-                            <i class="fas fa-copy me-1"></i><?php echo __('copy_list'); ?>
-                        </button>
-                        <button class="btn btn-sm btn-outline-success open-supplier-request" data-supplier="<?php echo e($supplierKey); ?>">
-                            <i class="fas fa-plus me-1"></i><?php echo __('add_btn_proc'); ?>
-                        </button>
-                    </div>
-                    <?php endif; ?>
-                </div>
-            </div>
-        </div>
-    <?php endforeach; ?>
 </div>
 
 <!-- ── SEKUNDÁRNÍ SEKCE: Fronta objednávek ──────────────────────────────────── -->
@@ -1173,3 +1209,5 @@ function confirmCatalogUpdate(form) {
     return false;
 }
 </script>
+
+<?php require_once 'includes/footer.php'; ?>

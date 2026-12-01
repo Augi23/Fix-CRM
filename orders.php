@@ -7,6 +7,7 @@ require_once 'includes/scan_resolver.php';
 ensureOrderCreatedByColumn();   // sloupec „kdo zakázku vytvořil" (levý sloupec seznamu)
 ensureOrderDeviceBranchColumn(); // fyzické umístění zařízení (přesun mezi pobočkami)
 ensureOrdersSourceColumn();     // source + legacy_code (migrace 7/2026) — hledání níže se na legacy_code ptá
+ensureOrderDiagColumns();       // jen diagnostika × odhad opravy (v4.5.0)
 
 require_once 'includes/header.php';
 // Třídění pošty na pozadí (levná kontrola, běh max. 1× za ~3 min). Patří do
@@ -22,6 +23,8 @@ $offset = ($page - 1) * $limit;
 // FIX #7: Whitelist filter values to prevent unexpected SQL behavior
 $allowed_statuses = getAllowedOrderFilterStatuses();
 $filter_status    = in_array($_GET['filter'] ?? '', $allowed_statuses, true) ? $_GET['filter'] : null;
+// &group=1 = celá skupina stavu (dlaždice s počty); bez něj přesně zvolený stav (v4.1.3)
+$filter_group_mode = $filter_status !== null && !empty($_GET['group']);
 
 $orders       = [];
 $total_orders = 0;
@@ -33,8 +36,8 @@ if (isset($pdo)) {
         $where_clauses = [];
         $sql_params    = []; // FIX #9: renamed from $params to avoid collision with pagination block
 
-        addOrderBranchScope($where_clauses, $sql_params, 'o');
-        $branch_filter = isBranchGlobalViewer() ? (int)($_GET['branch_id'] ?? 0) : 0;
+        addOrderBranchScope($where_clauses, $sql_params, 'o', true);
+        $branch_filter = crmCanSeeAllOrders() ? (int)($_GET['branch_id'] ?? 0) : 0;
         if ($branch_filter > 0) {
             $where_clauses[] = 'o.branch_id = ?';
             $sql_params[] = $branch_filter;
@@ -61,14 +64,10 @@ if (isset($pdo)) {
         }
 
         if ($filter_status) {
-            $filter_group = getOrderStatusGroup($filter_status);
-            if ($filter_group !== null) {
-                $filter_key = $filter_group === 'completed' ? 'done' : $filter_group;
-                $where_clauses[] = 'o.status IN (' . orderStatusSqlIn($pdo, $filter_key) . ')';
-            } else {
-                $where_clauses[] = 'o.status = ?';
-                $sql_params[]    = $filter_status;
-            }
+            // Dřív se vždy bralo celou skupinou a „Připraveno k převzetí" navíc přes 'done'
+            // (= i Vydáno a Nevyzvednuto). Teď přesný stav (+ staré aliasy), skupina jen z dlaždic.
+            $__filterList = getOrderStatusFilterList($filter_status, $filter_group_mode);
+            $where_clauses[] = 'o.status IN (' . implode(',', array_map(static fn($st) => $pdo->quote($st), $__filterList)) . ')';
         }
 
         $where_sql = $where_clauses ? ' WHERE ' . implode(' AND ', $where_clauses) : '';
@@ -91,7 +90,25 @@ if (isset($pdo)) {
         // Fetch orders
         $search_id      = is_numeric($search) ? (int)$search : 0;
         $fetch_params   = $sql_params;
-        $fetch_params[] = $search_id;
+
+        // Řazení klikem na záhlaví (v4.6.0): klíč z ?sort= se přeloží přes tenhle bílý seznam,
+        // směr dostane každá část výrazu. Bez sort/neznámý klíč = dosavadní pořadí (orderSortSql,
+        // tj. přesná shoda ID první → kódy APF… → číslo kódu sestupně). Při aktivním řazení se
+        // placeholder „o.id = ?" v ORDER BY nepoužije, proto se $search_id přidá jen bez řazení.
+        $ordersSortAllowed = [
+            'order_code'  => "CAST(NULLIF(REGEXP_REPLACE(COALESCE(o.order_code, ''), '[^0-9]', ''), '') AS UNSIGNED), o.id",
+            'created'     => 'o.created_at, o.id',
+            'client'      => 'c.last_name, c.first_name',
+            'device'      => 'o.device_brand, o.device_model',
+            'problem'     => 'o.problem_description',
+            'status'      => 'o.status, o.updated_at',
+            'technician'  => 't.name',
+            'priority'    => "FIELD(COALESCE(o.priority, 'Normal'), 'Low', 'Normal', 'High')",
+            'price'       => 'COALESCE(o.final_cost, o.estimated_cost)',
+            'last_change' => '(SELECT MAX(l.changed_at) FROM order_status_log l WHERE l.order_id = o.id)',
+        ];
+        $sort = crmListSort($ordersSortAllowed, orderSortSql('o', 'o.id = ?'));
+        if (!$sort['active']) { $fetch_params[] = $search_id; }
 
         $stmt = $pdo->prepare(
             'SELECT o.*, c.first_name, c.last_name, c.phone, c.email, t.name as tech_name,
@@ -101,7 +118,7 @@ if (isset($pdo)) {
              JOIN customers c ON o.customer_id = c.id
              LEFT JOIN technicians t ON o.technician_id = t.id'
             . $where_sql
-            . ' ORDER BY ' . orderSortSql('o', 'o.id = ?') . "
+            . ' ORDER BY ' . $sort['sql'] . "
               LIMIT " . (int)$limit . ' OFFSET ' . (int)$offset
         );
         $stmt->execute($fetch_params);
@@ -125,6 +142,7 @@ if (isset($pdo)) {
 }
 
 $total_pages = $total_orders > 0 ? (int)ceil($total_orders / $limit) : 1;
+if (!isset($sort)) { $sort = crmListSort([], ''); }   // bez DB: záhlaví bez aktivního řazení
 $order_templates_raw = trim((string)get_setting('order_templates', ''));
 $order_templates = array_values(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', $order_templates_raw))));
 
@@ -141,7 +159,7 @@ if (isset($pdo)) {
     try {
         $stats_where  = '';
         $stats_params = [];
-        if (!isBranchGlobalViewer()) {
+        if (!crmCanSeeAllOrders()) {
             // stejná logika jako addOrderBranchScope: svoje přiřazené zakázky se počítají vždy
             $__stTid = (int)($_SESSION['tech_id'] ?? 0);
             if ($__stTid > 0) {
@@ -163,11 +181,11 @@ if (isset($pdo)) {
                 SUM(status IN (" . orderStatusSqlIn($pdo, 'new') . ") AND source <> 'legacy') as cnt_new,
                 SUM(status IN (" . orderStatusSqlIn($pdo, 'pending_approval') . ") AND source <> 'legacy') as cnt_pending,
                 SUM(status IN (" . orderStatusSqlIn($pdo, 'in_progress') . ") AND source <> 'legacy') as cnt_progress,
-                SUM(status IN (" . orderStatusSqlIn($pdo, 'done') . ") AND source <> 'legacy') as cnt_ready,
+                SUM(status IN (" . orderStatusSqlIn($pdo, 'completed') . ") AND source <> 'legacy') as cnt_ready,
                 SUM(status IN (" . orderStatusSqlIn($pdo, 'new') . ") AND source = 'legacy') as leg_new,
                 SUM(status IN (" . orderStatusSqlIn($pdo, 'pending_approval') . ") AND source = 'legacy') as leg_pending,
                 SUM(status IN (" . orderStatusSqlIn($pdo, 'in_progress') . ") AND source = 'legacy') as leg_progress,
-                SUM(status IN (" . orderStatusSqlIn($pdo, 'done') . ") AND source = 'legacy') as leg_ready
+                SUM(status IN (" . orderStatusSqlIn($pdo, 'completed') . ") AND source = 'legacy') as leg_ready
              FROM orders WHERE 1=1" . $stats_where
         );
         $s->execute($stats_params);
@@ -189,7 +207,7 @@ $s_progress_leg = $s_progress_leg ?? 0; $s_ready_leg = $s_ready_leg ?? 0;
 
 // Nepřidělené / Nedokončené (stejná čísla jako dlaždice na nástěnce):
 // vedení = obě pobočky, řadoví zaměstnanci = jen svoje pobočka
-$__uGlobal = isBranchGlobalViewer();
+$__uGlobal = crmCanSeeAllOrders();
 $__uBranch = (int)getCurrentStaffBranchId();
 $__uCond = (!$__uGlobal && $__uBranch > 0) ? " AND branch_id = " . $__uBranch : '';
 $__uLabel = $__uGlobal ? 'Obě pobočky' : getBranchLabel($__uBranch);
@@ -210,12 +228,78 @@ try {
 // FIX #5: Load technicians once (used in both New Order and Quick Edit modals)
 $techs_list = getActiveTechnicians(true);   // volny vyber technika — vsichni aktivni
 $branches = getBranches();
-$active_branch_filter = isBranchGlobalViewer() ? (int)($_GET['branch_id'] ?? 0) : getCurrentStaffBranchId();
+$active_branch_filter = crmCanSeeAllOrders() ? (int)($_GET['branch_id'] ?? 0) : getCurrentStaffBranchId();
 ?>
 
-<div class="row g-3 mb-4">
-    <div class="col-12 col-sm-6 col-md-4 col-xl-2">
-        <a href="?filter=<?php echo urlencode('Přijato'); ?>" class="text-decoration-none">
+<?php /* v4.7.9 rozložení + čitelnost seznamu zakázek (QA lupa 150/200 %, oba vzhledy).
+   Dlaždice: mřížka podle SKUTEČNÉ šířky (container query) — lupa CRM zvětšuje přes zoom na <html>,
+   media queries (col-xl-2) by pořád viděly 1440 px a 6 dlaždic by se vtěsnalo do 720 px.
+   Tabulka: když se nevejde, roluje vodorovně uvnitř karty (třída .is-scroll z JS níž), ne celá stránka. */ ?>
+<style>
+.orders-stats { container-type: inline-size; container-name: ostats; }
+.orders-stats-grid { display: grid; gap: 1rem; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@container ostats (max-width: 1199px) { .orders-stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container ostats (max-width: 699px)  { .orders-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container ostats (max-width: 439px)  { .orders-stats-grid { grid-template-columns: minmax(0, 1fr); } }
+.orders-stat-col { min-width: 0; }
+.orders-stat-col > a { display: block; height: 100%; }
+.orders-stat-col > a > .card { height: 100%; }
+.orders-stat-col .card > .d-flex > div { min-width: 0; }
+.orders-stat-col .card h4, .orders-stat-col .card p { overflow-wrap: break-word; hyphens: auto; }
+.card .orders-table-wrap.is-scroll { overflow-x: auto !important; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+/* Než se sáhne po rolování, zkusí se tabulku zhustit (užší okraje buněk, zalomené záhlaví,
+   kratší náhled popisu) — při 1366–1440 px bez lupy se tak vejde celá. */
+.orders-table-wrap.is-compact .orders-center-table > thead > tr > th,
+.orders-table-wrap.is-compact .orders-center-table > tbody > tr > td { padding-left: .55rem !important; padding-right: .55rem !important; }
+.orders-table-wrap.is-compact .orders-center-table > thead > tr > th:first-child,
+.orders-table-wrap.is-compact .orders-center-table > tbody > tr > td:first-child { padding-left: 1rem !important; }
+.orders-table-wrap.is-compact .orders-center-table > thead > tr > th { white-space: normal !important; }
+.orders-table-wrap.is-compact .orders-center-table > tbody > tr > td:nth-child(4) .text-truncate { max-width: 180px !important; }
+
+/* Sekundární texty v barevných řádcích (telefon, e-mail, S/N, čas, technik, autor):
+   dřív světlá šedá z tmavého vzhledu i ve světlém (S/N 1,3 : 1), čas s opacity .6 (2,7 : 1),
+   v tmavém na sytém tónu řádku ~3,1 : 1 → jedna barva s ≥ 4,5 : 1 na všech tónech řádků. */
+.orders-center-table { --ord-sec: rgba(238, 242, 250, .9); }
+html[data-lg-theme="light"] .orders-center-table { --ord-sec: rgba(0, 0, 0, .7); }
+.orders-table-wrap .orders-center-table tbody tr.order-row > td .text-white-75:not(i),
+.orders-table-wrap .orders-center-table tbody tr.order-row > td .text-white-50:not(i),
+.orders-table-wrap .orders-center-table tbody tr.order-row > td .crm-phone-text,
+.orders-table-wrap .orders-center-table tbody tr.order-row > td .afx-datetime-t { color: var(--ord-sec) !important; opacity: 1 !important; }
+html:not([data-lg-theme="light"]) .orders-table-wrap .orders-center-table .afx-branch-tag { color: var(--ord-sec) !important; }
+html[data-lg-theme="light"] .orders-table-wrap .orders-center-table td .badge.bg-warning.text-dark { color: #8a3d00 !important; }
+html[data-lg-theme="light"] .orders-center-table th.ts-th .ts-arrow { opacity: 1 !important; }
+/* světlý vzhled: aktivní položka v menu filtrů (Stav / Technik / …) — globální modrá
+   rgba(10,132,255,.92) s bílým textem jen 3,32 : 1 → #0a5fc2 (6,1 : 1, při najetí 4,9 : 1) */
+html[data-lg-theme="light"] .orders-status-filter .crm-filter-dd-menu .dropdown-item.crm-filter-dd-item.active,
+html[data-lg-theme="light"] .orders-status-filter .crm-filter-dd-menu .dropdown-item.crm-filter-dd-item:active { background: #0a5fc2 !important; color: #fff !important; }
+/* světlý vzhled: odkazy v řádku (č. zakázky, telefon, e-mail) — globální #0A66CC měl na tónu
+   řádku při najetí myší jen 4,1–4,4 : 1 → o stupeň tmavší modrá (≥ 5,2 : 1 na všech tónech) */
+html[data-lg-theme="light"] .orders-table-wrap .orders-center-table tbody tr.order-row > td a:not(.btn):not(.dropdown-item):not(:hover) { color: #0055b8 !important; }
+/* mobil/iPad (≤ 1080 px — tam se lupa CRM nepoužívá, media query je v pořádku): dotykové cíle ≥ 40 px */
+/* mobil: řada filtrů byla vodorovně rolovací (z dob čipů) → overflow ořízl rozbalené menu Stav
+   na jednu položku. Teď jsou to 3 rozbalovací tlačítka → zalomit, menu se ukáže celé. */
+@media (max-width: 767.98px) {
+  .d-flex.orders-status-filter { flex-wrap: wrap !important; overflow: visible !important; }
+}
+@media (max-width: 1080px) {
+  .orders-status-filter .crm-filter-dd-toggle { min-height: 40px !important; }
+  .orders-center-table .afx-row-actions .btn { min-height: 40px !important; min-width: 40px !important; }
+  .orders-center-table td a.order-code-main,
+  .orders-center-table td a.phone-qr-trigger,
+  .orders-center-table td a[href^="mailto:"] { display: inline-flex !important; align-items: center; min-height: 40px; }
+}
+/* tmavý vzhled: barevné texty a ikony (značka, e-mail, foto, doprava, koš) na sytých tónech řádků
+   (zelená Připraveno, žlutá, oranžová …) měly 2,6–4,4 : 1 → světlejší odstíny téže barvy */
+html:not([data-lg-theme="light"]) .orders-table-wrap .orders-center-table tbody tr.order-row > td .text-info { color: #9edcff !important; }
+html:not([data-lg-theme="light"]) .orders-table-wrap .orders-center-table tbody tr.order-row > td .text-primary { color: #a8d4ff !important; }
+html:not([data-lg-theme="light"]) .orders-table-wrap .orders-center-table tbody tr.order-row > td .text-success { color: #8af0a8 !important; }
+html:not([data-lg-theme="light"]) .orders-table-wrap .orders-center-table tbody tr.order-row > td .text-danger { color: #ffb0ba !important; }
+html:not([data-lg-theme="light"]) .orders-table-wrap .orders-center-table tbody tr.order-row > td .badge.bg-warning.text-dark { color: #cfe6ff !important; }
+html:not([data-lg-theme="light"]) .orders-table-wrap .orders-center-table tbody tr.order-row > td .btn-outline-danger:not(:hover) { color: #ffa3b1 !important; }
+</style>
+<div class="orders-stats mb-4"><div class="orders-stats-grid">
+    <div class="orders-stat-col">
+        <a href="?filter=<?php echo urlencode('Přijato'); ?>&group=1" class="text-decoration-none">
             <div class="card bg-primary bg-opacity-10 border-0 p-3 <?php echo isOrderStatusIn($filter_status, 'new') ? 'ring-2 ring-primary border-primary border-1 shadow-sm' : ''; ?>">
                 <div class="d-flex align-items-center">
                     <i class="fas fa-clipboard-list text-primary fa-2x me-3"></i>
@@ -227,8 +311,8 @@ $active_branch_filter = isBranchGlobalViewer() ? (int)($_GET['branch_id'] ?? 0) 
             </div>
         </a>
     </div>
-    <div class="col-12 col-sm-6 col-md-4 col-xl-2">
-        <a href="?filter=<?php echo urlencode('Čeká na zákazníka'); ?>" class="text-decoration-none">
+    <div class="orders-stat-col">
+        <a href="?filter=<?php echo urlencode('Čeká na zákazníka'); ?>&group=1" class="text-decoration-none">
             <div class="card bg-info bg-opacity-10 border-0 p-3 <?php echo isOrderStatusIn($filter_status, 'pending_approval') ? 'ring-2 ring-info border-info border-1 shadow-sm' : ''; ?>">
                 <div class="d-flex align-items-center">
                     <i class="fas fa-handshake text-info fa-2x me-3"></i>
@@ -240,8 +324,8 @@ $active_branch_filter = isBranchGlobalViewer() ? (int)($_GET['branch_id'] ?? 0) 
             </div>
         </a>
     </div>
-    <div class="col-12 col-sm-6 col-md-4 col-xl-2">
-        <a href="?filter=<?php echo urlencode('V opravě'); ?>" class="text-decoration-none">
+    <div class="orders-stat-col">
+        <a href="?filter=<?php echo urlencode('V opravě'); ?>&group=1" class="text-decoration-none">
             <div class="card bg-warning bg-opacity-10 border-0 p-3 <?php echo isOrderStatusIn($filter_status, 'in_progress') ? 'ring-2 ring-warning border-warning border-1 shadow-sm' : ''; ?>">
                 <div class="d-flex align-items-center">
                     <i class="fas fa-spinner text-warning fa-2x me-3"></i>
@@ -253,9 +337,9 @@ $active_branch_filter = isBranchGlobalViewer() ? (int)($_GET['branch_id'] ?? 0) 
             </div>
         </a>
     </div>
-    <div class="col-12 col-sm-6 col-md-4 col-xl-2">
-        <a href="?filter=<?php echo urlencode('Připraveno k převzetí'); ?>" class="text-decoration-none">
-            <div class="card bg-success bg-opacity-10 border-0 p-3 <?php echo (isOrderStatusIn($filter_status, 'done')) ? 'ring-2 ring-success border-success border-1 shadow-sm' : ''; ?>">
+    <div class="orders-stat-col">
+        <a href="?filter=<?php echo urlencode('Připraveno k převzetí'); ?>&group=1" class="text-decoration-none">
+            <div class="card bg-success bg-opacity-10 border-0 p-3 <?php echo (isOrderStatusIn($filter_status, 'completed')) ? 'ring-2 ring-success border-success border-1 shadow-sm' : ''; ?>">
                 <div class="d-flex align-items-center">
                     <i class="fas fa-check-double text-success fa-2x me-3"></i>
                     <div>
@@ -267,7 +351,7 @@ $active_branch_filter = isBranchGlobalViewer() ? (int)($_GET['branch_id'] ?? 0) 
         </a>
     </div>
     <?php /* Nepřidělené + Nedokončené — stejná řada, stejný styl karet */ ?>
-    <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+    <div class="orders-stat-col">
         <a href="orders.php" class="text-decoration-none" title="Aktivní zakázky bez technika — <?php echo e($__uLabel); ?>">
             <div class="card bg-danger bg-opacity-10 border-0 p-3">
                 <div class="d-flex align-items-center">
@@ -280,7 +364,7 @@ $active_branch_filter = isBranchGlobalViewer() ? (int)($_GET['branch_id'] ?? 0) 
             </div>
         </a>
     </div>
-    <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+    <div class="orders-stat-col">
         <a href="orders.php" class="text-decoration-none" title="Všechny rozpracované zakázky — <?php echo e($__uLabel); ?>">
             <div class="card border-0 p-3" style="background: rgba(191,90,242,.10);">
                 <div class="d-flex align-items-center">
@@ -293,34 +377,44 @@ $active_branch_filter = isBranchGlobalViewer() ? (int)($_GET['branch_id'] ?? 0) 
             </div>
         </a>
     </div>
-</div>
+</div></div>
 
-<div class="d-flex justify-content-between align-items-center mb-4">
+<?php /* v4.6.0 (přání majitele 27. 11. 2026): velký nadpis s POČTEM zakázek hned vedle,
+         vpravo vysvětlivky ikon, které jsou na konci každého řádku. */ ?>
+<div class="d-flex justify-content-between align-items-end flex-wrap gap-3 mb-4">
     <div>
-        <h2 class="mb-0"><?php echo __('orders'); ?></h2>
+        <div class="d-flex align-items-baseline gap-3 flex-wrap">
+            <h1 class="mb-0 fw-bold" style="font-size:2.3rem;letter-spacing:-.02em;"><?php echo __('orders'); ?></h1>
+            <span class="fw-bold text-info" style="font-size:2rem;letter-spacing:-.02em;" title="<?php echo $filter_status ? e(__('status')) . ': ' . e(getOrderStatusLabel($filter_status)) : e(__('all_orders')); ?>"><?php echo number_format((int)$total_orders, 0, ',', ' '); ?></span>
+            <span class="text-white-75" style="font-size:1rem;"><?php echo $filter_status ? e(getOrderStatusLabel($filter_status)) : e(__('all_orders')); ?></span>
+        </div>
         <?php if($filter_status): ?>
-            <?php $status_label = getOrderStatusLabel($filter_status); ?>
             <div class="mt-1">
-                <span class="badge bg-secondary text-white"><?php echo e(__('status')); ?>: <?php echo e($status_label); ?></span>
-                <a href="orders.php" class="text-danger small ms-2"><i class="fas fa-times me-1"></i><?php echo e(__('cancel')); ?></a>
+                <a href="orders.php" class="text-danger small"><i class="fas fa-times me-1"></i><?php echo e(__('cancel')); ?> filtr</a>
             </div>
-        <?php else: ?>
-            <small class="text-white-75"><?php echo __('all_orders'); ?>: <?php echo $total_orders; ?></small>
         <?php endif; ?>
-        <?php /* Pobočkový filtr (admin/Boss) se přesunul do dropdownu „Pobočka" v řádku Filtrování. */ ?>
-        <?php if (!isBranchGlobalViewer()): ?>
+        <?php /* Pobočkový filtr (admin/Boss/manažer) se přesunul do dropdownu „Pobočka" v řádku Filtrování. */ ?>
+        <?php if (!crmCanSeeAllOrders()): ?>
             <div class="mt-1"><span class="badge bg-secondary"><i class="fas fa-store me-1"></i><?php echo e(getBranchLabel(getCurrentStaffBranchId())); ?></span></div>
         <?php endif; ?>
+    </div>
+    <div class="afx-icon-legend d-none d-lg-flex align-items-center flex-wrap gap-3 text-white-75 small" aria-label="Vysvětlivky ikon na konci řádku">
+        <span class="text-white-50 text-uppercase" style="font-size:.68rem;letter-spacing:.06em;">Ikony v řádku</span>
+        <span><i class="fas fa-bolt text-primary me-1"></i><?php echo __('quick_status'); ?></span>
+        <span><i class="fas fa-print me-1"></i><?php echo __('print'); ?></span>
+        <?php if (crmCanUseInvoices()): ?><span><i class="fas fa-file-invoice-dollar text-success me-1"></i><?php echo __('accounting'); ?></span><?php endif; ?>
+        <?php if (crmCanDeleteOrders()): ?><span><i class="fas fa-trash text-danger me-1"></i><?php echo __('delete'); ?></span><?php endif; ?>
     </div>
 </div>
 
 <?php
 // ── Filtr podle stavu (chips) — všechny aktuální stavy + „Vše" ──
 $status_defs = getOrderStatusDefinitions();
-$branch_qs   = ($active_branch_filter > 0 && isBranchGlobalViewer()) ? '&branch_id=' . (int)$active_branch_filter : '';
+$branch_qs   = ($active_branch_filter > 0 && crmCanSeeAllOrders()) ? '&branch_id=' . (int)$active_branch_filter : '';
 $search_qs   = !empty($_GET['search']) ? '&search=' . urlencode($_GET['search']) : '';
 $tech_qs     = $tech_filter > 0 ? '&tech=' . (int)$tech_filter : '';
-$status_qs   = $filter_status ? '&filter=' . urlencode($filter_status) : '';
+$status_qs   = $filter_status ? '&filter=' . urlencode($filter_status) . ($filter_group_mode ? '&group=1' : '') : '';
+$sort_qs     = ($sq = http_build_query(crmSortQueryParams($sort))) ? '&' . $sq : '';   // v4.6.0: řazení přežije změnu filtru
 $__techs     = getActiveTechnicians(true);
 ?>
 <?php /* Jedna řada: vlevo „Nová zakázka", vpravo filtry (prohozeno na přání 9.8.2026 —
@@ -343,13 +437,13 @@ $__techs     = getActiveTechnicians(true);
         </button>
         <ul class="dropdown-menu crm-filter-dd-menu shadow">
             <li>
-                <a class="dropdown-item crm-filter-dd-item<?php echo $filter_status ? '' : ' active'; ?>" href="orders.php?<?php echo ltrim($branch_qs . $search_qs . $tech_qs, '&'); ?>">
+                <a class="dropdown-item crm-filter-dd-item<?php echo $filter_status ? '' : ' active'; ?>" href="orders.php?<?php echo ltrim($branch_qs . $search_qs . $tech_qs . $sort_qs, '&'); ?>">
                     <i class="fas fa-layer-group"></i> <?php echo __('all_orders'); ?>
                 </a>
             </li>
             <?php foreach ($status_defs as $st => $meta): if (!empty($meta['legacy'])) continue; ?>
             <li>
-                <a class="dropdown-item crm-filter-dd-item chip--<?php echo e($meta['badge']); ?><?php echo ($filter_status === $st) ? ' active' : ''; ?>" href="orders.php?filter=<?php echo urlencode($st) . $branch_qs . $search_qs . $tech_qs; ?>">
+                <a class="dropdown-item crm-filter-dd-item chip--<?php echo e($meta['badge']); ?><?php echo ($filter_status === $st) ? ' active' : ''; ?>" href="orders.php?filter=<?php echo urlencode($st) . $branch_qs . $search_qs . $tech_qs . $sort_qs; ?>">
                     <span class="chip-dot"></span><?php echo e(getOrderStatusLabel($st)); ?>
                 </a>
             </li>
@@ -363,22 +457,22 @@ $__techs     = getActiveTechnicians(true);
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style="vertical-align:-2px;"><path d="M7 14s-1 0-1-1 1-4 5-4 5 3 5 4-1 1-1 1zm4-6a3 3 0 1 0 0-6 3 3 0 0 0 0 6m-5.784 6A2.24 2.24 0 0 1 5 13c0-1.355.68-2.75 1.936-3.72A6.3 6.3 0 0 0 5 9c-4 0-5 3-5 4s1 1 1 1z"/><path d="M4.5 8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5"/></svg> <?php echo $__curTech ? e((string)$__curTech['name']) : 'Zaměstnanci'; ?>
         </button>
         <ul class="dropdown-menu crm-filter-dd-menu shadow">
-            <li><a class="dropdown-item crm-filter-dd-item<?php echo $tech_filter === 0 ? ' active' : ''; ?>" href="orders.php?<?php echo ltrim($status_qs . $branch_qs . $search_qs, '&'); ?>"><i class="fas fa-users"></i> Všichni zaměstnanci</a></li>
+            <li><a class="dropdown-item crm-filter-dd-item<?php echo $tech_filter === 0 ? ' active' : ''; ?>" href="orders.php?<?php echo ltrim($status_qs . $branch_qs . $search_qs . $sort_qs, '&'); ?>"><i class="fas fa-users"></i> Všichni zaměstnanci</a></li>
             <?php foreach ($__techs as $__t): ?>
-            <li><a class="dropdown-item crm-filter-dd-item<?php echo $tech_filter === (int)$__t['id'] ? ' active' : ''; ?>" href="orders.php?tech=<?php echo (int)$__t['id'] . $status_qs . $branch_qs . $search_qs; ?>"><i class="fas fa-user"></i> <?php echo e((string)$__t['name']); ?></a></li>
+            <li><a class="dropdown-item crm-filter-dd-item<?php echo $tech_filter === (int)$__t['id'] ? ' active' : ''; ?>" href="orders.php?tech=<?php echo (int)$__t['id'] . $status_qs . $branch_qs . $search_qs . $sort_qs; ?>"><i class="fas fa-user"></i> <?php echo e((string)$__t['name']); ?></a></li>
             <?php endforeach; ?>
         </ul>
     </div>
     <?php /* Filtr poboček — dropdown „Pobočka" (jen admin/Boss; dřív chipy v hlavičce) */ ?>
-    <?php if (isBranchGlobalViewer() && !empty($branches)): ?>
+    <?php if (crmCanSeeAllOrders() && !empty($branches)): ?>
     <div class="dropdown">
         <button class="btn btn-sm dropdown-toggle crm-filter-dd-toggle" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false">
             <i class="fas fa-store"></i> <?php echo $active_branch_filter > 0 ? e(getBranchLabel($active_branch_filter)) : 'Pobočka'; ?>
         </button>
         <ul class="dropdown-menu crm-filter-dd-menu shadow">
-            <li><a class="dropdown-item crm-filter-dd-item<?php echo $active_branch_filter === 0 ? ' active' : ''; ?>" href="orders.php?<?php echo ltrim($status_qs . $search_qs . $tech_qs, '&'); ?>"><i class="fas fa-layer-group"></i> <?php echo __('all_branches'); ?></a></li>
+            <li><a class="dropdown-item crm-filter-dd-item<?php echo $active_branch_filter === 0 ? ' active' : ''; ?>" href="orders.php?<?php echo ltrim($status_qs . $search_qs . $tech_qs . $sort_qs, '&'); ?>"><i class="fas fa-layer-group"></i> <?php echo __('all_branches'); ?></a></li>
             <?php foreach ($branches as $branch): ?>
-            <li><a class="dropdown-item crm-filter-dd-item<?php echo $active_branch_filter === (int)$branch['id'] ? ' active' : ''; ?>" href="orders.php?branch_id=<?php echo (int)$branch['id'] . $status_qs . $search_qs . $tech_qs; ?>"><i class="fas fa-store"></i> <?php echo e($branch['name']); ?></a></li>
+            <li><a class="dropdown-item crm-filter-dd-item<?php echo $active_branch_filter === (int)$branch['id'] ? ' active' : ''; ?>" href="orders.php?branch_id=<?php echo (int)$branch['id'] . $status_qs . $search_qs . $tech_qs . $sort_qs; ?>"><i class="fas fa-store"></i> <?php echo e($branch['name']); ?></a></li>
             <?php endforeach; ?>
         </ul>
     </div>
@@ -389,16 +483,17 @@ $__techs     = getActiveTechnicians(true);
 <div class="card glass-card shadow-sm border-0">
     <div class="card-body p-0">
         <div class="table-responsive orders-table-wrap">
-            <table class="table table-hover align-middle mb-0 orders-center-table">
+            <table class="table table-hover align-middle mb-0 orders-center-table"<?php echo crmSortTableAttrs($sort); ?>>
                 <thead class="bg-transparent sticky-top" style="z-index: 10;">
                     <tr>
-                        <th class="ps-4"><?php echo __('order_no'); ?> / <?php echo __('created'); ?></th>
-                        <th><?php echo __('client'); ?></th>
-                        <th><?php echo __('device_model'); ?></th>
-                        <th><?php echo __('problem'); ?></th>
-                        <th><?php echo __('status'); ?></th>
-                        <th class="col-priority"><?php echo __('priority'); ?></th>
-                        <th><?php echo __('amount'); ?></th>
+                        <?php /* v4.6.0: klik na záhlaví řadí celý seznam na serveru (klíče viz $ordersSortAllowed) */ ?>
+                        <?php echo crmSortTh('order_code', __('order_no') . ' / ' . __('created'), 'class="ps-4"'); ?>
+                        <?php echo crmSortTh('client', __('client')); ?>
+                        <?php echo crmSortTh('device', __('device_model')); ?>
+                        <?php echo crmSortTh('problem', __('problem')); ?>
+                        <?php echo crmSortTh('status', __('status')); ?>
+                        <?php echo crmSortTh('priority', __('priority'), 'class="col-priority"'); ?>
+                        <?php echo crmSortTh('price', __('amount')); ?>
                         <th class="text-end pe-4"><?php echo __('action'); ?></th>
                     </tr>
                 </thead>
@@ -480,7 +575,7 @@ $__techs     = getActiveTechnicians(true);
                                 </div>
                             </td>
                             <td class="cell-status">
-                                <?php echo getStatusBadge($order['status']); ?><?php echo crmDeviceLocationPill($order); ?>
+                                <?php echo getStatusBadge($order['status']); ?><?php echo crmDeviceLocationPill($order); ?><?php echo crmPrepaidPill($order); ?>
                                 <?php if (!empty($order['web_appointment_at'])):
                                     $wbTs = strtotime((string)$order['web_appointment_at']);
                                     $wbToday = $wbTs && date('Y-m-d', $wbTs) === date('Y-m-d');
@@ -493,7 +588,7 @@ $__techs     = getActiveTechnicians(true);
                                 <?php if(!empty($order['shipping_method'])): ?>
                                     <div class="mt-1 small text-info"><i class="fas fa-truck me-1"></i><?php echo htmlspecialchars(crmTranslateWebServiceMethod((string)$order['shipping_method'])); ?></div>
                                 <?php endif; ?>
-                                <?php if($_SESSION['role'] == 'admin' && $order['extra_expenses'] > 0): ?>
+                                <?php if(crmIsAdminLevel() && $order['extra_expenses'] > 0): ?>
                                     <div class="mt-1 small text-danger"><i class="fas fa-minus-circle me-1"></i><?php echo __('extra_expenses'); ?>: <?php echo e($order['extra_expenses']); ?></div>
                                 <?php endif; ?>
                                 <div class="small text-white-75 mt-1">
@@ -504,12 +599,12 @@ $__techs     = getActiveTechnicians(true);
                                     <i class="fas fa-user-cog me-1"></i><?php echo htmlspecialchars($order['tech_name']); ?>
                                 </div>
                                 <?php endif; ?>
-                                <?php if (isBranchGlobalViewer() && !empty($order['branch_id'])): ?>
+                                <?php if (crmCanSeeAllOrders() && !empty($order['branch_id'])): ?>
                                 <div class="small mt-1"><span class="badge bg-dark border border-secondary afx-branch-tag"><i class="fas fa-store me-1"></i><?php echo e(getBranchLabel((int)$order['branch_id'])); ?></span></div>
                                 <?php endif; ?>
                             </td>
                             <td class="col-priority"><?php echo getOrderPriorityBadge($order['priority'] ?? 'Normal', (string)$order['status']); ?></td>
-                            <td class="fw-bold text-white"><?php echo formatMoney($order['final_cost'] ?: $order['estimated_cost']); ?></td>
+                            <td class="fw-bold text-white"><?php if (crmOrderPricePending($order)): ?><span class="badge bg-warning text-dark" title="Přijato jen na diagnostiku<?php echo (float)($order['diag_fee'] ?? 0) > 0 ? ' (' . e(formatMoney((float)$order['diag_fee'])) . ')' : ''; ?> — cena opravy ještě není stanovená">diagnostika</span><?php else: echo formatMoney($order['final_cost'] ?: $order['estimated_cost']); endif; ?></td>
                             <td class="text-end pe-4">
                                 <?php
                                     // Od 1.6.1: rychlou změnu stavu smí provést KAŽDÝ zaměstnanec
@@ -578,6 +673,41 @@ $__techs     = getActiveTechnicians(true);
         </div>
     </div>
 </div>
+<script>
+// v4.7.9: tabulka širší než karta (lupa CRM 150–200 %, menší okno) → vodorovné rolování uvnitř karty.
+// Jen když je potřeba: jinak zůstává overflow:visible, aby rozbalovací menu akcí nic neořezávalo.
+(function () {
+    var w = document.querySelector('.orders-table-wrap'), t = w && w.querySelector('table');
+    if (!w || !t) return;
+    var busy = false;
+    function fit() {
+        if (busy) return; busy = true;
+        w.classList.remove('is-compact', 'is-scroll');
+        if (t.offsetWidth > w.clientWidth + 1) {
+            w.classList.add('is-compact');                                   // 1) zhustit
+            if (t.offsetWidth > w.clientWidth + 1) w.classList.add('is-scroll');   // 2) až pak rolovat
+        }
+        busy = false;
+    }
+    fit();
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(w);
+    window.addEventListener('resize', fit);
+})();
+// v4.7.9: menu filtru „Stav" má ~15 položek — při lupě 150–200 % bylo vyšší než okno a horní
+// položky (Všechny zakázky, Přijato) utekly nad obraz. Výška max. 60 % okna (přepočteno na lupu
+// CRM = zoom na <html>, vh by se zvětšilo s ní), zbytek roluje uvnitř menu.
+document.querySelectorAll('.orders-status-filter [data-bs-toggle="dropdown"]').forEach(function (tg) {
+    tg.addEventListener('show.bs.dropdown', function () {
+        var m = tg.parentElement.querySelector('.dropdown-menu');
+        if (!m) return;
+        var z = parseFloat(document.documentElement.style.zoom) || 1;
+        var r = tg.getBoundingClientRect(), ih = window.innerHeight;
+        var room = Math.max(ih - r.bottom, r.top) - 12;                 // víc místa pod, nebo nad tlačítkem
+        m.style.setProperty('max-height', Math.round(Math.max(180, Math.min(room, ih * 0.7)) / z) + 'px', 'important');
+        m.style.setProperty('overflow-y', 'auto', 'important');
+    });
+});
+</script>
 
 <!-- Pagination -->
 <?php if ($total_pages > 1): ?>
@@ -807,9 +937,9 @@ $(document).ready(function() {
                         mediaHtml += `
                             <div class="col-3 col-md-2" id="media-item-${file.id}">
                                 <div class="card h-100 shadow-sm border position-relative">
-                                    <button type="button" class="btn btn-danger btn-sm position-absolute top-0 end-0 p-1 line-height-1" style="z-index: 10; font-size: 0.6rem;" onclick="deleteMedia(${file.id})">
+                                    ${file.can_delete ? `<button type="button" class="btn btn-danger btn-sm position-absolute top-0 end-0 p-1 line-height-1" style="z-index: 10; font-size: 0.6rem;" onclick="deleteMedia(${file.id})">
                                         <i class="fas fa-times"></i>
-                                    </button>
+                                    </button>` : ''}
                                     <div class="ratio ratio-1x1 bg-dark bg-opacity-25 border-secondary overflow-hidden">
                                         ${isVideo ? 
                                             `<div class="w-100 h-100 d-flex align-items-center justify-content-center bg-dark"><i class="fas fa-video text-white"></i></div>` : 
@@ -871,14 +1001,14 @@ $(document).ready(function() {
                             <div class="col-12 col-sm-6 col-md-3">
                                 <label class="form-label"><?php echo __('price_estimated'); ?></label>
                                 <div class="input-group">
-                                    <input type="number" step="1" name="estimated_cost" class="form-control" value="${Math.round(o.estimated_cost || 0)}">
+                                    <input type="number" step="1" name="estimated_cost" class="form-control" value="${Math.round(o.estimated_cost || 0)}" ${Number(o.price_pending) === 1 ? 'disabled title="Přijato jen na diagnostiku — cenu stanov v detailu zakázky"' : ''}>
                                     <span class="input-group-text"><?php echo get_setting('currency', 'Kč'); ?></span>
                                 </div>
                             </div>
                             <div class="col-12 col-sm-6 col-md-3">
                                 <label class="form-label"><?php echo __('price_final'); ?></label>
                                 <div class="input-group">
-                                    <input type="number" step="1" name="final_cost" class="form-control" value="${Math.round(o.final_cost || o.estimated_cost || 0)}">
+                                    <input type="number" step="1" name="final_cost" class="form-control" value="${Math.round(o.final_cost || o.estimated_cost || 0)}" ${Number(o.price_pending) === 1 ? 'disabled title="Přijato jen na diagnostiku — cenu stanov v detailu zakázky"' : ''}>
                                     <span class="input-group-text"><?php echo get_setting('currency', 'Kč'); ?></span>
                                 </div>
                             </div>
@@ -1018,6 +1148,13 @@ $(document).ready(function() {
                 showQuickToast(res.payment_note ? res.payment_note : '<?php echo __('updated_success'); ?>', warn ? 'danger' : 'success');
                 // varování si obsluha musí stihnout přečíst → reload až po dojetí toastu
                 setTimeout(() => window.location.reload(), warn ? 5000 : (res.payment_note ? 1600 : 300));
+            } else if (res.code === 'price_pending') {
+                // v4.5.0: přijato jen na diagnostiku a cena není stanovená → stanovit v detailu zakázky
+                if (btn) btn.prop('disabled', false);
+                showConfirm(res.message + ' Otevřít zakázku?', function () { window.location.href = 'view_order.php?id=' + encodeURIComponent(id); });
+            } else if (res.code === 'pickup_signature_required') {
+                // v4.2.0: výdej bez podpisu klienta server odmítne → podepsat rovnou tady a dokončit
+                showPickupSignQuick(id, status, btn, res, repairSolution, paymentMethod);
             } else if (res.code === 'repair_solution_required') {
                 // Chybí „Provedená oprava" → doplnit rovnou v okně a přechod dokončit.
                 // Zvolenou platbu MUSÍME protáhnout dál (přednostně tu, kterou vrátil
@@ -1031,6 +1168,35 @@ $(document).ready(function() {
         }, 'json').fail(function() {
             if (btn) btn.prop('disabled', false);
             showQuickToast('<?php echo __('error'); ?>', 'danger');
+        });
+    }
+
+    // Podpis klienta při převzetí přímo ze seznamu (celoobrazovkový pad); po uložení se
+    // bleskové „Vydáno" pošle znovu. Tablet a výdej bez podpisu (vedení) nabízí detail zakázky.
+    function showPickupSignQuick(id, status, btn, res, repairSolution, paymentMethod) {
+        const who = [res.order_label, res.customer, res.device].filter(Boolean).join(' · ');
+        afxSignaturePad({
+            title: '<?php echo __('sign_pad_title_pickup'); ?>',
+            subtitle: who,
+            terms: '<?php echo __('sign_terms_pickup'); ?>',
+            onSave: function (dataUrl) {
+                const fd = new FormData();
+                fd.append('order_id', id);
+                fd.append('sig_type', 'vydej');
+                fd.append('image', dataUrl);
+                fd.append('csrf_token', '<?php echo e($_SESSION['csrf_token'] ?? ''); ?>');
+                fetch('api/save_signature.php', { method: 'POST', body: fd })
+                    .then(function (r) { return r.json(); })
+                    .then(function (j) {
+                        if (j.ok) { performQuickStatusUpdate(id, status, btn, repairSolution, paymentMethod); }
+                        else { if (btn) btn.prop('disabled', false); showQuickToast('Podpis se neuložil: ' + (j.error || 'chyba') + ' — zakázka zůstává nevydaná.', 'danger'); }
+                    })
+                    .catch(function () { if (btn) btn.prop('disabled', false); showQuickToast('Chyba spojení — podpis se neuložil.', 'danger'); });
+            },
+            onCancel: function () {
+                if (btn) btn.prop('disabled', false);
+                showQuickToast('Bez podpisu klienta při převzetí zakázku vydat nejde. Podpis na tabletu nabízí detail zakázky.', 'danger');
+            }
         });
     }
 
@@ -1225,9 +1391,9 @@ $(document).ready(function() {
         
         $.get('api/get_invoice_data.php', {order_id: orderId}, function(res) {
             if (res.success) {
-                // Number and VS are now Order ID
-                $('#invoiceNumber').val(orderId);
-                $('#variableSymbol').val(orderId);
+                // další volné číslo z řady (ne číslo zakázky — to rozbíjelo souvislou řadu, v4.1.1)
+                $('#invoiceNumber').val(res.next_invoice_number || '');
+                $('#variableSymbol').val(res.variable_symbol || res.next_invoice_number || '');
                 $('#dateIssue').val(res.date_issue);
                 $('#dateTax').val(res.date_tax);
                 $('#dateDue').val(res.date_due);

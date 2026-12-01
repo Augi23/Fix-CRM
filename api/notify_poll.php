@@ -15,6 +15,10 @@ if (!isset($_SESSION['user_id'])) {
 // Poor-man's cron: poller běží každých ~20 s od každého přihlášeného → ideální
 // místo pro odpálení automatické zálohy (každých 15 minut, na pozadí).
 crmBackupMaybeSchedule();
+// … a jednou denně synchronizace cen a dostupnosti v katalozích dodavatelů (v4.0.0)
+crmSupplierSyncMaybeSchedule();
+// … a připomínka vedení k nákupnímu seznamu v 9:00 a ve 14:00
+crmProcurementReminderMaybe();
 
 // Chytrá upozornění (rozpis služeb, pokladna, lhůty…) — kontrola pravidel max 1× za minutu
 require_once __DIR__ . '/../upozorneni/lib.php';
@@ -81,6 +85,8 @@ $smartExtra = [];
 // kanál „Appka" vypnutý vedením nebo osobně → appka nic nehlásí (jen se posune výchozí bod)
 $smartAppOn = !empty(afxNotifyConfig()['global']['ch_push']) && !empty(afxNotifyPrefs(afxNotifyMyKey())['ch_push']);
 if (isset($_GET['smart_since'])) {
+    // noční klid: appka zobrazí běžná upozornění potichu (naléhavá a připomínky směn se zvukem)
+    $smartExtra['smart_quiet'] = afxNotifyIsQuiet(new DateTimeImmutable());
     $smartExtra['smart_last_id'] = afxNotifyLastId($smartKeys);
     $smartExtra['smart_items'] = $smartAppOn ? afxNotifyItemsSince($smartKeys, max(0, (int)$_GET['smart_since'])) : [];
 }

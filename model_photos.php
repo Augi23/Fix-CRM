@@ -28,7 +28,7 @@ $CSRF = $_SESSION['csrf_token'] ?? '';
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
         <div>
             <h4 class="mb-1"><i class="fas fa-images me-2"></i>Studiové fotky modelů</h4>
-            <div class="text-white-50 small" style="max-width:640px">
+            <div id="mpIntro" class="text-white-50 small" style="max-width:640px">
                 Přehled pokrytí + hromadné nahrání: <strong>jedna</strong> studiová fotka pro model + barvu
                 se přiřadí <strong>všem</strong> kusům toho modelu (i budoucím) a zobrazí se jako hlavní obrázek
                 na e-shopu i v Meta/Google katalogu. <span class="text-white-75">Totéž jde i přímo u produktu —
@@ -38,15 +38,15 @@ $CSRF = $_SESSION['csrf_token'] ?? '';
         <a href="products.php" class="btn btn-outline-light btn-sm"><i class="fas fa-arrow-left me-1"></i>Zpět na Produkty</a>
     </div>
 
-    <div id="mpWrap">
+    <div id="mpWrap" class="afx-on-dark"><!-- tmavý ostrůvek i ve světlém vzhledu (viz liquid-glass.css) -->
     <!-- Coverage přehled -->
     <div id="mpStats" class="row g-2 mb-3"></div>
 
     <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-        <div class="btn-group btn-group-sm" role="group">
-            <button type="button" class="btn btn-outline-light active" data-filter="all">Vše</button>
-            <button type="button" class="btn btn-outline-light" data-filter="missing">Jen bez fotky</button>
-            <button type="button" class="btn btn-outline-light" data-filter="covered">Jen s fotkou</button>
+        <div class="btn-group btn-group-sm" role="group" aria-label="Filtr pokrytí">
+            <button type="button" class="btn btn-outline-light active" aria-pressed="true" data-filter="all">Vše</button>
+            <button type="button" class="btn btn-outline-light" aria-pressed="false" data-filter="missing">Jen bez fotky</button>
+            <button type="button" class="btn btn-outline-light" aria-pressed="false" data-filter="covered">Jen s fotkou</button>
         </div>
         <input type="text" id="mpSearch" class="form-control form-control-sm bg-dark text-white border-secondary"
                placeholder="Hledat model…" style="max-width:260px">
@@ -63,11 +63,39 @@ $CSRF = $_SESSION['csrf_token'] ?? '';
 /* plné (neprůhledné) karty — animované pozadí shellu skrz ně nesmí prosvítat */
 #mpGrid .mp-card{background:#111419;border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:12px;height:100%;display:flex;flex-direction:column;gap:10px;box-shadow:0 4px 18px rgba(0,0,0,.45)}
 .mp-thumb{width:100%;aspect-ratio:1/1;border-radius:10px;background:#fff center/contain no-repeat;display:flex;align-items:center;justify-content:center;overflow:hidden}
-.mp-thumb.empty{background:#1a1e26;color:rgba(255,255,255,.4);font-size:.8rem}
+.mp-thumb.empty{background:#1a1e26;color:rgba(255,255,255,.62);font-size:.8rem}
 #mpGrid .mp-card.covered{border-color:rgba(52,199,89,.5)}
 /* klidné neprůhledné podklady i pod přehledem a filtry */
 #mpStats .glass-panel{background:#111419 !important;border-color:rgba(255,255,255,.08) !important}
 #mpWrap{background:rgba(10,12,16,.72);border:1px solid rgba(255,255,255,.06);border-radius:18px;padding:18px 18px 6px}
+/* světlý vzhled: obal je tmavý ostrůvek (.afx-on-dark) — plný podklad, ať přes
+   72% závoj neprosvítá světlá stránka a z panelu není šedivá plocha */
+html[data-lg-theme="light"] #mpWrap{background:#0c0e12;border-color:rgba(0,0,0,.14)}
+/* Ostrůvek je tmavý v obou vzhledech → stejná pravidla pro oba (#mpWrap přebije v2 i
+   liquid-glass .btn-outline-light s !important, kde aktivní filtr vypadal jako neaktivní).
+   Hodnoty = světlý ostrůvek z liquid-glass.css, ať oba vzhledy vypadají stejně. */
+#mpWrap .btn-group>.btn-outline-light{background:rgba(255,255,255,.05) !important;border:1px solid rgba(255,255,255,.14) !important;color:rgba(255,255,255,.72) !important;box-shadow:none !important}
+#mpWrap .btn-group>.btn-outline-light:hover{background:rgba(255,255,255,.10) !important;color:#fff !important}
+#mpWrap .btn-group>.btn-outline-light.active{background:rgba(255,255,255,.16) !important;border-color:rgba(255,255,255,.32) !important;color:#fff !important;font-weight:600}
+#mpWrap .btn-group>.btn-outline-light:focus-visible{outline:2px solid #fff;outline-offset:-4px}
+/* tlumené popisky (karty, statistiky, prázdný stav): v2 --fg3 = .42 → 4,09 : 1 → .55 (≈ 6 : 1) */
+#mpWrap .text-white-50{color:rgba(255,255,255,.55) !important}
+/* úvodní text nad ostrůvkem leží přímo na stránce: tmavý 4,02 / světlý 3,88 : 1 → ≥ 4,5 */
+#mpIntro{color:rgba(255,255,255,.62) !important}
+html[data-lg-theme="light"] #mpIntro{color:rgba(0,0,0,.64) !important}
+/* Telefon: filtry se z ostrůvku nevešly (v tmavém přetékaly za okraj obrazovky) — v obou vzhledech */
+@media (max-width:480px){
+  #mpWrap{padding:12px 12px 4px}
+  #mpWrap .btn-group{width:100%}
+  #mpWrap .btn-group>.btn{flex:1 1 0;min-width:0;white-space:normal !important;line-height:1.15 !important;font-size:14px !important;padding:6px 6px !important}
+  #mpWrap #mpSearch{max-width:none !important;flex:1 1 100%}
+}
+/* Dotykové cíle ≥ 44 px (telefon / hrubý ukazatel) */
+@media (max-width:480px), (pointer:coarse){
+  #mpWrap .btn-group>.btn,
+  #mpGrid .mp-card .btn{min-height:44px !important;display:inline-flex;align-items:center;justify-content:center}
+  #mpGrid .mp-card .mp-clear{min-width:44px}
+}
 .mp-badge-count{font-variant-numeric:tabular-nums}
 </style>
 
@@ -205,8 +233,8 @@ $CSRF = $_SESSION['csrf_token'] ?? '';
   });
   document.querySelectorAll('[data-filter]').forEach(function(btn){
     btn.addEventListener('click', function(){
-      document.querySelectorAll('[data-filter]').forEach(function(x){x.classList.remove('active');});
-      btn.classList.add('active'); filter = btn.getAttribute('data-filter'); apply();
+      document.querySelectorAll('[data-filter]').forEach(function(x){x.classList.remove('active');x.setAttribute('aria-pressed','false');});
+      btn.classList.add('active'); btn.setAttribute('aria-pressed','true'); filter = btn.getAttribute('data-filter'); apply();
     });
   });
   document.getElementById('mpSearch').addEventListener('input', function(){ q=this.value.trim().toLowerCase(); apply(); });

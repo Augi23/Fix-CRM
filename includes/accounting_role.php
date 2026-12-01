@@ -176,14 +176,16 @@ function afxAccountantApiGate(): void {
     if (strpos($script, '/api/') === false) { return; }   // stránky řeší header.php
     $allowed = [
         'kb_sync.php', 'kb_match.php',            // banka: synchronizace + párování
+        'bank_gpc_import.php',                    // banka: nahrání výpisu GPC (v3.93.0)
         'reauth.php',                             // obnova přihlášení (globální poller)
         'guide_viewed.php',                       // návody: značka přečtení
-        'get_invoice_data.php', 'get_invoice_details.php',   // detail faktury (čtení)
+        'get_invoice_data.php',                   // podklad faktury k zakázce (čtení)
         'invoice_email.php',                      // odeslání faktury klientovi (v3.70.0)
         'pos_invoice_after.php',                  // dodatečná faktura k prodeji (v3.71.0)
                                                   // POZOR: search_customers.php sem NEPATŘÍ —
                                                   // účetní klientskou databázi procházet nemá,
                                                   // odběratele si v tom okně vyplní ručně
+        'global_search.php',                      // vyhledávání — pro účetní jen účetnictví (v3.90.0)
         'tech_popups.php',                        // footer poller (vrátí prázdno; bez
                                                   // něj by log šuměl 403 každých 20 s)
     ];
@@ -299,7 +301,7 @@ function afxAccountingLockMessage($date, string $what = 'doklad'): string {
     return 'Účetní období ' . $obdobi . ' je uzavřené'
         . ($kdo !== '' ? ' (uzavřel ' . $kdo . ')' : '')
         . ' — ' . $what . ' s datem v tomto měsíci už nejde měnit. '
-        . 'Odemknout období může jen administrátor v Nastavení → Uzávěrka období.';
+        . 'Odemknout období může jen administrátor nebo Boss v Nastavení → Uzávěrka období.';
 }
 
 /**
@@ -355,9 +357,12 @@ function afxAccountingCanUnlock(): bool {
     if (($_SESSION['role'] ?? '') === 'admin') {
         return true;                                  // účet z tabulky users = administrátor
     }
-    // Boss a účetní výslovně NE — Boss by prošel přes všemocné hasPermission(),
-    // účetní je z admin práv vyloučená v crmAccountantHasPermission().
-    if (getCurrentStaffRole() === 'boss' || crmIsAccountant()) {
+    // Boss má od 16.10.2026 STEJNÁ práva jako admin (rozhodnutí majitele) — smí
+    // tedy odemknout i uzavřené období. Účetní ne (vyloučená z admin práv).
+    if (getCurrentStaffRole() === 'boss') {
+        return true;
+    }
+    if (crmIsAccountant()) {
         return false;
     }
     // Technik s VÝSLOVNĚ přiděleným admin_access je fakticky administrátor.
@@ -430,7 +435,7 @@ function afxAccountingLockPeriod($year, $month, string $note = ''): array {
 function afxAccountingUnlockPeriod($year, $month, string $reason = ''): array {
     global $pdo;
     if (!afxAccountingCanUnlock()) {
-        return ['ok' => false, 'error' => 'Odemknout uzavřené období smí jen administrátor.'];
+        return ['ok' => false, 'error' => 'Odemknout uzavřené období smí jen administrátor nebo Boss.'];
     }
     $p = afxAccountingNormalizePeriod($year, $month);
     if ($p === null) {

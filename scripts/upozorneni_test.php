@@ -4,7 +4,7 @@
  *
  * Projde každé pravidlo se simulovaným časem na testovacích pobočkách
  * a zaměstnancích v roce 2031 (mimo skutečný rozpis). Běží v transakci
- * s ROLLBACKem a s VYPNUTÝMI kanály (Telegram, push, e-mail, SMS) — nikomu
+ * s ROLLBACKem a s VYPNUTÝMI kanály (push, e-mail, SMS) — nikomu
  * nic neodejde a v databázi po něm nic nezůstane.
  *
  * Spuštění z kořene CRM:  php scripts/upozorneni_test.php
@@ -76,7 +76,7 @@ try {
 
     // kanály vypnout — test nesmí nikomu nic poslat
     $cfg = afxNotifyConfig(true);
-    foreach (['ch_telegram', 'ch_push', 'ch_email', 'ch_sms'] as $k) { $cfg['global'][$k] = false; }
+    foreach (['ch_push', 'ch_email', 'ch_sms'] as $k) { $cfg['global'][$k] = false; }
     $cfg['global']['enabled'] = true;
     // pravidla na výchozí hodnoty — test nesmí záviset na tom, co si vedení nastavilo
     foreach (afxNotifyRules() as $id => $rule) {
@@ -117,7 +117,7 @@ try {
     ok('… s kolegou, otvírací dobou a poznámkou', $r && str_contains($r[0]['body'], 'ZZ Beta (12:00–19:00)')
         && str_contains($r[0]['body'], 'Otevřeno 10:00 – 19:00') && str_contains($r[0]['body'], 'Poznámka: výdej'), $r[0]['body'] ?? '');
     ok('… a radou převzít pokladnu (jde první)', $r && str_contains($r[0]['body'], 'převezmi pokladnu'));
-    afxNotifySavePrefs('tech:' . $T['ZZ Beta'], ['reminder_minutes' => '120', 'evening_before' => 0, 'ch_telegram' => 1, 'ch_push' => 1]);
+    afxNotifySavePrefs('tech:' . $T['ZZ Beta'], ['reminder_minutes' => '120', 'evening_before' => 0, 'ch_push' => 1]);
     ok('Beta s osobním předstihem 120 min dostane připomínku v 10:05',
         count(to(dry('afxNotifyRuleShiftReminder', at('2031-03-04 10:05')), 'ZZ Beta')) === 1);
     ok('po začátku směny už připomínka nechodí', !to(dry('afxNotifyRuleShiftReminder', at('2031-03-04 10:01')), 'ZZ Alfa'));
@@ -226,7 +226,7 @@ try {
 
     head('Doručení a deduplikace');
     $alfa = afxNotifyRecipient('tech:' . $T['ZZ Alfa']);
-    ok('Alfa má propojený Telegram v adresáři', $alfa && $alfa['telegram'] === '111');
+    ok('Alfa je v adresáři příjemců s klíčem tech:N', $alfa && $alfa['key'] === 'tech:' . $T['ZZ Alfa']);
     ok('první doručení projde', afxNotifyDeliver($alfa, 'test', 'dup1', 'Ahoj', '**tučně**', ['now' => at('2031-03-04 10:00')]));
     ok('stejný klíč podruhé neodejde', !afxNotifyDeliver($alfa, 'test', 'dup1', 'Ahoj', 'x', ['now' => at('2031-03-04 10:01')]));
     [$cnt, $latest] = afxNotifyUnread(['tech:' . $T['ZZ Alfa']]);
@@ -235,10 +235,10 @@ try {
     ok('označení přečtené', afxNotifyUnread(['tech:' . $T['ZZ Alfa']])[0] === 0);
     $log = $pdo->query("SELECT channels FROM smart_notify_log WHERE dedupe_key LIKE 'test|dup1|%'")->fetchColumn();
     ok('vypnuté kanály: odešlo jen do CRM', $log === 'crm', (string)$log);
-    afxNotifySavePrefs('tech:' . $T['ZZ Alfa'], ['muted' => ['shift_evening'], 'evening_before' => 1, 'ch_telegram' => 1]);
+    afxNotifySavePrefs('tech:' . $T['ZZ Alfa'], ['muted' => ['shift_evening'], 'evening_before' => 1]);
     ok('ztlumené pravidlo se nedoručí', !to(dry('afxNotifyRuleShiftEvening', at('2031-03-03 19:10')), 'ZZ Alfa'));
-    ok('Telegram v noci potichu', afxNotifyIsQuiet(at('2031-03-04 23:30')) && afxNotifyIsQuiet(at('2031-03-04 06:00')) && !afxNotifyIsQuiet(at('2031-03-04 12:00')));
-    ok('formát pro Telegram', afxNotifyFormat('A <b> **tučně**', 'html') === 'A &lt;b&gt; <b>tučně</b>');
+    ok('noční klid: push v noci potichu', afxNotifyIsQuiet(at('2031-03-04 23:30')) && afxNotifyIsQuiet(at('2031-03-04 06:00')) && !afxNotifyIsQuiet(at('2031-03-04 12:00')));
+    ok('formát pro e-mail (HTML, escapování)', afxNotifyFormat('A <b> **tučně**', 'html') === 'A &lt;b&gt; <b>tučně</b>');
 
     head('Zakázky, reklamace');
     $pdo->exec("INSERT INTO customers (first_name, last_name, phone) VALUES ('ZZ', 'Klient', '777000111')");
@@ -260,6 +260,21 @@ try {
         echo "  (reklamace bez sloupce technician_id — přeskočeno)\n";
     }
 
+    head('Uzávěrka rozpisu (sobota před týdnem)');
+    // týden 10.–16. 3. 2031: uzávěrka v sobotu 8. 3.; Beta má zapsané 10. 3., ostatní nic
+    $r = dry('afxNotifyRuleShiftDeadline', at('2031-03-08 10:05'));
+    ok('sobota: nezapsaný Alfa dostane „Dnes je uzávěrka rozpisu"', (bool)array_filter(to($r, 'ZZ Alfa'), static fn($i) => $i['title'] === 'Dnes je uzávěrka rozpisu'), names($r));
+    ok('… zapsaná Beta ne', !to($r, 'ZZ Beta'));
+    ok('… v pátek nic', !dry('afxNotifyRuleShiftDeadline', at('2031-03-07 10:05')));
+    $r = dry('afxNotifyRuleShiftDeadline', at('2031-03-09 09:05'));
+    $g = to($r, 'ZZ Gama');
+    ok('neděle: vedení dostane souhrn děr po uzávěrce (naléhavě)', $g && $g[0]['level'] === 'urgent' && str_contains($g[0]['body'], 'proběhla'), names($r));
+    ok('… zaměstnancům v neděli nic', !to($r, 'ZZ Alfa'));
+    [$selfOk, $txt] = afxNotifySignupText('2031-03-20');
+    ok('text o zápisu: na budoucí týden „do soboty"', $selfOk && str_contains($txt, 'do soboty 15. 3.'), $txt);
+    [$selfOk2, $txt2] = afxNotifySignupText((new DateTimeImmutable('tomorrow'))->format('Y-m-d'));
+    ok('text o zápisu: na zítřek po uzávěrce „ozvi se vedení"', !$selfOk2 && str_contains($txt2, 'ozvi se vedení'), $txt2);
+
     head('Appka: zvuky, položky, plán připomínek');
     ok('zvuk podle typu', afxNotifySound('shift_reminder', 'info') === 'shift' && afxNotifySound('pos_open', 'warn') === 'cash'
         && afxNotifySound('shift_gap', 'warn') === 'warn' && afxNotifySound('orders_stale', 'info') === 'info'
@@ -271,7 +286,7 @@ try {
     ok('appka dostane nové upozornění se zvukem a ref', count($items) === 1 && $items[0]['sound'] === 'cash'
         && $items[0]['ref'] === 'pos_open|appka1' && $items[0]['url'] === 'pokladna.php', json_encode($items, JSON_UNESCAPED_UNICODE));
     ok('od posledního id už nic nového', afxNotifyItemsSince([$kA], afxNotifyLastId([$kA])) === []);
-    afxNotifySavePrefs($kA, ['reminder_minutes' => '', 'evening_before' => 1, 'ch_telegram' => 1, 'ch_push' => 1]);
+    afxNotifySavePrefs($kA, ['reminder_minutes' => '', 'evening_before' => 1, 'ch_push' => 1]);
     $plan = afxNotifyAppSchedule($kA, at('2031-03-03 18:00'));
     $rem = array_values(array_filter($plan, static fn($x) => str_starts_with($x['ref'], 'shift_reminder|')));
     ok('plán: připomínka úterní směny přesně 60 min předem', $rem && $rem[0]['at'] === at('2031-03-04 09:00')->getTimestamp()
@@ -287,7 +302,7 @@ try {
         json_encode($srv, JSON_UNESCAPED_UNICODE));
     afxNotifySavePrefs($kA, ['muted' => ['shift_reminder', 'shift_evening'], 'evening_before' => 1, 'ch_push' => 1]);
     ok('ztlumené připomínky appka neplánuje', afxNotifyAppSchedule($kA, at('2031-03-03 18:00')) === []);
-    afxNotifySavePrefs($kA, ['evening_before' => 1, 'ch_telegram' => 1, 'ch_push' => 1]);
+    afxNotifySavePrefs($kA, ['evening_before' => 1, 'ch_push' => 1]);
 
     head('Rozpis: víc lidí na den, překryvy, bez tichého přepisu');
     $_SESSION['role'] = 'admin'; $_SESSION['user_id'] = 1; unset($_SESSION['tech_id']);   // vedení

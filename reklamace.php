@@ -18,6 +18,7 @@ function complaintStatusUi(?string $status): array
 }
 
 $hasClientCols = false;
+$cc = [];
 if (isset($pdo)) {
     ensureComplaintsClientColumns($pdo);
     ensureComplaintsWorkflowColumns($pdo);   // technik + řešení (v2.10.0)
@@ -29,6 +30,23 @@ if (isset($pdo)) {
 }
 // Nové klientské reklamace (bez reakce servisu) drž nahoře; po reakci se řadí klasicky.
 $pinExpr = $hasClientCols ? "(c.source='client' AND c.staff_ack_at IS NULL) DESC, " : "";
+
+// Řazení klikem na záhlaví (v4.6.0): klíč z ?sort= → SQL přes bílý seznam; připnuté klientské
+// reklamace ({$pinExpr}) zůstávají nahoře i při řazení. Bez sort = dosavadní pořadí (číslo kódu sestupně).
+$cmplSortAllowed = [
+    'code'       => "CAST(SUBSTRING_INDEX(c.complaint_code, '-', -1) AS UNSIGNED), c.id",
+    'received'   => 'c.created_at, c.id',
+    'customer'   => 'cu.last_name, cu.first_name',
+    'device'     => 'c.device',
+    'order'      => 'c.order_code',
+    'reason'     => 'c.complaint_reason',
+    'deadline'   => 'c.created_at, c.id',          // lhůta = 30 dní od přijetí → stejné pořadí jako přijato
+    'technician' => 't.name',
+    'status'     => 'c.complaint_status',
+];
+if (in_array('requested_resolution', $cc, true)) { $cmplSortAllowed['request'] = 'c.requested_resolution'; }
+$sort = crmListSort($cmplSortAllowed, "CAST(SUBSTRING_INDEX(c.complaint_code, '-', -1) AS UNSIGNED) DESC, c.id DESC");
+$cmplOrderBy = " ORDER BY {$pinExpr}" . $sort['sql'];
 
 $rows = [];
 if (isset($pdo)) {
@@ -57,7 +75,7 @@ if (isset($pdo)) {
             $count->execute(array_merge($searchParams, $cmplBranchParams));
             $total = (int)$count->fetchColumn();
 
-            $stmt = $pdo->prepare("SELECT c.*, cu.first_name, cu.last_name, t.name AS tech_name, o.problem_description AS ord_problem, o.repair_solution AS ord_solution FROM complaints c LEFT JOIN customers cu ON cu.id=c.customer_id LEFT JOIN technicians t ON t.id=c.technician_id" . $cmplJoin . " WHERE " . $searchWhere . $cmplBranch . " ORDER BY {$pinExpr}CAST(SUBSTRING_INDEX(c.complaint_code, '-', -1) AS UNSIGNED) DESC, c.id DESC LIMIT $limit OFFSET $offset");
+            $stmt = $pdo->prepare("SELECT c.*, cu.first_name, cu.last_name, t.name AS tech_name, o.problem_description AS ord_problem, o.repair_solution AS ord_solution FROM complaints c LEFT JOIN customers cu ON cu.id=c.customer_id LEFT JOIN technicians t ON t.id=c.technician_id" . $cmplJoin . " WHERE " . $searchWhere . $cmplBranch . $cmplOrderBy . " LIMIT $limit OFFSET $offset");
             $stmt->execute(array_merge($searchParams, $cmplBranchParams));
         } else {
             $whereBranch = $cmplBranch !== '' ? (' WHERE 1=1' . $cmplBranch) : '';
@@ -65,7 +83,7 @@ if (isset($pdo)) {
             $count->execute($cmplBranchParams);
             $total = (int)$count->fetchColumn();
 
-            $stmt = $pdo->prepare("SELECT c.*, cu.first_name, cu.last_name, t.name AS tech_name, o.problem_description AS ord_problem, o.repair_solution AS ord_solution FROM complaints c LEFT JOIN customers cu ON cu.id=c.customer_id LEFT JOIN technicians t ON t.id=c.technician_id" . $cmplJoin . $whereBranch . " ORDER BY {$pinExpr}CAST(SUBSTRING_INDEX(c.complaint_code, '-', -1) AS UNSIGNED) DESC, c.id DESC LIMIT $limit OFFSET $offset");
+            $stmt = $pdo->prepare("SELECT c.*, cu.first_name, cu.last_name, t.name AS tech_name, o.problem_description AS ord_problem, o.repair_solution AS ord_solution FROM complaints c LEFT JOIN customers cu ON cu.id=c.customer_id LEFT JOIN technicians t ON t.id=c.technician_id" . $cmplJoin . $whereBranch . $cmplOrderBy . " LIMIT $limit OFFSET $offset");
             $stmt->execute($cmplBranchParams);
         }
 
@@ -107,7 +125,7 @@ if (!empty($rows) && isset($pdo)) {
 
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h2><?php echo __('complaints_title'); ?></h2>
-    <button class="btn fw-semibold" style="background:#f97316;color:#fff" data-bs-toggle="modal" data-bs-target="#newComplaintModal">
+    <button class="btn fw-semibold afx-complaint-btn" data-bs-toggle="modal" data-bs-target="#newComplaintModal">
         <i class="fas fa-rotate-left me-1"></i> <?php echo __('new_complaint'); ?>
     </button>
 </div>
@@ -122,25 +140,31 @@ if (!empty($rows) && isset($pdo)) {
 <div class="card">
     <div class="card-body">
         <form method="GET" class="mb-3 d-flex gap-2">
+            <?php foreach (crmSortQueryParams($sort) as $__sk => $__sv): /* v4.6.0: hledání nezahodí řazení */ ?>
+                <input type="hidden" name="<?php echo e($__sk); ?>" value="<?php echo e($__sv); ?>">
+            <?php endforeach; ?>
             <input type="text" class="form-control" name="search" placeholder="<?php echo e(__('search_complaints')); ?>" value="<?php echo e($_GET['search'] ?? ''); ?>">
             <button class="btn btn-primary" type="submit"><?php echo __('search'); ?></button>
             <?php if (!empty($_GET['search'])): ?><a class="btn btn-outline-secondary" href="reklamace.php">Reset</a><?php endif; ?>
         </form>
 
-        <div class="table-responsive">
-            <table class="table table-striped table-hover align-middle">
+        <div class="table-responsive cmpl-table-wrap">
+            <?php /* v4.3.0: tabulka se vejde na šířku stránky bez vodorovného posuvníku — menší písmo,
+                     pevné procentní šířky sloupců, zalamování dlouhých hodnot, akce pod sebou (viz CSS dole) */ ?>
+            <table class="table table-striped table-hover align-middle cmpl-table"<?php echo crmSortTableAttrs($sort); ?>>
                 <thead>
                     <tr>
-                        <th><?php echo __('code_col'); ?></th>
-                        <th class="text-nowrap">Přijato</th>
-                        <th><?php echo __('customer_col'); ?></th>
-                        <th><?php echo __('device'); ?></th>
-                        <th>Původní zakázka / oprava</th>
-                        <th><?php echo __('complaint_reason_col'); ?></th>
-                        <th class="text-nowrap">Požadavek</th>
-                        <th class="text-nowrap">Lhůta (30 dní)</th>
-                        <th><?php echo __('technician'); ?></th>
-                        <th><?php echo __('status_col'); ?></th>
+                        <?php /* v4.6.0: klik na záhlaví řadí celý seznam na serveru (klíče viz $cmplSortAllowed); 11 sloupců beze změny */ ?>
+                        <?php echo crmSortTh('code', __('code_col')); ?>
+                        <?php echo crmSortTh('received', 'Přijato', 'class="text-nowrap"'); ?>
+                        <?php echo crmSortTh('customer', __('customer_col')); ?>
+                        <?php echo crmSortTh('device', __('device')); ?>
+                        <?php echo crmSortTh('order', 'Původní zakázka / oprava'); ?>
+                        <?php echo crmSortTh('reason', __('complaint_reason_col')); ?>
+                        <?php echo isset($cmplSortAllowed['request']) ? crmSortTh('request', 'Požadavek', 'class="text-nowrap"') : '<th class="text-nowrap">Požadavek</th>'; ?>
+                        <?php echo crmSortTh('deadline', 'Lhůta (30 dní)', 'class="text-nowrap"'); ?>
+                        <?php echo crmSortTh('technician', __('technician')); ?>
+                        <?php echo crmSortTh('status', __('status_col')); ?>
                         <th></th>
                     </tr>
                 </thead>
@@ -157,7 +181,10 @@ if (!empty($rows) && isset($pdo)) {
                         $opts = $statusOptions;
                         if ($curStatus !== '' && !in_array($curStatus, $opts, true)) { array_unshift($opts, $curStatus); }
                     ?>
-                    <tr class="<?php echo e($rowClass); ?>" data-cid="<?php echo (int)$r['id']; ?>">
+                    <?php /* v4.3.8: celý řádek otevírá detail reklamace (odkazy, tlačítka a výběr stavu v řádku fungují dál po svém) */ ?>
+                    <tr class="<?php echo e(trim($rowClass . ' cmpl-row')); ?>" data-cid="<?php echo (int)$r['id']; ?>"
+                        data-href="view_complaint.php?id=<?php echo (int)$r['id']; ?>" tabindex="0" role="link"
+                        aria-label="<?php echo e(__('cmpl_detail') . ' ' . (string)$r['complaint_code']); ?>">
                         <td>
                             <a class="fw-semibold text-decoration-none" href="view_complaint.php?id=<?php echo (int)$r['id']; ?>" title="<?php echo e(__('cmpl_detail')); ?>"><?php echo e($r['complaint_code']); ?></a>
                             <?php if ($isNewClient): ?>
@@ -184,7 +211,7 @@ if (!empty($rows) && isset($pdo)) {
                             <?php if (!empty($r['serial_number'])): ?><div class="text-white-50 font-monospace" style="font-size:.72rem;"><?php echo e($r['serial_number']); ?></div><?php endif; ?>
                         </td>
                         <?php /* Původní zakázka: proklik + propsaná závada a provedená oprava */ ?>
-                        <td class="small" style="min-width:220px;max-width:300px;">
+                        <td class="small cmpl-order">
                             <?php if (($r['source'] ?? '') === 'client'): ?>
                                 <span class="badge mb-1" style="background:#f97316;color:#fff">Klient</span>
                             <?php endif; ?>
@@ -206,8 +233,8 @@ if (!empty($rows) && isset($pdo)) {
                                 <span class="text-white-50">bez zakázky</span>
                             <?php endif; ?>
                         </td>
-                        <td style="min-width:240px;"><?php echo nl2br(e($r['complaint_reason'] ?? '')); ?></td>
-                        <td class="small text-nowrap">
+                        <td class="small cmpl-reason"><?php echo nl2br(e($r['complaint_reason'] ?? '')); ?></td>
+                        <td class="small cmpl-req">
                             <?php echo !empty($r['requested_resolution']) ? '<span class="badge bg-secondary">' . e((string)$r['requested_resolution']) . '</span>' : '<span class="text-white-50">—</span>'; ?>
                             <?php if (!empty($r['purchase_date'])): ?><div class="text-white-50 mt-1">kou&shy;peno <?php echo e(date('d.m.Y', strtotime((string)$r['purchase_date']))); ?></div><?php endif; ?>
                         </td>
@@ -232,14 +259,14 @@ if (!empty($rows) && isset($pdo)) {
                             <?php else: ?>—<?php endif; ?>
                         </td>
                         <td class="text-nowrap small"><?php echo !empty($r['tech_name']) ? e((string)$r['tech_name']) : '<span class="text-white-50">' . __('cmpl_unassigned') . '</span>'; ?></td>
-                        <td style="min-width:170px;">
+                        <td class="cmpl-status">
                             <select class="form-select form-select-sm complaint-status-select" data-cid="<?php echo (int)$r['id']; ?>">
                                 <?php foreach ($opts as $st): ?>
                                     <option value="<?php echo e($st); ?>" <?php echo $curStatus === $st ? 'selected' : ''; ?>><?php echo e($st === 'Čeká na zákazníka' ? __('status_waiting_customer') : $st); ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </td>
-                        <td class="text-nowrap">
+                        <td class="cmpl-actions">
                             <a class="btn btn-sm btn-outline-info" href="view_complaint.php?id=<?php echo (int)$r['id']; ?>" title="<?php echo e(__('cmpl_detail')); ?>">
                                 <i class="fas fa-folder-open"></i>
                             </a>
@@ -260,7 +287,9 @@ if (!empty($rows) && isset($pdo)) {
             <nav><ul class="pagination mt-3">
                 <?php for ($i=1; $i<=$pages; $i++): ?>
                     <li class="page-item <?php echo $i===($page ?? 1) ? 'active' : ''; ?>">
-                        <a class="page-link" href="?p=<?php echo $i; ?><?php echo !empty($_GET['search']) ? '&search='.urlencode($_GET['search']) : ''; ?>"><?php echo $i; ?></a>
+                        <?php // v4.6.0: stránkování nese i hledání a řazení
+                              $__pq = http_build_query(array_merge(['p' => $i], !empty($_GET['search']) ? ['search' => (string)$_GET['search']] : [], crmSortQueryParams($sort))); ?>
+                        <a class="page-link" href="?<?php echo e($__pq); ?>"><?php echo $i; ?></a>
                     </li>
                 <?php endfor; ?>
             </ul></nav>
@@ -269,6 +298,13 @@ if (!empty($rows) && isset($pdo)) {
 </div>
 
 <style>
+/* Tlačítko „Nová reklamace": bílá na #f97316 jen 2,8 : 1 → stejná oranžová jako tlačítko
+   Reklamace v detailu zakázky (#c2410c 5,2 : 1, hover #9a3412). Třída je i v okně reklamace
+   (includes/modals/new_complaint_modal.php); tady pro jistotu i přímo u stránky. */
+.btn.afx-complaint-btn { background: #c2410c !important; border-color: #c2410c !important; color: #fff !important; }
+.btn.afx-complaint-btn:hover, .btn.afx-complaint-btn:focus-visible, .btn.afx-complaint-btn:active { background: #9a3412 !important; border-color: #9a3412 !important; color: #fff !important; }
+.btn.afx-complaint-btn i { color: inherit !important; }
+@media (pointer: coarse), (max-width: 575.98px) { .btn.afx-complaint-btn { min-height: 40px !important; } }
 @keyframes complaintNewPulse {
     0%, 100% { box-shadow: inset 4px 0 0 #f97316; }
     50%      { box-shadow: inset 4px 0 0 rgba(249,115,22,0.25); }
@@ -278,8 +314,78 @@ tr.complaint-row--new-client:hover { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
     tr.complaint-row--new-client { animation: none; box-shadow: inset 4px 0 0 #f97316; }
 }
+/* ── Seznam reklamací bez vodorovného posuvníku (v4.3.0/4.3.1, požadavek majitele 3. 11. 2026) ──
+   Dřív měly sloupce pevné min-width (220/240/170 px) a nic se nezalamovalo → 11 sloupců se
+   nevešlo ani na 1 900 px. Teď: pevné rozložení s procenty, menší písmo, dlouhé hodnoty
+   se zalomí, stavový select je malý a tři tlačítka akcí jsou pod sebou.
+   POZOR: globální styl (fix-crm-v2.css) má u .table td, .badge i .form-select !important
+   (13,5 px, nowrap, 14 px / 40 px) — proto tu musí být !important taky, jinak se odznak
+   „Posouzení technikem" nezalomí a přeteče do sloupce lhůty (nález 3. 11. 2026). */
+.cmpl-table { table-layout: fixed; width: 100%; }
+/* Řádek = odkaz na detail reklamace (v4.3.8) */
+.cmpl-table tr.cmpl-row { cursor: pointer; }
+.cmpl-table tr.cmpl-row:hover > td { background-color: rgba(13,202,240,.07) !important; }
+.cmpl-table tr.cmpl-row:focus-visible { outline: 2px solid #0dcaf0; outline-offset: -2px; }
+.cmpl-table th, .cmpl-table td { padding: .45rem .4rem !important; overflow-wrap: anywhere; word-break: break-word; vertical-align: middle !important; }
+.cmpl-table thead th { font-size: .64rem !important; letter-spacing: .04em; white-space: normal !important; }
+.cmpl-table tbody td { font-size: .76rem !important; line-height: 1.3 !important; }
+.cmpl-table td .small, .cmpl-table td.small, .cmpl-table td .text-white-50 { font-size: .72rem !important; }
+.cmpl-table .text-nowrap { white-space: normal !important; }
+.cmpl-table thead th:nth-child(1)  { width: 6.5%; }   /* kód */
+.cmpl-table thead th:nth-child(2)  { width: 7.5%; }   /* přijato */
+.cmpl-table thead th:nth-child(3)  { width: 10%; }    /* zákazník */
+.cmpl-table thead th:nth-child(4)  { width: 10%; }    /* zařízení */
+.cmpl-table thead th:nth-child(5)  { width: 14.5%; }  /* původní zakázka */
+.cmpl-table thead th:nth-child(6)  { width: 14%; }    /* důvod */
+.cmpl-table thead th:nth-child(7)  { width: 9%; }     /* požadavek */
+.cmpl-table thead th:nth-child(8)  { width: 8.5%; }   /* lhůta */
+.cmpl-table thead th:nth-child(9)  { width: 7.5%; }   /* technik */
+.cmpl-table thead th:nth-child(10) { width: 8.5%; }   /* stav */
+.cmpl-table thead th:nth-child(11) { width: 4%; }     /* akce */
+/* datum, lhůta a jméno technika se lámou jen mezi slovy (nikdy uprostřed čísla) */
+.cmpl-table td:nth-child(2), .cmpl-table td:nth-child(8), .cmpl-table td:nth-child(9) { overflow-wrap: normal; word-break: normal; }
+/* lhůta: menší písmo, na jeden řádek */
+.cmpl-table td:nth-child(8), .cmpl-table td:nth-child(8) span { font-size: .7rem !important; white-space: nowrap !important; }
+/* odznaky (Požadavek, NOVÁ, Klient): dvouslovné hodnoty pod sebe, menší */
+.cmpl-table .badge { white-space: normal !important; display: inline-block !important; max-width: 100%; text-align: left;
+    overflow-wrap: normal; word-break: keep-all;   /* lámat jen mezi slovy („NOVÁ" nikdy na „NOV/Á") */
+    font-size: .68rem !important; line-height: 1.25 !important; padding: 2px 6px !important; }
+/* stav: malý select v užším sloupci */
+.cmpl-table .cmpl-status .form-select { font-size: .7rem !important; min-height: 0 !important; height: auto !important;
+    padding: 3px 1.2rem 3px 6px !important; background-position: right .3rem center !important; background-size: 10px 8px !important; }
+.cmpl-table .cmpl-actions { padding-left: .15rem !important; padding-right: .15rem !important; }
+.cmpl-table .cmpl-actions .btn { display: block; width: 100%; padding: .12rem .2rem !important; font-size: .7rem !important; line-height: 1.3 !important; margin: 0 0 3px; min-height: 0 !important; }
+.cmpl-table .cmpl-actions .btn:last-child { margin-bottom: 0; }
+/* na široké obrazovce žádný vodorovný posuvník; pod 1100 px zůstává (mobil/tablet na výšku) */
+@media (min-width: 1100px) { .cmpl-table-wrap { overflow-x: visible; } }
+@media (max-width: 1099px) { .cmpl-table { min-width: 1000px; } }
 </style>
 <script>
+/* Klik kamkoli do řádku otevře detail reklamace. Odkazy (zakázka, fotky, tisk), výběr stavu
+   a tlačítka v řádku se chovají jako dřív. Ctrl/Cmd + klik nebo prostřední tlačítko otevře
+   detail v nové záložce; označení textu myší řádek neotevře. */
+(function(){
+    var SKIP = 'a, button, select, input, textarea, label, option';
+    function open(tr, newTab) {
+        var href = tr.getAttribute('data-href');
+        if (!href) { return; }
+        if (newTab) { window.open(href, '_blank'); } else { window.location.href = href; }
+    }
+    document.querySelectorAll('tr.cmpl-row').forEach(function (tr) {
+        tr.addEventListener('click', function (e) {
+            if (e.target.closest(SKIP)) { return; }
+            var sel = window.getSelection ? String(window.getSelection()) : '';
+            if (sel.trim() !== '') { return; }
+            open(tr, e.ctrlKey || e.metaKey || e.shiftKey);
+        });
+        tr.addEventListener('auxclick', function (e) {
+            if (e.button === 1 && !e.target.closest(SKIP)) { e.preventDefault(); open(tr, true); }
+        });
+        tr.addEventListener('keydown', function (e) {
+            if (e.target === tr && e.key === 'Enter') { e.preventDefault(); open(tr, e.ctrlKey || e.metaKey); }
+        });
+    });
+})();
 (function(){
     var CRM_CSRF = <?php echo json_encode(generateCsrfToken()); ?>;
     document.querySelectorAll('.complaint-status-select').forEach(function(sel){

@@ -48,6 +48,8 @@ try {
     ensureOrderRepairSolutionColumn(); // DDL — „Provedená oprava"
     ensurePosTables();                 // DDL — před transakcí: výdej se ptá kasy (crmOrderPosSale)
     ensurePosCashMovementsTable();
+    ensureOrderSignaturesTable();      // DDL — před transakcí: výdej vyžaduje podpis převzetí (v4.2.0)
+    ensureOrderDiagColumns();          // DDL — před transakcí: jen diagnostika × odhad (v4.5.0)
 
     $pdo->beginTransaction();
 
@@ -64,6 +66,15 @@ try {
     }
 
     $new_status = normalizeOrderStatus($_POST['status'] ?? $current['status']);
+
+    // Zakázka přijatá jen na diagnostiku bez stanovené ceny (v4.5.0): nejde dokončit ani vydat
+    // a ceny v tomhle formuláři se ignorují — stanoví je jen „Stanovit cenu" v detailu zakázky.
+    if (crmOrderPricePending($current)) {
+        if (crmPricePendingBlocksStatus((string)$new_status) && (string)$new_status !== (string)$current['status']) {
+            throw new Exception(crmPricePendingMessage($current));
+        }
+        unset($_POST['estimated_cost'], $_POST['final_cost']);
+    }
 
     // Nezaplacený výdej → „Vydáno - čeká na platbu" (v3.49.0, stejné pravidlo
     // jako v update_order_status.php): platbu zaznamenává výhradně Pokladna a
@@ -82,6 +93,11 @@ try {
         }
         if ($__amountDue > 0) {
             $__paid = trim((string)($current['payment_method'] ?? '')) !== '';
+            // zaplaceno předem v Pokladně, ale konečná cena vyšla vyšší → zbývá doplatek
+            if ($__paid && function_exists('crmOrderPosPaidTotal')) {
+                $__pp = crmOrderPosPaidTotal((int)$order_id);
+                if ($__pp > 0.009 && $__pp < $__amountDue - 0.009) { $__paid = false; $__needTopUp = true; }
+            }
             try {
                 if (!$__paid) {
                     $__iv = $pdo->prepare("SELECT id FROM invoices WHERE order_id = ? AND status <> 'cancelled' LIMIT 1");
@@ -100,7 +116,18 @@ try {
             } catch (Throwable $e) {
                 error_log('update_order_full kontrola platby pred vydejem selhala #' . (int)$order_id . ': ' . $e->getMessage());
             }
+            if (!empty($__needTopUp)) { $__paid = false; }   // doplatek po platbě předem
             if (!$__paid) { $new_status = 'Vydáno - čeká na platbu'; }
+        }
+    }
+
+    // Výdej bez podpisu klienta při převzetí neprojde (v4.2.0) — stejné pravidlo
+    // jako v update_order_status.php; v editaci zakázky se podepsat nedá, proto
+    // jen srozumitelná hláška, kam jít (karta Doklady a podpisy v detailu).
+    if (isOrderStatusIn($new_status, 'collected') && !isOrderStatusIn((string)$current['status'], 'collected')) {
+        $__ship = isset($_POST['shipping_method']) ? (string)$_POST['shipping_method'] : (string)($current['shipping_method'] ?? '');
+        if (crmOrderPickupSignatureRequired($__ship) && !crmOrderHasSignature((int)$order_id, 'vydej')) {
+            throw new Exception('Zakázku nejde vydat bez podpisu klienta při převzetí — v detailu zakázky nechte klienta podepsat „Převzetí hotové zakázky“ (zde nebo na tabletu) a pak použijte „Označit jako vydané“.');
         }
     }
 
@@ -128,7 +155,7 @@ try {
 
         if ($is_starting || $technician_changed) {
             $active_count = getTechnicianInProgressCount($technician_id, (int)$order_id);
-            if ($active_count >= CRM_TECH_IN_PROGRESS_LIMIT && !$was_finished) {
+            if (CRM_TECH_IN_PROGRESS_LIMIT > 0 && $active_count >= CRM_TECH_IN_PROGRESS_LIMIT && !$was_finished) {
                 throw new Exception($t('technician_in_progress_limit_reached'));
             }
         }
@@ -208,7 +235,8 @@ try {
         // (zakázky z webu mají finální cenu prázdnou → edit padal, dokud se nevyplnila)
         isset($_POST['estimated_cost']) ? crmNumOrNull($_POST['estimated_cost']) : $current['estimated_cost'],
         isset($_POST['final_cost']) ? crmNumOrNull($_POST['final_cost']) : $current['final_cost'],
-        isset($_POST['extra_expenses']) ? (crmNumOrNull($_POST['extra_expenses']) ?? 0) : $current['extra_expenses'],
+        // vícenáklady vidí a mění jen admin a Boss (ostatním se pole ani nezobrazí)
+        (isset($_POST['extra_expenses']) && crmIsAdminLevel()) ? (crmNumOrNull($_POST['extra_expenses']) ?? 0) : $current['extra_expenses'],
         isset($_POST['problem_description']) ? $_POST['problem_description'] : $current['problem_description'],
         // trim + prázdné → NULL (whitespace-only by v tiscích/portálu vypadal jako vyplněný)
         isset($_POST['repair_solution']) ? (trim((string)$_POST['repair_solution']) !== '' ? trim((string)$_POST['repair_solution']) : null) : ($current['repair_solution'] ?? null),
@@ -332,8 +360,9 @@ try {
 
             $new_name = bin2hex(random_bytes(16)) . '.' . $ext;
             if (move_uploaded_file($tmp, $upload_dir . $new_name)) {
-                $stmt_file = $pdo->prepare("INSERT INTO order_attachments (order_id, file_path, file_type, file_name) VALUES (?, ?, ?, ?)");
-                $stmt_file->execute([$order_id, 'uploads/' . $new_name, $real_type, basename($name)]);
+                [$__upT, $__upU] = crmAttachmentUploader();
+                $stmt_file = $pdo->prepare("INSERT INTO order_attachments (order_id, file_path, file_type, file_name, uploaded_by_tech, uploaded_by_user) VALUES (?, ?, ?, ?, ?, ?)");
+                $stmt_file->execute([$order_id, 'uploads/' . $new_name, $real_type, basename($name), $__upT, $__upU]);
                 $uploaded_count++;
             } else {
                 $rejected[] = basename($name) . " (cannot move uploaded file)";

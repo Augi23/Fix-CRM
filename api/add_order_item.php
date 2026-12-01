@@ -77,33 +77,18 @@ try {
     }
     $stmt = $pdo->prepare("INSERT INTO order_items (order_id, inventory_id, quantity, price, stock_deducted) VALUES (?, ?, ?, ?, ?)");
     $stmt->execute([$order_id, $inventory_id, $qty, $price, $__orderDone ? 1 : 0]);
+    $__orderItemId = (int)$pdo->lastInsertId();
 
     $autoProcurementQueued = false;
     if ((int)($inventory['quantity'] ?? 0) <= 0) {
         try {
-            $autoProcurementQueued = queueProcurementRequestFromOrder((int)$order_id, (int)$inventory_id, $qty, 'Automatically added while inserting into order.');
+            $autoProcurementQueued = queueProcurementRequestFromOrder((int)$order_id, (int)$inventory_id, $qty, 'Automatically added while inserting into order.', $__orderItemId);
         } catch (Throwable $autoQueueError) {
             log_error('Auto procurement queue failed', 'procurement', $autoQueueError->getMessage());
         }
     }
 
-    // Notify technician about added part
-    $stmt = $pdo->prepare("SELECT o.technician_id, t.telegram_id, i.part_name 
-                           FROM orders o 
-                           LEFT JOIN technicians t ON o.technician_id = t.id 
-                           JOIN inventory i ON i.id = ?
-                           WHERE o.id = ?");
-    $stmt->execute([$inventory_id, $order_id]);
-    $notify = $stmt->fetch();
     
-    if ($notify && $notify['telegram_id']) {
-        $msg = sprintf(__('tg_part_added'), $order_id) . "\n";
-        $msg .= sprintf(__('tg_part_added_detail'), $notify['part_name'], $qty) . "\n";
-        if ($autoProcurementQueued) {
-            $msg .= "I also added the part to procurement automatically because stock is 0 pcs.\n";
-        }
-        sendTelegramNotification($notify['telegram_id'], $msg);
-    }
 
     crmAuditLog('order.item_add', [
         'entity_type' => 'order', 'entity_id' => (int)$order_id,

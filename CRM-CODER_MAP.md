@@ -52,15 +52,29 @@ Klientský portál (odděleně): `klient/*` (zejména `klient/dashboard.php`).
 
 ### Faktury
 - `api/create_invoice.php`
-- `api/create_express_invoice.php`
 - `api/get_invoice_data.php`
-- `api/get_invoice_details.php`
-- `api/update_invoice.php`
+- `api/pos_invoice_after.php`
+- `api/invoice_email.php`
+- (ruční faktury, editace, dobropis: `accounting_actions.php` → `models/InvoiceManager.php`)
+
+### Řazení seznamů (v4.6.0)
+- `assets/js/table-sort.js` — klik na záhlaví: server režim (`data-sort-url="1"`, `?sort=&dir=`) pro stránkované seznamy, jinak řazení v prohlížeči (localStorage); vypnutí `data-nosort`
+- `includes/functions.php`: `crmListSort($allowed, $defaultSql)`, `crmSortTableAttrs()`, `crmSortTh()`, `crmSortQueryParams()` — bílý seznam klíčů → SQL, nikdy nic z URL napřímo do ORDER BY
+
+### Pokladna (kasa)
+- `api/pos_checkout.php` — dokončení prodeje (jediné místo vzniku `pos_sales`); od 4.2.0 hned po commitu
+  `afxReceiptAutoPrint()` → účtenka do tiskové fronty pobočky obsluhy, odpověď nese `receipt` (mode queue|client, job_id)
+- `api/print_receipt_server.php` — bajty účtenky / fronta (`enqueue`) / `job_status` / `mark_printed` / `skip` (prodej bez účtenky → audit)
+- `api/print_poll.php` — poller agenta na pokladním Macu (token pobočky); převzatá úloha = `pos_sales.receipt_printed_at`
+- `api/pos_cash_move.php` — vklad/výběr, počáteční zůstatek, storno dokladu, `action=transfer` (přesun mezi pokladnami, jen vedení — `crmCanTransferCash()`)
+- `includes/receipt58.php` (`afxReceiptDataForSale`, `afxEnsurePosReceiptColumns`), `includes/receipt_escpos.php` (`afxReceiptBytesForSale`, `afxReceiptAutoPrint`), `includes/cash_book.php`
+- `api/staff_advance.php` + `includes/staff_advances.php` — zálohy na výplaty zaměstnancům (pay / settle / storno / list; tabulka `staff_advances`, pohyb `zaloha`, VPD); přehled v `reports.php` (staff_stats, individual_stats), sestava `zalohy_zamestnanci` v `ucetni_sestavy.php`
+- Sklad produktů (`products.php`): naskladňovací formulář má tři režimy — `product` / `accessory` / `component` (JS `MODE`, přepínač `#pcModeSwitch`). Kolonky PC komponent řídí definice v `includes/product_catalog.php` (`afxProductComponentTypes()` → `fields`), skladbu názvu `afxProductAssembleComponent()`; ukládá `api/product_create.php` (`catalog_mode`, `comp[klíč]`, sloupec `products.catalog_kind`). Záložka Komponenty = `?cat=komponenty`.
+- Detail produktu (klik na název): `api/product_detail.php` (GET detail, POST `action=pcr_check`) + modal `#prodPreviewModal` v `products.php`; historie kontrol PČR v tabulce `product_pcr_checks` (`includes/pcr.php`: `afxPcrLogCheck`, `afxPcrHistory`).
+- Výdej zakázky vyžaduje podpis `vydej` (`crmOrderPickupSignatureRequired`, `crmOrderHasSignature`) — hlídá `update_order_status.php` i `update_order_full.php`
 
 ### Integrace
-- Telegram webhook: `tg_webhook.php`
-- CRM↔Telegram chat: `fixer_chat.php`, `api/fixer_send.php`, `api/fixer_thread.php`
-- Telegram AI bridge: `api/telegram_ai.php`
+- Telegram bot: odstraněn 16.10.2026 (v3.93.2)
 - IMEI check: `api/check_imei.php`
 - Aktualizace přes git: `api/check_updates.php`, `api/run_update.php`
 
@@ -92,7 +106,7 @@ Klientský portál (odděleně): `klient/*` (zejména `klient/dashboard.php`).
 - Nové pole v zakázce: `migrations/*` + `orders.php` + `view_order.php` + `api/add_order.php` + `api/update_order_full.php`
 - Nové oprávnění: `includes/functions.php` (`getAvailablePermissions`, implicit perms) + UI v `settings.php`
 - Změna status flow: `view_order.php` (next status map), `api/update_order_full.php`, helpery status labelů v `includes/functions.php`
-- Úprava notifikací: `includes/functions.php` + `tg_webhook.php` + `api/fixer_send.php`
+- Úprava notifikací: `includes/functions.php` (crmNotifyOrderLifecycleEvent — e-maily, popupy; push v includes/push.php)
 - Chytrá upozornění (rozpis směn, pokladna, lhůty, sklad…): `upozorneni/lib.php` (pravidla `afxNotifyRules()`, doručení `afxNotifyDeliver()`, plánovač `afxNotifyRun()`), UI `upozorneni.php`, akce `upozorneni/api.php`, tik `upozorneni/cron.php` (CLI) a `upozorneni/tick.php?key=` (externí cron). Nové pravidlo = položka v `afxNotifyRules()` + funkce `afxNotifyRule…()` + řádek v `afxNotifyRun()`. Test: `php scripts/upozorneni_test.php`. Zvuky (`afx_shift|info|warn|urgent|done|cash`) generuje `scripts/generate_notify_sounds.py` → web `assets/sounds/notify/*.m4a`, iOS appka `*.caf` v bundlu, Android `res/raw/*.ogg`. Android appka si bere `api/notify_poll.php?app=android&smart_since=<id>` (položky + plán připomínek).
 
 ## 8) Aktuální provozní poznámky

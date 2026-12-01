@@ -24,6 +24,43 @@ try {
 $guides = [];
 $guides['crm'] = [
     [
+        'id' => 'diagnostika-cena', 'icon' => 'fa-stethoscope', 'color' => '#FF9F0A',
+        'title' => 'Příjem zakázky: jen diagnostika, nebo cena opravy',
+        'intro' => 'Diagnostika a cena opravy jsou dvě různé věci. Při příjmu vždy vybereš jednu z nich, aby se opravená zakázka nemohla vydat jen za cenu diagnostiky.',
+        'steps' => [
+            'V posledním kroku nové zakázky je část <b>Cena</b> se dvěma volbami. Bez výběru zakázku založit nejde.',
+            '<b>Jen diagnostika</b> zvol, když cenu opravy zatím neznáš. CRM samo doplní cenu diagnostiky podle zařízení: telefony 490 Kč, tablety, počítače a ostatní 990 Kč. Odhad opravy se nevyplňuje.',
+            '<b>Známe cenu opravy</b> zvol, když ji klientovi umíš říct hned. Do pole napiš celou cenu opravy, ne cenu diagnostiky.',
+            'U zakázky přijaté na diagnostiku svítí v detailu <b>Cena opravy: není stanovená</b>. Po diagnostice klikni na <b>Stanovit cenu</b>.',
+            'V okně vyber, jak to dopadlo: <b>Opravuje se</b> (napíšeš celkovou cenu opravy), nebo <b>Bez opravy, jen diagnostika</b> (klient zaplatí jen diagnostiku).',
+            'Teprve potom jde zakázka přepnout na Připraveno k převzetí a vydat.',
+        ],
+        'conditions' => [
+            ['typ' => 'info', 'text' => 'Dokud cena není stanovená, CRM zakázku <b>nepustí do stavu Připraveno k převzetí ani Vydáno</b> a rovnou nabídne okno Stanovit cenu.'],
+            ['typ' => 'info', 'text' => 'Když do odhadu opravy napíšeš přesně cenu diagnostiky (490 nebo 990 Kč), CRM se zeptá, jestli nejde jen o diagnostiku.'],
+            ['typ' => 'info', 'text' => 'Záruční, reklamační a interní zakázky mají při příjmu třetí volbu <b>Bez úhrady</b>.'],
+        ],
+    ],
+    [
+        'id' => 'ukoly', 'icon' => 'fa-list-check', 'color' => '#30D158',
+        'title' => 'Úkoly — předání práce kolegům',
+        'intro' => 'Co si nestihnete říct po telefonu nebo při předání směny, napiš do Úkolů. Kolega úkol uvidí, odškrtne ho a ty vidíš, jak je daleko.',
+        'steps' => [
+            'V horním menu otevři <b>Úkoly</b> (mezi Chatem a Rozpisem) a klikni do pole <b>Co je potřeba udělat?</b>',
+            'Napiš úkol jednou větou. Podrobnosti patří do pole pod ním.',
+            'Vyber, <b>pro koho</b> úkol je: jednoho kolegu, víc lidí najednou, nebo <b>Kdokoli z prodejny</b>. To je vzkaz pro směnu — odškrtne ho první, kdo ho udělá.',
+            'Zvol, <b>do kdy</b> to má být (Dnes, Zítra, jiný den, případně i hodinu). U naléhavých věcí zapni <b>Spěchá</b> a potvrď tlačítkem <b>Zadat úkol</b>.',
+            'Svoje úkoly najdeš v záložce <b>Pro mě</b>, seřazené podle termínu. Hotový úkol <b>odškrtni kolečkem</b> vlevo.',
+            'V záložce <b>Zadal jsem</b> vidíš u každého úkolu stav: zatím neviděno, viděno, hotovo. Kliknutím úkol rozbalíš — můžeš připsat poznámku, upravit ho, nebo hotový úkol vrátit k dořešení.',
+        ],
+        'conditions' => [
+            ['typ' => 'info', 'text' => '<b>Číslo u ikony Úkoly</b> ukazuje, kolik úkolů na tebe čeká. Oranžové je, když je některý po termínu. Na nový úkol upozorní zvuk a ikona začne svítit.'],
+            ['typ' => 'info', 'text' => 'Úkol pro víc lidí dostane <b>každý zvlášť</b> a každý si ho odškrtne sám, takže vidíš, kdo ho má hotový a kdo ne.'],
+            ['typ' => 'info', 'text' => 'Volbou <b>Já sám</b> si uděláš poznámku jen pro sebe. Takový úkol nevidí nikdo jiný, ani vedení.'],
+            ['typ' => 'role', 'text' => 'Zadat úkol může <b>kdokoli komukoli</b>. Každý vidí úkoly, které zadal, které jsou pro něj a které jsou pro jeho prodejnu. <b>Manažer</b> má navíc záložku Tým s úkoly lidí své prodejny, <b>admin a Boss</b> vidí všechny. Upravit a smazat úkol smí ten, kdo ho zadal, a admin s Bossem.'],
+        ],
+    ],
+    [
         'id' => 'naskladneni-produktu', 'icon' => 'fa-box-open', 'color' => '#0A84FF',
         'title' => 'Naskladnění produktu (bazar) přímo v CRM',
         'intro' => 'Nový kus použité elektroniky naskladníš rovnou v CRM — bez Mac appky. Kus je okamžitě prodejný na Pokladně a připravený pro e-shop.',
@@ -63,7 +100,7 @@ $guides['crm'] = [
             ['typ' => 'info', 'text' => '<b>Termotiskárna účtenek</b> (Xprinter, role 57 mm) je v USB počítače pokladny — tiskne VŽDY jen tento počítač (CRM pošle doklad prohlížeči a ten ho předá tiskárně, bez dialogu). Z jiných zařízení se doklad tiskne dialogem prohlížeče. Zkušební tisk: tlačítko <b>„Test účtenky"</b> nahoře v Pokladně. Účtenka sama hlídá náležitosti: typ dokladu podle plátcovství DPH a částky (do 10 000 Kč zjednodušený daňový doklad), označení použitého zboží, režim § 90 a záruční věty podle položek (nové 24 měs. / použité 12 měs. / oprava běžně 6 měs.).'],
             ['typ' => 'info', 'text' => '<b>Historie → Kasa prodejna:</b> všechny doklady, souhrn Hotově/Kartou/Fakturou za zvolené období (denní uzávěrka) a dotisk účtenek.'],
             ['typ' => 'info', 'text' => '<b>DPH u použitého zboží (§ 90):</b> na účtence i faktuře se u bazarového zboží DPH nevyčísluje — doklad má správný režim automaticky, nic neřešíš.'],
-            ['typ' => 'role', 'text' => '<b>Prodávat smí každý</b> přihlášený zaměstnanec na obou pobočkách. <b>Storno</b> smí jen vedení — admin a Boss, v Historii → Kasa prodejna: vrátí zboží na sklad, zruší případnou fakturu a u hotovostního prodeje <b>vrátí peníze výdajovým pokladním dokladem ke dni storna</b> (historie ani zamčené měsíce se nepřepisují).'],
+            ['typ' => 'role', 'text' => '<b>Prodávat smí každý</b> přihlášený zaměstnanec na obou pobočkách. <b>Storno</b> smí jen vedení — admin, Boss a <b>manažer na své prodejně</b>. Najdeš ho přímo v Pokladně: tlačítko <b>Storno</b> u prodeje v záložce <b>Dnešní pohyby</b>, starší prodej v záložce <b>Starší prodeje</b> (hledání podle dokladu, prodejce nebo položky). Admin a Boss ho mají i v Historii → Kasa prodejna. Storno vrátí zboží na sklad, zruší případnou fakturu a u hotovostního prodeje <b>vrátí peníze výdajovým pokladním dokladem ke dni storna</b> (historie ani zamčené měsíce se nepřepisují). <b>Platbu kartou systém nevrací</b> — vratku udělej na terminálu.'],
             ['typ' => 'info', 'text' => '<b>Zámek kasy:</b> když se kasa 15 minut nepoužívá, obrazovka se zamkne. Stačí zadat <b>svoje heslo</b> (jméno je předvyplněné) a pracuješ dál — nic se neztratí, rozdělaný košík zůstává. Odkaz „Přihlásit jiného zaměstnance" použij při střídání směny.'],
             ['typ' => 'info', 'text' => '<b>10× špatné heslo</b> = dotyčný účet se na 15 minut zablokuje (odemčení i přihlášení). Blokace platí jen pro toho jednoho člověka — kdokoli jiný se mezitím přihlásí a kasa jede dál.'],
         ],
@@ -193,9 +230,9 @@ $guides['crm'] = [
         ],
         'conditions' => [
             ['typ' => 'role', 'text' => 'Stav smí měnit <b>každý zaměstnanec</b> u kterékoliv zakázky (od v1.6).'],
-            ['typ' => 'warn', 'text' => '<b>„V opravě" vyžaduje technika</b> — nepřiřazená zakázka jde do práce až po výběru technika. Přiřadit zakázek technikovi lze neomezeně, ale <b>aktivně opravovat smí max. 10</b> zakázek současně (stav „Provádí se").'],
+            ['typ' => 'warn', 'text' => '<b>„V opravě" vyžaduje technika</b> — nepřiřazená zakázka jde do práce až po výběru technika. Počet přiřazených i současně rozpracovaných zakázek (stav „Provádí se") <b>není omezený</b>.'],
             ['typ' => 'warn', 'text' => 'Po <b>Vydáno</b> se stav zamyká — zpět ho vrátí jen vedení.'],
-            ['typ' => 'info', 'text' => 'Při „Připraveno k převzetí" odejde klientovi e-mail (a SMS, je-li zapnuta) s výzvou k vyzvednutí.'],
+            ['typ' => 'info', 'text' => 'Při „Připraveno k převzetí" odejde klientovi e-mail s výzvou k vyzvednutí.'],
         ],
     ],
     [
@@ -414,7 +451,7 @@ $guides['crm'] = [
         'title' => 'Objednávky z webu (applefix.cz)',
         'intro' => 'Rezervace z webu se v CRM objevují samy jako zakázky — nic se nezakládá ručně.',
         'steps' => [
-            'Nová webová objednávka = zakázka s fialovým stavem <b>Přijato z RepairPluginu</b> a čipem s objednaným termínem (📅). Dnešní termíny visí i ve „Frontě dnes" na nástěnce.',
+            'Nová webová objednávka = zakázka s fialovým stavem <b>Přijato z rezervačního systému applefix.cz</b> a čipem s objednaným termínem (📅). Dnešní termíny visí i ve „Frontě dnes" na nástěnce.',
             'Zakázka přichází <b>bez technika</b> — někdo si ji vezme, nebo se přiřadí.',
             'Když klient objednávku na webu zruší, zakázka se v CRM automaticky stornuje.',
         ],
@@ -466,7 +503,7 @@ $guides['crm'] = [
         'title' => 'Klientský portál (applefix.help) — co říct klientovi',
         'intro' => 'Klient si sám sleduje stav zakázky online. Hodí se znát, když se ptá „jak se to dozvím?".',
         'steps' => [
-            'Klient dostane e-mail (a SMS, je-li zapnuta) při přijetí, dokončení a s výzvou k vyzvednutí — s odkazem na <b>applefix.help</b>.',
+            'Klient dostane e-mail při přijetí, dokončení a s výzvou k vyzvednutí — s odkazem na <b>applefix.help</b>.',
             'Přihlásí se <b>e-mailem nebo telefonem</b> + <b>PINem zakázky</b> (má ho na zakázkovém listu).',
             'V portálu vidí stav opravy, cenu a podepsané dokumenty.',
         ],
@@ -486,7 +523,7 @@ $guides['crm'] = [
             '<b>Dlaždice Nepřidělené/Nedokončené:</b> vedení vidí součet obou poboček, ostatní jen svou.',
         ],
         'conditions' => [
-            ['typ' => 'warn', 'text' => 'Mazání zakázek a nastavení systému = <b>jen administrátor</b>. Faktury a účetnictví = <b>administrátor a Boss</b>. Aktualizace systému = <b>vedení</b> (admin, manažer, Boss).'],
+            ['typ' => 'warn', 'text' => '<b>Boss má stejná práva jako administrátor</b> (mazání zakázek, nastavení, účetnictví vč. odemčení uzávěrky). Aktualizaci systému (Nastavení → Systém → Aktualizace) smí spustit <b>každý zaměstnanec</b>. <b>Manažer</b> vidí a upravuje zakázky <b>obou poboček</b> (Zakázky, hledání, detail); přehledy, tržby a pokladnu má dál jen za svou pobočku. Manažer přidává zaměstnance na svou pobočku. Fotky u zakázky smaže každý svoje, cizí jen admin a Boss.'],
         ],
     ],
 ];
@@ -772,6 +809,26 @@ $guides['opravy'] = [];
 @keyframes afxGuideGlow {
     0%, 100% { box-shadow: 0 0 6px rgba(255,255,255,.45); }
     50%      { box-shadow: 0 0 18px rgba(255,255,255,.95); }
+}
+
+/* světlý vzhled: názvy, kroky i podmínky byly bílé na bílém panelu (1,0 : 1)
+   a zářivé ikony návodů 1,6–3 : 1. Tmavý text, ikony v tmavším odstínu své barvy. */
+html[data-lg-theme="light"] .afx-guide-head { color: #1d1d1f !important; }
+html[data-lg-theme="light"] .afx-guide-head::after { filter: none; opacity: .65; }
+html[data-lg-theme="light"] .afx-guide-ico {
+    color: color-mix(in srgb, var(--gcol) 58%, #000);
+    background: color-mix(in srgb, var(--gcol) 12%, #fff);
+    border-color: color-mix(in srgb, var(--gcol) 50%, transparent);
+}
+html[data-lg-theme="light"] .afx-steps li { color: #1d1d1f; }
+html[data-lg-theme="light"] .afx-steps li + li { border-top-color: rgba(0,0,0,.10); }
+html[data-lg-theme="light"] .afx-steps li::before { color: #0055b3; background: rgba(10,132,255,.12); border-color: rgba(10,110,220,.45); }
+html[data-lg-theme="light"] .afx-cond { color: #1d1d1f; }
+/* nepřečtený návod: bílá záře na bílém není vidět — svítí barvou návodu */
+html[data-lg-theme="light"] .afx-guide-new .afx-guide-ico { border-color: color-mix(in srgb, var(--gcol) 85%, #000); animation-name: afxGuideGlowLight; }
+@keyframes afxGuideGlowLight {
+    0%, 100% { box-shadow: 0 0 4px color-mix(in srgb, var(--gcol) 35%, transparent); }
+    50%      { box-shadow: 0 0 14px color-mix(in srgb, var(--gcol) 75%, transparent); }
 }
 </style>
 

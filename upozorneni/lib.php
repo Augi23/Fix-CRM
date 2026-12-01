@@ -18,7 +18,8 @@
  * (afxNotifyDue) — zpoždění tiku tedy nic nezahodí, a když server stál
  * celé dopoledne, nepřijde odpoledne připomínka na směnu, co už začala.
  *
- * KANÁLY: upozornění v CRM (vždy), Telegram, iOS push (appka), e-mail, SMS.
+ * KANÁLY: upozornění v CRM (vždy), push do appky (iOS přes APNs, Android si je
+ * bere sám přes notify_poll), e-mail, SMS. Telegram bot byl odstraněn 16. 10. 2026.
  * Každý se dá vypnout globálně (vedení) i osobně (každý zaměstnanec sám).
  * SMS jen u kritických věcí a jen když ji vedení výslovně zapne — stojí peníze.
  *
@@ -86,7 +87,6 @@ function afxNotifyEnsureSchema(): void
             staff_key VARCHAR(40) NOT NULL,
             reminder_minutes INT NULL DEFAULT NULL,
             evening_before TINYINT(1) NOT NULL DEFAULT 1,
-            ch_telegram TINYINT(1) NOT NULL DEFAULT 1,
             ch_push TINYINT(1) NOT NULL DEFAULT 1,
             ch_email TINYINT(1) NOT NULL DEFAULT 0,
             ch_sms TINYINT(1) NOT NULL DEFAULT 1,
@@ -134,7 +134,7 @@ function afxNotifyRules(): array
         'shift_uncovered' => [
             'group' => 'shift', 'icon' => 'fa-user-slash', 'default' => true, 'sms' => true,
             'title' => 'Na zítřek není nikdo zapsaný',
-            'desc'  => 'Kontrola ve zvolených časech den předem. Vedení a manažer pobočky dostanou upozornění i s návrhem, kdo v ten den obvykle pracuje. Zaměstnancům pobočky přijde výzva, ať se zapíšou do půlnoci. Ráno se navíc hlídá, jestli někdo není zapsaný na DNEŠEK.',
+            'desc'  => 'Kontrola ve zvolených časech den předem. Vedení a manažer pobočky dostanou upozornění i s návrhem, kdo v ten den obvykle pracuje. Zaměstnancům pobočky přijde výzva — po sobotní uzávěrce rozpisu s prosbou, ať se ozvou vedení. Ráno se navíc hlídá, jestli někdo není zapsaný na DNEŠEK.',
             'audience' => 'Boss, administrátoři, manažer pobočky (+ výzva zaměstnancům)',
             'params' => [
                 'times'        => ['type' => 'times', 'label' => 'Kontroly den předem', 'default' => '14:00, 20:00'],
@@ -164,6 +164,16 @@ function afxNotifyRules(): array
                 'time'      => ['type' => 'time', 'label' => 'Čas', 'default' => '12:00'],
                 'max_hours' => ['type' => 'int', 'label' => 'Varovat nad hodin/týden', 'default' => 48, 'min' => 10, 'max' => 90],
                 'max_days'  => ['type' => 'int', 'label' => 'Varovat nad dní v kuse', 'default' => 6, 'min' => 2, 'max' => 7],
+            ],
+        ],
+        'shift_deadline' => [
+            'group' => 'shift', 'icon' => 'fa-hourglass-start', 'default' => true,
+            'title' => 'Uzávěrka rozpisu v sobotu',
+            'desc'  => 'Na příští týden se zapisuje do soboty. V sobotu ráno přijde připomínka těm, kdo ještě nejsou na příští týden zapsaní (jen když na pobočce někde chybí lidi). V neděli po uzávěrce dostane vedení souhrn dnů, které zůstaly bez obsluhy — ty už doplní jen vedení.',
+            'audience' => 'Nezapsaní zaměstnanci (sobota), vedení a manažer pobočky (neděle)',
+            'params' => [
+                'remind_time'  => ['type' => 'time', 'label' => 'Sobotní připomínka', 'default' => '10:00'],
+                'summary_time' => ['type' => 'time', 'label' => 'Nedělní souhrn pro vedení', 'default' => '09:00'],
             ],
         ],
         'shift_change' => [
@@ -279,11 +289,10 @@ function afxNotifyGlobalDefaults(): array
 {
     return [
         'enabled'     => true,
-        'ch_telegram' => true,
         'ch_push'     => true,
         'ch_email'    => false,
         'ch_sms'      => false,
-        'quiet_from'  => '22:00',   // Telegram v noci tiše (bez zvuku), nic se nezahazuje
+        'quiet_from'  => '22:00',   // noční klid: push potichu (kromě naléhavých a připomínek směn)
         'quiet_to'    => '07:00',
         'admin_email' => '',
         'admin_phone' => '',
@@ -325,7 +334,7 @@ function afxNotifySaveConfig(array $input): array
 {
     $cfg = afxNotifyConfig(true);
     $g = (array)($input['global'] ?? []);
-    foreach (['enabled', 'ch_telegram', 'ch_push', 'ch_email', 'ch_sms'] as $k) {
+    foreach (['enabled', 'ch_push', 'ch_email', 'ch_sms'] as $k) {
         if (array_key_exists($k, $g)) { $cfg['global'][$k] = afxNotifyBool($g[$k]); }
     }
     foreach (['quiet_from', 'quiet_to'] as $k) {
@@ -640,7 +649,7 @@ function afxNotifyBranchName(int $branchId): string
  * Adresář všech, komu jde něco poslat, podle staff_key („tech:5", „user:1").
  * Technik = zaměstnanec (tabulka technicians, role engineer/brigadnik/manager/
  * boss/accountant…). Administrátor bez technického profilu = účet z users;
- * jeho Telegram je v nastavení admin_telegram_id (stejně jako u zakázek).
+ * jeho e-mail a telefon (SMS) jsou v nastavení upozornění.
  */
 function afxNotifyDirectory(bool $fresh = false): array
 {
@@ -667,7 +676,6 @@ function afxNotifyDirectory(bool $fresh = false): array
             'name'      => (string)($t['name'] ?? ('#' . $id)),
             'role'      => (string)($t['role'] ?? 'engineer') ?: 'engineer',
             'branch_id' => (int)($t['branch_id'] ?? 0),
-            'telegram'  => crmNormalizeTelegramChatId($t['telegram_id'] ?? null),
             'email'     => trim((string)($t['email'] ?? '')),
             'phone'     => trim((string)($t['phone'] ?? '')),
             'alt_keys'  => $linked[$id] ?? [],
@@ -676,7 +684,6 @@ function afxNotifyDirectory(bool $fresh = false): array
 
     // administrátoři z users, kteří nemají technický profil
     $g = afxNotifyConfig()['global'];
-    $adminTg = crmNormalizeTelegramChatId(get_setting('admin_telegram_id', ''));
     try {
         foreach ($pdo->query("SELECT * FROM users WHERE role = 'admin' ORDER BY id")->fetchAll(PDO::FETCH_ASSOC) as $u) {
             if ((int)($u['technician_id'] ?? 0) > 0 && isset($dir['tech:' . (int)$u['technician_id']])) { continue; }
@@ -686,12 +693,11 @@ function afxNotifyDirectory(bool $fresh = false): array
                 'name'      => (string)(($u['full_name'] ?? '') ?: ($u['username'] ?? 'Administrátor')),
                 'role'      => 'admin',
                 'branch_id' => 0,
-                'telegram'  => $adminTg,          // jeden společný chat → jen prvnímu (níže)
                 'email'     => (string)$g['admin_email'],
                 'phone'     => (string)$g['admin_phone'],
                 'alt_keys'  => [],
             ];
-            $adminTg = null; $g['admin_email'] = ''; $g['admin_phone'] = '';
+            $g['admin_email'] = ''; $g['admin_phone'] = '';     // kontakt administrátora jen prvnímu
         }
     } catch (Throwable $e) { /* bez users */ }
 
@@ -748,7 +754,7 @@ function afxNotifyPrefs(string $key, bool $fresh = false): array
     global $pdo;
     static $cache = [];
     if (isset($cache[$key]) && !$fresh) { return $cache[$key]; }
-    $p = ['reminder_minutes' => null, 'evening_before' => 1, 'ch_telegram' => 1, 'ch_push' => 1,
+    $p = ['reminder_minutes' => null, 'evening_before' => 1, 'ch_push' => 1,
           'ch_email' => 0, 'ch_sms' => 1, 'muted' => []];
     try {
         $st = $pdo->prepare('SELECT * FROM smart_notify_prefs WHERE staff_key = ?');
@@ -770,13 +776,13 @@ function afxNotifySavePrefs(string $key, array $in): array
     foreach ((array)($in['muted'] ?? []) as $m) { if (isset($rules[$m])) { $muted[] = $m; } }
     $min = ($in['reminder_minutes'] ?? '') === '' ? null : max(5, min(720, (int)$in['reminder_minutes']));
     try {
-        $pdo->prepare('INSERT INTO smart_notify_prefs (staff_key, reminder_minutes, evening_before, ch_telegram, ch_push, ch_email, ch_sms, muted)
-                       VALUES (?,?,?,?,?,?,?,?)
+        $pdo->prepare('INSERT INTO smart_notify_prefs (staff_key, reminder_minutes, evening_before, ch_push, ch_email, ch_sms, muted)
+                       VALUES (?,?,?,?,?,?,?)
                        ON DUPLICATE KEY UPDATE reminder_minutes=VALUES(reminder_minutes), evening_before=VALUES(evening_before),
-                           ch_telegram=VALUES(ch_telegram), ch_push=VALUES(ch_push), ch_email=VALUES(ch_email),
+                           ch_push=VALUES(ch_push), ch_email=VALUES(ch_email),
                            ch_sms=VALUES(ch_sms), muted=VALUES(muted)')
             ->execute([$key, $min, (int)afxNotifyBool($in['evening_before'] ?? 0),
-                       (int)afxNotifyBool($in['ch_telegram'] ?? 0), (int)afxNotifyBool($in['ch_push'] ?? 0),
+                       (int)afxNotifyBool($in['ch_push'] ?? 0),
                        (int)afxNotifyBool($in['ch_email'] ?? 0), (int)afxNotifyBool($in['ch_sms'] ?? 0),
                        implode(',', $muted)]);
     } catch (Throwable $e) {
@@ -847,7 +853,7 @@ function afxNotifyCollected(?array $reset = null, ?array $add = null): array
     return $items;
 }
 
-/** Text s **tučným** → HTML pro Telegram/e-mail, nebo prostý text. */
+/** Text s **tučným** → HTML pro e-mail, nebo prostý text. */
 function afxNotifyFormat(string $text, string $target): string
 {
     if ($target === 'plain') { return str_replace('**', '', $text); }
@@ -871,36 +877,6 @@ function afxNotifyIsQuiet(DateTimeImmutable $now): bool
     if ($f === null || $t === null || $f === $t) { return false; }
     $n = (int)$now->format('G') * 60 + (int)$now->format('i');
     return $f < $t ? ($n >= $f && $n < $t) : ($n >= $f || $n < $t);
-}
-
-/** Telegram s tlačítkem „Otevřít v CRM" a tichým režimem v noci. */
-function afxNotifyTelegram(string $chatId, string $html, string $url, bool $silent): array
-{
-    if (!defined('TG_BOT_TOKEN') || TG_BOT_TOKEN === '') { return [false, 'Telegram bot není nastavený']; }
-    $data = [
-        'chat_id' => $chatId,
-        'text' => $html,
-        'parse_mode' => 'HTML',
-        'disable_web_page_preview' => true,
-        'disable_notification' => $silent,
-    ];
-    // URL tlačítka musí být veřejná https adresa, jinak Telegram celou zprávu odmítne
-    if ($url !== '' && preg_match('#^https://[a-z0-9.\-]+\.[a-z]{2,}(/|$)#i', $url)) {
-        $data['reply_markup'] = json_encode(['inline_keyboard' => [[['text' => 'Otevřít v CRM', 'url' => $url]]]]);
-    }
-    $ch = curl_init('https://api.telegram.org/bot' . TG_BOT_TOKEN . '/sendMessage');
-    curl_setopt_array($ch, [
-        CURLOPT_POST => true,
-        CURLOPT_POSTFIELDS => http_build_query($data),
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 10,
-    ]);
-    $resp = curl_exec($ch);
-    $err = curl_error($ch);
-    curl_close($ch);
-    $j = is_string($resp) ? json_decode($resp, true) : null;
-    if (is_array($j) && !empty($j['ok'])) { return [true, '']; }
-    return [false, 'Telegram: ' . ($j['description'] ?? $err ?: 'neznámá chyba')];
 }
 
 /**
@@ -962,14 +938,6 @@ function afxNotifyDeliver(array $r, string $rule, string $dedupe, string $title,
             ->execute([$key, $rule, $level, $sound, $ref, mb_substr($title, 0, 190), afxNotifyFormat($body, 'plain'), mb_substr($url, 0, 255)]);
     } catch (Throwable $e) { $errors[] = 'CRM: ' . $e->getMessage(); }
 
-    // 2) Telegram
-    if (!empty($g['ch_telegram']) && !empty($prefs['ch_telegram']) && !empty($r['telegram'])
-        && defined('TG_BOT_TOKEN') && TG_BOT_TOKEN !== '') {
-        $html = ($icon !== '' ? $icon . ' ' : '') . '<b>' . afxNotifyFormat($title, 'html') . "</b>\n" . afxNotifyFormat($body, 'html');
-        [$ok, $err] = afxNotifyTelegram((string)$r['telegram'], $html, $abs, $level !== 'urgent' && afxNotifyIsQuiet($now));
-        if ($ok) { $sent[] = 'telegram'; } else { $errors[] = $err; }
-    }
-
     // 3) iOS push (appka) — pod hlavním klíčem i pod propojeným účtem z users
     if (!empty($g['ch_push']) && !empty($prefs['ch_push']) && function_exists('apnsConfigured') && apnsConfigured()) {
         try {
@@ -980,8 +948,10 @@ function afxNotifyDeliver(array $r, string $rule, string $dedupe, string $title,
                     'data'     => ['url' => $url, 'ref' => $ref],
                     'collapse' => mb_substr($rule . '-' . md5($dedupe), 0, 60),
                     'thread'   => 'afx-' . (afxNotifyRules()[$rule]['group'] ?? 'crm'),
-                    // připomínka směny a naléhavé věci projdou i přes režim Soustředění
-                    'interruption' => ($level === 'urgent' || $rule === 'shift_reminder') ? 'time-sensitive' : 'active',
+                    // připomínka směny a naléhavé věci projdou i přes režim Soustředění;
+                    // ostatní v nočním klidu přijdou potichu (passive = bez zvuku a rozsvícení)
+                    'interruption' => ($level === 'urgent' || $rule === 'shift_reminder') ? 'time-sensitive'
+                        : (afxNotifyIsQuiet($now) ? 'passive' : 'active'),
                     'relevance' => $level === 'urgent' ? 1.0 : ($level === 'warn' ? 0.7 : 0.4),
                 ]);
             }
@@ -1201,6 +1171,20 @@ function afxNotifyBranchBrief(int $branchId, string $date): array
    PRAVIDLA — ROZPIS SLUŽEB
    ═══════════════════════════════════════════════════════════════════════════ */
 
+/**
+ * Jak se na den ještě dá zapsat — podle uzávěrky rozpisu (rozpis/lib.php:
+ * celý týden do soboty předchozího týdne). Vrací [smí se sám, věta pro zaměstnance].
+ */
+function afxNotifySignupText(string $date): array
+{
+    [$open] = afxShiftDayOpen($date);
+    if ($open) {
+        $sat = function_exists('afxShiftDeadlineSaturday') ? afxShiftDeadlineSaturday($date) : '';
+        return [true, $sat !== '' ? 'Zapsat se jde v Rozpisu do soboty ' . date('j. n.', strtotime($sat)) . '.' : 'Zapsat se jde v Rozpisu.'];
+    }
+    return [false, 'Uzávěrka zápisu už proběhla — když můžeš, ozvi se vedení, zapíše tě.'];
+}
+
 /** Kolegové na stejné směně (jména + časy), bez dotyčného. */
 function afxNotifyColleaguesText(array $dayEntries, int $techId): string
 {
@@ -1336,7 +1320,9 @@ function afxNotifyRuleShiftUncovered(DateTimeImmutable $now): int
             $usual = afxNotifyUsualStaff($bid, $tomorrow, $busy);
             $body = 'Na **' . afxNotifyDayLabel($tomorrow, true) . '** se na pobočce **' . $name . '** zatím nikdo nezapsal.';
             if ($cov['text'] !== '') { $body .= "\nOtevírací doba: " . $cov['text']; }
-            $body .= "\nZaměstnanci se můžou zapsat do půlnoci, pak už jen vedení.";
+            $body .= afxNotifySignupText($tomorrow)[0]
+                ? "\nZaměstnanci se ještě můžou zapsat sami."
+                : "\nUzávěrka zápisu proběhla, takže doplnit směnu můžeš jen ty (vedení) — nebo domluv záskok.";
             if ($usual) {
                 $body .= "\n\nV tenhle den obvykle chodí: " . implode(', ', array_map(static fn($u) => $u['name'] . ' (' . $u['n'] . '×)', $usual));
             }
@@ -1352,7 +1338,7 @@ function afxNotifyRuleShiftUncovered(DateTimeImmutable $now): int
                     $hint = in_array($s['tech_id'], $usualIds, true) ? "\nV tenhle den obvykle chodíš ty — šlo by to?" : '';
                     if (afxNotifyDeliver($s, 'shift_uncovered', $bid . '|' . $tomorrow . '|appeal',
                         'Zítra nikdo na pobočce ' . $name, 'Na **' . afxNotifyDayLabel($tomorrow, true) . '** se zatím nikdo nezapsal.'
-                        . ($cov['text'] !== '' ? "\nOtevřeno " . $cov['text'] : '') . $hint . "\nZápis jde do půlnoci — stačí den a čas.",
+                        . ($cov['text'] !== '' ? "\nOtevřeno " . $cov['text'] : '') . $hint . "\n" . afxNotifySignupText($tomorrow)[1],
                         ['now' => $now, 'url' => $url, 'level' => 'warn'])) { $n++; }
                 }
             }
@@ -1408,7 +1394,7 @@ function afxNotifyRuleShiftGap(DateTimeImmutable $now): int
             foreach (afxNotifyBranchStaff($bid, false) as $s) {
                 if (in_array($s['tech_id'], $busy, true)) { continue; }
                 if (afxNotifyDeliver($s, 'shift_gap', $bid . '|' . $tomorrow . '|' . $sig . '|appeal', 'Zítra chybí člověk — ' . $name,
-                    'Zítra (' . afxNotifyDayLabel($tomorrow) . ') je bez obsluhy **' . afxNotifyGapsText($gaps) . "**.\nMůžeš se zapsat do půlnoci.",
+                    'Zítra (' . afxNotifyDayLabel($tomorrow) . ') je bez obsluhy **' . afxNotifyGapsText($gaps) . "**.\n" . afxNotifySignupText($tomorrow)[1],
                     ['now' => $now, 'url' => $url])) { $n++; }
             }
         }
@@ -1483,7 +1469,7 @@ function afxNotifyRuleShiftWeek(DateTimeImmutable $now): int
             $msg = 'Příští týden (' . $weekLabel . ') na pobočce **' . $name . '** chybí lidi'
                  . ($empty ? ":\nnikdo zapsaný — " . implode(', ', $empty) : '')
                  . ($holes ? "\nčástečně — " . implode(', ', $holes) : '')
-                 . "\n\nZapiš se, kdy můžeš — na každý den nejpozději do půlnoci předem.";
+                 . "\n\nZapiš se, kdy můžeš. " . afxNotifySignupText($days[0])[1];
             $n += afxNotifyDeliverMany(afxNotifyBranchStaff($bid, false), 'shift_week', $days[0] . '|' . $bid . '|appeal',
                 'Rozpis na příští týden — ' . $name, $msg, ['now' => $now, 'url' => $url]);
             $n += afxNotifyDeliverMany(afxNotifyBranchManagers($bid), 'shift_week', $days[0] . '|' . $bid . '|mgr',
@@ -1497,6 +1483,78 @@ function afxNotifyRuleShiftWeek(DateTimeImmutable $now): int
     if ($warn) { $body .= "\n⚠️ Pozor na přetížení: " . implode(', ', $warn); }
     $n += afxNotifyDeliverMany(afxNotifyManagement(), 'shift_week', $days[0] . '|mgmt', 'Výhled rozpisu na příští týden', $body,
         ['now' => $now, 'url' => 'rozpis.php?t=' . $days[0], 'level' => (count(array_filter($mgmtParts, static fn($l) => !str_contains($l, '✅'))) ? 'warn' : 'info')]);
+    return $n;
+}
+
+/** Nepokryté a děravé dny pobočky v týdnu: [prázdné dny, dny s dírou (text), počet otevřených dní]. */
+function afxNotifyWeekGaps(int $bid, array $days, array $byDay): array
+{
+    $empty = []; $holes = []; $openDays = 0;
+    foreach ($days as $d) {
+        $cov = afxShiftCoverage($bid, $d, $byDay[$bid][$d] ?? []);
+        if (!$cov['open']) { continue; }
+        $openDays++;
+        if ($cov['count'] === 0) { $empty[] = afxNotifyDayLabel($d); }
+        elseif ($cov['gaps']) { $holes[] = afxNotifyDayLabel($d) . ' (' . afxNotifyGapsText($cov['gaps']) . ')'; }
+    }
+    return [$empty, $holes, $openDays];
+}
+
+/**
+ * Uzávěrka rozpisu (rozpis/lib.php: na týden se zapisuje do soboty předchozího týdne).
+ * Sobota: připomínka nezapsaným (jen kde chybí lidi). Neděle: souhrn děr pro vedení.
+ */
+function afxNotifyRuleShiftDeadline(DateTimeImmutable $now): int
+{
+    if (!afxNotifyRuleOn('shift_deadline') || !function_exists('afxShiftDeadlineSaturday')) { return 0; }
+    $n = 0;
+    $dow = (int)$now->format('N');                                   // 6 = sobota, 7 = neděle
+    $mon = $now->modify('monday next week');                         // týden, kterého se uzávěrka týká
+    $days = afxShiftWeekDays($mon->format('Y-m-d'));
+    $weekLabel = date('j. n.', strtotime($days[0])) . ' – ' . date('j. n.', strtotime($days[6]));
+
+    // ── sobota: dnes je uzávěrka ──
+    if ($dow === 6 && afxShiftDeadlineSaturday($days[0]) === $now->format('Y-m-d')
+        && afxNotifyDue($now, (string)afxNotifyParam('shift_deadline', 'remind_time'), 600)) {
+        $rows = afxNotifyShiftsBetween($days[0], $days[6]);
+        $byDay = afxNotifyGroupShifts($rows);
+        $booked = [];
+        foreach ($rows as $e) { $booked[(int)$e['tech_id']] = true; }
+        foreach (afxNotifyBranches() as $b) {
+            $bid = (int)$b['id'];
+            [$empty, $holes] = afxNotifyWeekGaps($bid, $days, $byDay);
+            if (!$empty && !$holes) { continue; }                     // pobočka je pokrytá — nikoho neobtěžovat
+            $need = ($empty ? 'nikdo — ' . implode(', ', $empty) : '') . ($holes ? ($empty ? "\n" : '') . 'díry — ' . implode(', ', $holes) : '');
+            foreach (afxNotifyBranchStaff($bid) as $s) {
+                if (isset($booked[$s['tech_id']])) { continue; }
+                if (afxNotifyDeliver($s, 'shift_deadline', $days[0] . '|' . $bid . '|remind',
+                    'Dnes je uzávěrka rozpisu', 'Na týden **' . $weekLabel . '** se zapisuje jen do dnešní půlnoci a ty zatím nejsi zapsaný/á ani na jeden den.'
+                    . "\nNa pobočce **" . afxNotifyBranchName($bid) . "** chybí lidi:\n" . $need,
+                    ['now' => $now, 'url' => 'rozpis.php?b=' . $bid . '&t=' . $days[0], 'level' => 'warn'])) { $n++; }
+            }
+        }
+    }
+
+    // ── neděle: uzávěrka proběhla, co zbylo ──
+    if ($dow === 7 && afxNotifyDue($now, (string)afxNotifyParam('shift_deadline', 'summary_time'), 600)) {
+        $mon = $now->modify('+1 day');
+        $days = afxShiftWeekDays($mon->format('Y-m-d'));
+        $weekLabel = date('j. n.', strtotime($days[0])) . ' – ' . date('j. n.', strtotime($days[6]));
+        $byDay = afxNotifyGroupShifts(afxNotifyShiftsBetween($days[0], $days[6]));
+        foreach (afxNotifyBranches() as $b) {
+            $bid = (int)$b['id'];
+            [$empty, $holes] = afxNotifyWeekGaps($bid, $days, $byDay);
+            if (!$empty && !$holes) { continue; }
+            $name = afxNotifyBranchName($bid);
+            $body = 'Uzávěrka rozpisu na týden **' . $weekLabel . '** proběhla, zaměstnanci se už sami nezapíšou.'
+                  . ($empty ? "\nBez lidí: **" . implode(', ', $empty) . '**' : '')
+                  . ($holes ? "\nDíry: " . implode(', ', $holes) : '')
+                  . "\n\nDoplň směny v Rozpisu (tlačítko Přidat člověka).";
+            $n += afxNotifyDeliverMany(afxNotifyBranchLeads($bid), 'shift_deadline', $days[0] . '|' . $bid . '|summary',
+                'Po uzávěrce chybí lidi — ' . $name, $body,
+                ['now' => $now, 'url' => 'rozpis.php?b=' . $bid . '&t=' . $days[0], 'level' => $empty ? 'urgent' : 'warn']);
+        }
+    }
     return $n;
 }
 
@@ -1848,7 +1906,7 @@ function afxNotifyRuleBackup(DateTimeImmutable $now): int
 /**
  * Změna směny. $old/$new = řádek shift_plan (nebo null), $actorTechId = kdo to udělal.
  * Odeslání se odkládá až za odpověď prohlížeči (fastcgi_finish_request), ať
- * zápis do rozpisu nečeká na Telegram.
+ * zápis do rozpisu nečeká na odeslání.
  */
 function afxNotifyShiftChanged(?array $old, ?array $new, int $actorTechId, string $actorName): void
 {
@@ -1953,6 +2011,7 @@ function afxNotifyRun(?DateTimeImmutable $now = null, bool $dry = false): array
         'shift_uncovered'     => 'afxNotifyRuleShiftUncovered',
         'shift_gap'           => 'afxNotifyRuleShiftGap',
         'shift_week'          => 'afxNotifyRuleShiftWeek',
+        'shift_deadline'      => 'afxNotifyRuleShiftDeadline',
         'shift_noshow'        => 'afxNotifyRuleShiftNoShow',
         'pos'                 => 'afxNotifyRulePos',
         'orders_stale'        => 'afxNotifyRuleOrdersStale',

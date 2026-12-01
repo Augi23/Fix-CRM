@@ -1,0 +1,287 @@
+/* ============================================================
+   HORNÍ MENU JAKO 3D DOK (v3.99.0 — modernizace)
+   Přání majitele: zachovat 3D dok (ikony na poličce, zvětšení při
+   najetí, tečka u otevřené stránky), ale moderněji (21. 10. 2026).
+   Místo lesklých symbolů à la RocketDock jsou ikony aplikační
+   dlaždice jako v současném macOS/iOS: zaoblený čtverec s barevným
+   přechodem, skleněný odlesk nahoře, hloubka stínem. Polička je
+   skleněná plovoucí deska se světlou hranou. HTML doku (header.php)
+   se nemění — vrstva jen přepisuje vzhled z crm-shell.css.
+   ============================================================ */
+
+.afx-dockwrap {
+  top: 8px; margin-top: 8px;
+  /* rezerva pod doskou, ať se stín poličky neusekne (wrapper má overflow-x:auto, který
+     ořezává i svisle); záporný okraj ji vrací, pointer-events ji nechávají „průhlednou" */
+  padding-bottom: 26px; margin-bottom: -26px;
+  pointer-events: none;
+}
+.afx-dockwrap .afx-dock { pointer-events: auto; }
+
+/* ── polička: plovoucí skleněná deska ── */
+.afx-dock {
+  position: relative;
+  align-items: flex-start;
+  gap: 4px;
+  /* nahoře rezerva na zvětšení ikony při najetí (overflow-x doku by ji jinak ořízl) */
+  padding: 14px 16px 7px;
+  border-radius: 26px;
+  background: linear-gradient(180deg, rgba(255,255,255,.13) 0%, rgba(255,255,255,.05) 100%);
+  border: 1px solid rgba(255,255,255,.15);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.22),
+    inset 0 -1px 0 rgba(255,255,255,.04),
+    0 22px 44px -18px rgba(0,0,0,.7),
+    0 6px 16px rgba(0,0,0,.28);
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  isolation: isolate;
+}
+/* Prohlížeč bez backdrop-filter → skoro plná náhrada (čitelnost především) */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .afx-dock { background: rgba(38, 42, 52, .96); }
+}
+
+/* ── buňka (crm-shell kreslí pilulky a záře — tady nic, nese to dlaždice) ── */
+.afx-dock .afx-cell,
+.afx-dock .afx-cell:hover,
+.afx-dock .afx-cell.active {
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+}
+.afx-dock .afx-cell {
+  z-index: 1;
+  -webkit-font-smoothing: antialiased;
+  justify-content: flex-start;
+  gap: 6px;
+  min-width: 66px;
+  flex-shrink: 0;                        /* při přetečení (velká lupa) se dok posouvá, popisky se nepřekrývají */
+  padding: 0 3px 2px;                   /* dole dřív 9px = místo pro tečku aktivní stránky; tečka zrušena (v4.6.1) */
+  border-radius: 0;
+  color: rgba(255,255,255,.84);
+  text-shadow: none;
+}
+
+/* ── ikona = aplikační dlaždice ──
+   barvy přechodu: --t1 světlá (nahoře vlevo), --t2 tmavá (dole vpravo); přepisují položky níž */
+.afx-dock .afx-cell i {
+  --t1: #626c7c; --t2: #4b5464;
+  position: relative;
+  width: 46px; height: 46px;
+  display: grid; place-items: center;
+  border-radius: 13px;
+  font-size: 21px; line-height: 1; opacity: 1;
+  color: #fff;
+  /* v4.7.9 čitelnost: bílá ikona musí mít ≥ 3 : 1 na CELÉ ploše dlaždice, i v nejsvětlejším
+     místě odlesku. Dřív zářivé pastelové přechody + odlesk až 53 % bílé = 1,3 : 1.
+     Teď: --t1 je sytý střední tón spočítaný tak, aby i s odleskem (≈ 23 % bílé) držel
+     ≥ 3,3 : 1 (OKLab, stejný odstín), --t2 o kus tmavší; odlesk slabší, ale pořád sklo. */
+  background:
+    radial-gradient(120% 90% at 30% 0%, rgba(255,255,255,.08) 0%, rgba(255,255,255,0) 55%),
+    linear-gradient(155deg, var(--t1) 0%, var(--t2) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.45),        /* světlá horní hrana */
+    inset 0 0 0 .5px rgba(255,255,255,.22),     /* jemný lem */
+    inset 0 -3px 6px rgba(0,0,0,.16),           /* hloubka dole */
+    0 8px 16px -6px rgba(0,0,0,.6),             /* stín na poličku */
+    0 2px 4px rgba(0,0,0,.22);
+  text-shadow: 0 1px 2px rgba(0,0,0,.28);
+  filter: none;
+  -webkit-box-reflect: unset;
+  transition: transform .22s cubic-bezier(.34,1.56,.64,1), box-shadow .22s ease;
+  transform-origin: 50% 100%;
+}
+/* skleněný odlesk v horní polovině dlaždice */
+.afx-dock .afx-cell i::after {
+  content: "";
+  position: absolute; left: 2px; right: 2px; top: 2px; height: 46%;
+  border-radius: 11px 11px 40% 40% / 11px 11px 14px 14px;
+  background: linear-gradient(180deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,.02) 100%);   /* dřív .34 → .06 */
+  pointer-events: none;
+}
+.afx-dock .afx-cell i::before { position: relative; z-index: 1; }
+
+/* ── zvětšení jako v doku: najetá ikona nejvíc, sousedé trochu ── */
+.afx-dock .afx-cell:hover i {
+  transform: translateY(-6px) scale(1.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.6),
+    inset 0 0 0 .5px rgba(255,255,255,.25),
+    inset 0 -3px 6px rgba(0,0,0,.16),
+    0 14px 22px -8px rgba(0,0,0,.65),
+    0 3px 6px rgba(0,0,0,.22);
+}
+.afx-dock .afx-cell:has(+ .afx-cell:hover) i,
+.afx-dock .afx-cell:hover + .afx-cell i { transform: translateY(-2px) scale(1.06); }
+.afx-dock .afx-cell:active i { transform: translateY(-1px) scale(1.02); transition-duration: .08s; }
+.afx-dock .afx-cell:focus-visible { outline: none; }
+.afx-dock .afx-cell:focus-visible i { outline: 2px solid #0a84ff; outline-offset: 3px; }
+
+/* ── popisek pod dlaždicí ── */
+.afx-dock .afx-cell small {
+  height: 13px; line-height: 13px;
+  font-family: "SF Pro Text", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  /* !important: fix-crm-v2.css natvrdo vnucuje všem <small> 12px !important */
+  font-size: 10.5px !important; font-weight: 500; letter-spacing: 0;
+  color: inherit;
+}
+.afx-dock .afx-cell:hover { color: #fff; }
+
+/* ── otevřená stránka: dlaždice jemně BÍLE PODSVÍCENÁ (v4.6.1, přání majitele 27. 11. 2026) ──
+   Dřív tečka pod popiskem (jako běžící aplikace v doku) — nahrazena září kolem ikony:
+   bílý lem + měkká bílá aura, dlaždice o chlup světlejší. Pravidla jsou ZA hover pravidly
+   (stejná specificita), aby aktivní ikona svítila i při najetí myší. */
+.afx-dock .afx-cell.active { color: #fff; }
+.afx-dock .afx-cell.active small { font-weight: 600; }
+.afx-dock .afx-cell.active i,
+.afx-dock .afx-cell.active:hover i {
+  filter: saturate(1.12);   /* dřív brightness(1.08) — zesvětlení by bílou ikonu srazilo pod 3 : 1 */
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.6),
+    inset 0 0 0 .5px rgba(255,255,255,.3),
+    inset 0 -3px 6px rgba(0,0,0,.16),
+    0 0 0 1.5px rgba(255,255,255,.55),          /* bílý lem těsně kolem dlaždice */
+    0 0 14px 2px rgba(255,255,255,.42),         /* měkká bílá záře */
+    0 0 28px 4px rgba(255,255,255,.14),         /* široký dosvit */
+    0 8px 16px -6px rgba(0,0,0,.6);
+}
+
+/* ── odznaky počtů: v pravém horním rohu dlaždice (jako na iPhonu) ──
+   ukotvené PRAVÝM okrajem k rohu dlaždice — trojciferné číslo roste doleva přes vlastní
+   dlaždici, ne do sousední ikony */
+.afx-dock .afx-cell:has(.afx-badge) { z-index: 2; }
+.afx-dock .afx-cell:hover { z-index: 3; }
+.afx-dock .afx-cell .afx-badge {
+  top: -6px; left: auto; right: calc(50% - 29px); margin-left: 0;
+  z-index: 3;
+  min-width: 20px; height: 20px; padding: 0 6px;
+  border: 2px solid rgba(24,28,38,.92); border-radius: 999px;
+  background: #0062d6;   /* dřív #0a84ff = bílé číslo 3,6 : 1 */
+  color: #fff;
+  /* !important: fix-crm-v2.css vnucuje všem <span> velké písmo s !important */
+  font-family: "SF Pro Text", -apple-system, sans-serif;
+  font-size: 10.5px !important; font-weight: 700; line-height: 16px !important;
+  text-align: center;
+  box-shadow: 0 2px 5px rgba(0,0,0,.35);
+  transition: transform .22s cubic-bezier(.34,1.56,.64,1);
+}
+/* oranžové a zelené počítadlo: bílé číslo mělo ~2 : 1 → tmavé číslo na zářivé barvě */
+.afx-dock .afx-cell .afx-badge--warn { background: #ff9f0a; color: #2b1700; box-shadow: 0 2px 5px rgba(0,0,0,.35); }
+.afx-dock .afx-cell.act-green .afx-badge { background: #30d158; color: #00260f; box-shadow: 0 2px 5px rgba(0,0,0,.35); }
+.afx-dock .afx-cell:hover .afx-badge { transform: translate(3px, -7px); }
+
+/* ── oddělovač skupin ── */
+.afx-dock .afx-div {
+  align-self: flex-start;
+  flex: 0 0 1px; width: 1px;
+  height: 40px; margin: 3px 7px 0;
+  background: linear-gradient(180deg, rgba(255,255,255,0), rgba(255,255,255,.26), rgba(255,255,255,0));
+}
+
+/* ── barvy dlaždic po položkách (v4.7.9: sytější a tmavší — bílá ikona ≥ 3,3 : 1 i v odlesku) ── */
+.afx-dock a[href="index.php"] i                  { --t1: #0075be; --t2: #0750c8; }   /* Nástěnka */
+.afx-dock a[href="orders.php"] i                 { --t1: #5f6d82; --t2: #3c4657; }   /* Zakázky — ocel */
+.afx-dock a[href="reklamace.php"] i              { --t1: #c64c00; --t2: #b12c00; }   /* Reklamace */
+.afx-dock a[href="customers.php"] i              { --t1: #007f71; --t2: #00655c; }   /* Klienti */
+.afx-dock a[href="inventory.php"] i,
+.afx-dock a[href="procurement.php"] i            { --t1: #a06000; --t2: #844e10; }   /* Sklad — krabice */
+.afx-dock a[href="accounting.php"] i             { --t1: #00850e; --t2: #006a23; }   /* Účetnictví */
+.afx-dock a[href="reports.php"] i                { --t1: #705bd3; --t2: #4a36d0; }   /* Přehledy */
+.afx-dock a[href="chat.php"] i                   { --t1: #0079a8; --t2: #005ab2; }   /* Chat */
+.afx-dock a[href="ukoly.php"] i                  { --t1: #008500; --t2: #006c00; }   /* Úkoly — odškrtnuto */
+.afx-dock a[href="rozpis.php"] i                 { --t1: #ca4443; --t2: #be031b; }   /* Rozpis — kalendář */
+.afx-dock a[href="dokumenty.php"] i              { --t1: #616d7c; --t2: #4a596e; }   /* Dokumenty — papír */
+.afx-dock a[href="navody.php"] i                 { --t1: #994dc4; --t2: #7c29cb; }   /* Návody */
+.afx-dock a[href="settings.php"] i               { --t1: #656d79; --t2: #4d5562; }   /* Nastavení — grafit */
+.afx-dock .afx-cell.act-blue i                   { --t1: #0078ae; --t2: #0051bf; }
+.afx-dock .afx-cell.act-orange i                 { --t1: #b75500; --t2: #a83200; }
+.afx-dock .afx-cell.act-green i                  { --t1: #00824c; --t2: #006835; }
+.afx-dock .afx-cell.act-purple i                 { --t1: #9253b7; --t2: #7823cd; }
+/* akční buňky: barevný popisek zůstává jako dřív (rychlé akce na první pohled) */
+.afx-dock .afx-cell.act-blue,
+.afx-dock .afx-cell.act-orange,
+.afx-dock .afx-cell.act-green,
+.afx-dock .afx-cell.act-purple { text-shadow: none; }
+.afx-dock .afx-cell.act-blue   { color: #8ad8ff; }
+.afx-dock .afx-cell.act-orange { color: #ffcd85; }
+.afx-dock .afx-cell.act-green  { color: #7ff2c8; }
+.afx-dock .afx-cell.act-purple { color: #e4bdff; }
+
+/* ── nepřečtený chat: dlaždice tepe modrým prstencem ── */
+.afx-dock a.afx-chat-glow { animation: none; }
+.afx-dock a.afx-chat-glow small { animation: none; text-shadow: none; }
+.afx-dock a.afx-chat-glow i { animation: afxDockChatRing 1.6s ease-in-out infinite; }
+@keyframes afxDockChatRing {
+  0%, 100% { box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 8px 16px -6px rgba(0,0,0,.6), 0 0 0 0 rgba(10,132,255,.0); }
+  50%      { box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 8px 16px -6px rgba(0,0,0,.6), 0 0 0 4px rgba(10,132,255,.55); }
+}
+
+/* ============================================================
+   SVĚTLÝ MOTIV — bílá skleněná polička
+   ============================================================ */
+html[data-lg-theme="light"] .afx-dock {
+  background: linear-gradient(180deg, rgba(255,255,255,.78) 0%, rgba(255,255,255,.55) 100%);
+  border-color: rgba(255,255,255,.95);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 22px 44px -20px rgba(30,40,60,.38),
+    0 6px 16px rgba(30,40,60,.10),
+    0 0 0 1px rgba(16,23,42,.06);
+}
+/* Barva přímo na popisku: liquid-glass.css barví ve světlém motivu všechny odkazy
+   modře (!important, vysoká specificita) — na <small> uvnitř odkazu ale nedosáhne. */
+html[data-lg-theme="light"] .afx-dock .afx-cell small { color: rgba(16,22,34,.78); }
+html[data-lg-theme="light"] .afx-dock .afx-cell:hover small,
+html[data-lg-theme="light"] .afx-dock .afx-cell.active small { color: #0b0f16; }
+html[data-lg-theme="light"] .afx-dock .afx-cell i { color: #fff; }
+html[data-lg-theme="light"] .afx-dock .afx-cell .afx-badge { border-color: #fff; }
+html[data-lg-theme="light"] .afx-dock .afx-cell.act-blue small   { color: #0a6fd1; }
+html[data-lg-theme="light"] .afx-dock .afx-cell.act-orange small { color: #a34f00; }
+html[data-lg-theme="light"] .afx-dock .afx-cell.act-green small  { color: #07734a; }
+html[data-lg-theme="light"] .afx-dock .afx-cell.act-purple small { color: #7a33c9; }
+/* světlý motiv: polička je světlá, čistě bílá záře by zanikla → bílý lem + měkký tmavší dosvit */
+html[data-lg-theme="light"] .afx-dock .afx-cell.active i,
+html[data-lg-theme="light"] .afx-dock .afx-cell.active:hover i {
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.6),
+    inset 0 0 0 .5px rgba(255,255,255,.3),
+    inset 0 -3px 6px rgba(0,0,0,.16),
+    0 0 0 2px #fff,
+    0 0 14px 3px rgba(255,255,255,.95),
+    0 0 22px 4px rgba(16,22,34,.22),
+    0 8px 16px -6px rgba(30,40,60,.45);
+}
+html[data-lg-theme="light"] .afx-dock .afx-div {
+  background: linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.16), rgba(0,0,0,0));
+}
+
+/* ── užší obrazovky (1081–1440 px): menší dlaždice, ať se dok vejde ── */
+@media (max-width: 1440px) {
+  .afx-dock { padding-left: 12px; padding-right: 12px; gap: 2px; }
+  .afx-dock .afx-cell { min-width: 58px; padding: 0 2px 2px; }
+  .afx-dock .afx-cell i { width: 40px; height: 40px; border-radius: 11px; font-size: 18px; }
+  .afx-dock .afx-cell i::after { border-radius: 9px 9px 40% 40% / 9px 9px 12px 12px; }
+  .afx-dock .afx-cell small { font-size: 10px !important; }
+  .afx-dock .afx-div { height: 36px; }
+  .afx-dock .afx-cell .afx-badge { right: calc(50% - 26px); }
+}
+@media (max-width: 1240px) {
+  .afx-dock .afx-cell { min-width: 54px; }
+  .afx-dock .afx-cell small { font-size: 10px !important; }
+}
+
+/* ── bez animací (nastavení systému) ── */
+@media (prefers-reduced-motion: reduce) {
+  .afx-dock .afx-cell i, .afx-dock .afx-cell .afx-badge { transition: none; }
+  .afx-dock .afx-cell:hover i,
+  .afx-dock .afx-cell:has(+ .afx-cell:hover) i,
+  .afx-dock .afx-cell:hover + .afx-cell i { transform: none; }
+  .afx-dock a.afx-chat-glow i { animation: none; }
+}
+
+/* ── velikost doku na velkých monitorech: celé menu o kus větší, poměry zůstávají ── */
+@media (min-width: 1600px) { .afx-dock { zoom: 1.08; } }
+/* ultraširoké monitory (např. 3440 × 1440): menu by bylo malé uprostřed obří plochy */
+@media (min-width: 2200px) { .afx-dock { zoom: 1.3; } }
+@media (min-width: 2800px) { .afx-dock { zoom: 1.5; } }

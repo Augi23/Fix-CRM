@@ -542,7 +542,7 @@ html[data-lg-theme="light"] {
   --bg: #f5f5f7;
   --s1: #ffffff; --s2: #f5f5f7; --s3: #e8e8ed; --s4: #d2d2d7;
   --b1: rgba(0,0,0,0.06); --b2: rgba(0,0,0,0.10); --b3: rgba(0,0,0,0.16);
-  --fg1: #1d1d1f; --fg2: rgba(0,0,0,0.58); --fg3: rgba(0,0,0,0.45);
+  --fg1: #1d1d1f; --fg2: rgba(0,0,0,0.58); --fg3: rgba(0,0,0,0.58); /* QA 12/2026: --fg3 0,45 = 3,3 : 1 (štítky karet, krok průvodce, placeholder select2, „Nenalezeno“) → 0,58 = 4,9–5,3 : 1 */
   --card-bg: rgba(255,255,255,0.95);
   --glow: 0 0 24px rgba(10,132,255,0.18); --glow-sm: 0 0 12px rgba(10,132,255,0.12);
   /* lg tokeny -> světlé sklo */
@@ -632,8 +632,21 @@ html[data-lg-theme="light"] .table th { color: #1d1d1f !important; }
 
 /* texty a utility */
 html[data-lg-theme="light"] .text-white { color: #1d1d1f !important; }
-html[data-lg-theme="light"] .text-white-50 { color: rgba(0,0,0,0.50) !important; }
+/* QA 12/2026: .text-white-50 0,50 → 0,60 (3,9 → 5,4+ : 1); .text-muted a .form-text braly --fg3 0,45 (3,3 : 1) → 0,60.
+   Stejná hodnota pro všechny tři → prvek s .form-text i .text-white-50 nezávisí na pořadí. */
+html[data-lg-theme="light"] .text-white-50 { color: rgba(0,0,0,0.60) !important; }
+html[data-lg-theme="light"] :is(.text-muted, .form-text):where(:not(.afx-on-dark *, .afx-sheet *, .mp-card *, .afx-tabbar *)) { color: rgba(0,0,0,0.60) !important; }
 html[data-lg-theme="light"] .text-white-75 { color: rgba(0,0,0,0.65) !important; }
+/* QA 12/2026: barevné utility na světlém podkladu. v2 (+ aurora paleta v crm-shell)
+   je zářivá pro tmavý vzhled — na bílé měly 1,4–2,6 : 1. Tmavé odstíny téže barvy
+   (≥ 5,8 : 1 na #eef1f0). Výjimky v :where() (specificita zůstává 0,2,1 → přesnější
+   pravidla — .btn.text-*, badge, záhlaví oken, plná tlačítka — mají přednost):
+   tmavé ostrůvky a prvky s plnou barevnou výplní (.bg-* mimo badge, bez průhlednosti;
+   .bg-dark je ve světlém vzhledu světlý, ten se nevylučuje). */
+html[data-lg-theme="light"] :is(.text-info, .text-primary):where(:not(.afx-on-dark *, .afx-sheet *, .mp-card *, .afx-tabbar *, :is(.bg-primary, .bg-info, .bg-success, .bg-danger):not(.badge, [class*="bg-opacity"]), :is(.bg-primary, .bg-info, .bg-success, .bg-danger):not(.badge, [class*="bg-opacity"]) *)) { color: #0055b3 !important; }
+html[data-lg-theme="light"] .text-success:where(:not(.afx-on-dark *, .afx-sheet *, .mp-card *, .afx-tabbar *, :is(.bg-primary, .bg-info, .bg-success, .bg-danger):not(.badge, [class*="bg-opacity"]), :is(.bg-primary, .bg-info, .bg-success, .bg-danger):not(.badge, [class*="bg-opacity"]) *)) { color: #136a2d !important; }
+html[data-lg-theme="light"] .text-warning:where(:not(.afx-on-dark *, .afx-sheet *, .mp-card *, .afx-tabbar *, :is(.bg-primary, .bg-info, .bg-success, .bg-danger):not(.badge, [class*="bg-opacity"]), :is(.bg-primary, .bg-info, .bg-success, .bg-danger):not(.badge, [class*="bg-opacity"]) *)) { color: #874600 !important; }
+html[data-lg-theme="light"] .text-danger:where(:not(.afx-on-dark *, .afx-sheet *, .mp-card *, .afx-tabbar *, :is(.bg-primary, .bg-info, .bg-success, .bg-danger):not(.badge, [class*="bg-opacity"]), :is(.bg-primary, .bg-info, .bg-success, .bg-danger):not(.badge, [class*="bg-opacity"]) *)) { color: #b0142e !important; }
 html[data-lg-theme="light"] .crm-v2-topbar .navbar-brand,
 html[data-lg-theme="light"] .crm-v2-user-name,
 html[data-lg-theme="light"] .sidebar-brand-kicker { color: #1d1d1f !important; }
@@ -689,7 +702,9 @@ html[data-lg-theme="light"] .select2-container--default .select2-selection--sing
   color: #1d1d1f !important;
   box-shadow: inset 0 1px 2px rgba(0,0,0,0.06);
 }
-html[data-lg-theme="light"] .form-control::placeholder { color: rgba(0,0,0,0.38); }
+/* QA 12/2026: placeholder 0,38 (v2 ho stejně přebíjel --fg3 0,45 → 3,3 : 1) → 0,58 = 5,0–5,2 : 1;
+   vyplněný text #1d1d1f (15 : 1) je pořád zřetelně výraznější. Tmavé ostrůvky mají vlastní. */
+html[data-lg-theme="light"] :is(.form-control, .form-select, textarea):where(:not(.afx-on-dark *, .afx-sheet *, .mp-card *))::placeholder { color: rgba(0,0,0,0.58) !important; opacity: 1 !important; }
 html[data-lg-theme="light"] .form-control:focus,
 html[data-lg-theme="light"] .form-select:focus {
   background: rgba(255,255,255,0.90) !important;
@@ -714,6 +729,196 @@ html[data-lg-theme="light"] .crm-v2-icon-btn:hover {
   border-color: rgba(0,0,0,0.22) !important;
 }
 
+/* ── světlý vzhled: čitelná barevná tlačítka ──────────────────────────────
+   v2 barví zelená / oranžová / modrá / červená tlačítka zářivým akcentem na
+   10% podkladu — na tmavé to svítí, na světlé má text kontrast 1,0–2,5 : 1.
+   Tady dostávají tmavý odstín téže barvy (≥ 4,5 : 1). Základ je v :where(),
+   takže vlastní pravidla komponent (kasa, podpisový pad…) dál vyhrávají.
+   Výjimka: ostrůvky, které zůstávají tmavé i ve světlém vzhledu (mobilní
+   panel .afx-sheet, karty fotek .mp-card) — tam
+   platí původní zářivé barvy. Nový tmavý ostrůvek stačí označit .afx-on-dark. */
+html[data-lg-theme="light"] :where(.btn-secondary, .btn-light, .btn-white):where(:not(.afx-on-dark *, .afx-sheet *, .mp-card *)) {
+  background: rgba(255,255,255,0.55) !important;
+  border: 1px solid rgba(0,0,0,0.14) !important;
+  color: #1d1d1f !important;
+}
+html[data-lg-theme="light"] :where(.btn-secondary, .btn-light, .btn-white):hover:not(.afx-on-dark *, .afx-sheet *, .mp-card *, .afx-signpad *, .pos-top-actions *) {
+  background: rgba(255,255,255,0.90) !important;
+  border-color: rgba(0,0,0,0.24) !important;
+  color: #000 !important;
+}
+html[data-lg-theme="light"] :where(.btn-success, .btn-outline-success):where(:not(.afx-on-dark *, .afx-sheet *, .mp-card *)) {
+  background: rgba(52,199,89,0.16) !important;
+  border: 1px solid rgba(26,127,55,0.45) !important;
+  color: #136a2d !important;
+}
+html[data-lg-theme="light"] :where(.btn-success, .btn-outline-success):hover:not(.afx-on-dark *, .afx-sheet *, .mp-card *, .afx-signpad *, .pos-top-actions *) {
+  background: rgba(52,199,89,0.28) !important;
+  border-color: rgba(26,127,55,0.70) !important;
+  color: #0d5222 !important;
+}
+html[data-lg-theme="light"] :where(.btn-warning, .btn-outline-warning):where(:not(.afx-on-dark *, .afx-sheet *, .mp-card *)) {
+  background: rgba(255,159,10,0.18) !important;
+  border: 1px solid rgba(194,106,0,0.50) !important;
+  color: #874600 !important;
+}
+html[data-lg-theme="light"] :where(.btn-warning, .btn-outline-warning):hover:not(.afx-on-dark *, .afx-sheet *, .mp-card *, .afx-signpad *, .pos-top-actions *) {
+  background: rgba(255,159,10,0.32) !important;
+  border-color: rgba(194,106,0,0.75) !important;
+  color: #6b3700 !important;
+}
+html[data-lg-theme="light"] :where(.btn-info, .btn-outline-info):where(:not(.afx-on-dark *, .afx-sheet *, .mp-card *)) {
+  background: rgba(10,132,255,0.12) !important;
+  border: 1px solid rgba(10,110,220,0.45) !important;
+  color: #0055b3 !important;
+}
+html[data-lg-theme="light"] :where(.btn-info, .btn-outline-info):hover:not(.afx-on-dark *, .afx-sheet *, .mp-card *, .afx-signpad *, .pos-top-actions *) {
+  background: rgba(10,132,255,0.22) !important;
+  border-color: rgba(10,110,220,0.70) !important;
+  color: #00418a !important;
+}
+html[data-lg-theme="light"] :where(.btn-danger, .btn-outline-danger):where(:not(.afx-on-dark *, .afx-sheet *, .mp-card *)) {
+  background: rgba(255,55,95,0.12) !important;
+  border: 1px solid rgba(200,20,55,0.42) !important;
+  color: #b0142e !important;
+}
+html[data-lg-theme="light"] :where(.btn-danger, .btn-outline-danger):hover:not(.afx-on-dark *, .afx-sheet *, .mp-card *, .afx-signpad *, .pos-top-actions *) {
+  background: rgba(255,55,95,0.22) !important;
+  border-color: rgba(200,20,55,0.68) !important;
+  color: #8c0f24 !important;
+}
+/* tlačítka obarvená utilitou (ikony v řádcích tabulek, „odebrat“…) */
+html[data-lg-theme="light"] .btn.text-success:not(.afx-on-dark *, .afx-sheet *, .mp-card *) { color: #136a2d !important; }
+html[data-lg-theme="light"] .btn.text-warning:not(.afx-on-dark *, .afx-sheet *, .mp-card *) { color: #874600 !important; }
+html[data-lg-theme="light"] .btn.text-info:not(.afx-on-dark *, .afx-sheet *, .mp-card *),
+html[data-lg-theme="light"] .btn.text-primary:not(.afx-on-dark *, .afx-sheet *, .mp-card *) { color: #0055b3 !important; }
+html[data-lg-theme="light"] .btn.text-danger:not(.afx-on-dark *, .afx-sheet *, .mp-card *)  { color: #b0142e !important; }
+/* …a ikony obarvené utilitou uvnitř tlačítka (akce v řádcích skladu, umístění…) */
+html[data-lg-theme="light"] .btn:not(.afx-on-dark *, .afx-sheet *, .mp-card *) > .text-success { color: #136a2d !important; }
+html[data-lg-theme="light"] .btn:not(.afx-on-dark *, .afx-sheet *, .mp-card *) > .text-warning { color: #874600 !important; }
+html[data-lg-theme="light"] .btn:not(.afx-on-dark *, .afx-sheet *, .mp-card *) > .text-info,
+html[data-lg-theme="light"] .btn:not(.afx-on-dark *, .afx-sheet *, .mp-card *) > .text-primary { color: #0055b3 !important; }
+html[data-lg-theme="light"] .btn:not(.afx-on-dark *, .afx-sheet *, .mp-card *) > .text-danger  { color: #b0142e !important; }
+/* mazací křížek položený přes fotku / video: plná červená, čitelná na světlé i tmavé fotce */
+html[data-lg-theme="light"] .btn-danger.position-absolute,
+html[data-lg-theme="light"] .btn-danger.position-absolute:hover {
+  background: #d11a3a !important;
+  border-color: rgba(255,255,255,0.65) !important;
+  color: #fff !important;
+}
+html[data-lg-theme="light"] .btn-danger.position-absolute:hover { background: #b0142e !important; }
+/* tlačítko s vlastní barevnou plochou (style="background:…") a bílým textem */
+html[data-lg-theme="light"] .btn.text-white[style*="background"] { color: #fff !important; }
+
+/* ── světlý vzhled: záhlaví a patička oken ───────────────────────────────
+   v2 je ztmavuje černou 15–30 % — na bílém okně z toho byl šedý pruh,
+   ve kterém tlačítka zapadla. Světlý pruh s jemnou linkou. */
+html[data-lg-theme="light"] .modal-header,
+html[data-lg-theme="light"] .modal-content.glass-card .modal-header {
+  background: rgba(0,0,0,0.035) !important;
+  background-color: rgba(0,0,0,0.035) !important;
+  border-bottom: 1px solid rgba(0,0,0,0.08) !important;
+}
+html[data-lg-theme="light"] .modal-footer,
+html[data-lg-theme="light"] .modal-content.glass-card .modal-footer {
+  background: rgba(0,0,0,0.025) !important;
+  border-top: 1px solid rgba(0,0,0,0.08) !important;
+}
+/* vnořené „tmavé“ karty v oknech (bg-dark bg-opacity-25 apod.) — na bílém okně
+   z nich byl šedý blok; ve světlém vzhledu jen jemně odlišená plocha */
+html[data-lg-theme="light"] .modal .bg-dark[class*="bg-opacity-"],
+html[data-lg-theme="light"] .collapse .card.border-secondary.bg-dark.bg-opacity-25,
+html[data-lg-theme="light"] .modal .crm-wizard-step .collapse .card {
+  background: rgba(0,0,0,0.035) !important;
+  border-color: rgba(0,0,0,0.10) !important;
+}
+
+/* ── světlý vzhled: ikony v záhlaví oken ─────────────────────────────────
+   Zářivá barevná ikona v nadpisu okna měla na světlém pruhu 1,5–2,4 : 1. */
+html[data-lg-theme="light"] .modal-header:not(.afx-on-dark *) :is(.text-info, .text-primary) { color: #0055b3 !important; }
+html[data-lg-theme="light"] .modal-header:not(.afx-on-dark *) .text-success { color: #136a2d !important; }
+html[data-lg-theme="light"] .modal-header:not(.afx-on-dark *) .text-warning { color: #874600 !important; }
+html[data-lg-theme="light"] .modal-header:not(.afx-on-dark *) .text-danger  { color: #b0142e !important; }
+
+/* ── světlý vzhled: přepínače (.btn-check) a aktivní tlačítko ve skupině ──
+   v2 dává zaškrtnutému štítku azurový gradient s bílým textem (1,89 : 1)
+   a při najetí ho světlé :hover pravidlo vybělí (bílá na bílé). Barevné
+   varianty zase vypadaly zaškrtnuté stejně jako nezaškrtnuté. Ve světlém
+   vzhledu je zvolená volba plná tmavá barva s bílým textem (≥ 4,5 : 1). */
+html[data-lg-theme="light"] .btn-check:checked + :is(.btn-outline-primary, .btn-outline-secondary, .btn-outline-light):not(.afx-on-dark *, .afx-sheet *, .mp-card *),
+html[data-lg-theme="light"] :is(.btn-outline-primary, .btn-outline-secondary, .btn-outline-light).active:not(.afx-on-dark *, .afx-sheet *, .mp-card *) {
+  background: linear-gradient(135deg, #0058bd 0%, #0a6fd6 100%) !important;
+  border-color: #0058bd !important;
+  color: #fff !important;
+  box-shadow: 0 2px 8px rgba(0,88,189,0.22) !important;
+}
+html[data-lg-theme="light"] .btn-check:checked + :is(.btn-outline-primary, .btn-outline-secondary, .btn-outline-light):hover:not(.afx-on-dark *, .afx-sheet *, .mp-card *),
+html[data-lg-theme="light"] :is(.btn-outline-primary, .btn-outline-secondary, .btn-outline-light).active:hover:not(.afx-on-dark *, .afx-sheet *, .mp-card *) {
+  background: linear-gradient(135deg, #004a9f 0%, #0a5fb8 100%) !important;
+  border-color: #004a9f !important;
+  color: #fff !important;
+}
+html[data-lg-theme="light"] .btn-check:checked + .btn-outline-success:not(.afx-on-dark *, .afx-sheet *, .mp-card *),
+html[data-lg-theme="light"] .btn-outline-success.active:not(.afx-on-dark *, .afx-sheet *, .mp-card *) {
+  background: #1a7f37 !important; border-color: #1a7f37 !important; color: #fff !important;
+}
+html[data-lg-theme="light"] .btn-check:checked + .btn-outline-warning:not(.afx-on-dark *, .afx-sheet *, .mp-card *),
+html[data-lg-theme="light"] .btn-outline-warning.active:not(.afx-on-dark *, .afx-sheet *, .mp-card *) {
+  background: #a35400 !important; border-color: #a35400 !important; color: #fff !important;
+}
+html[data-lg-theme="light"] .btn-check:checked + .btn-outline-info:not(.afx-on-dark *, .afx-sheet *, .mp-card *),
+html[data-lg-theme="light"] .btn-outline-info.active:not(.afx-on-dark *, .afx-sheet *, .mp-card *) {
+  background: #0055b3 !important; border-color: #0055b3 !important; color: #fff !important;
+}
+html[data-lg-theme="light"] .btn-check:checked + .btn-outline-danger:not(.afx-on-dark *, .afx-sheet *, .mp-card *),
+html[data-lg-theme="light"] .btn-outline-danger.active:not(.afx-on-dark *, .afx-sheet *, .mp-card *) {
+  background: #b0142e !important; border-color: #b0142e !important; color: #fff !important;
+}
+html[data-lg-theme="light"] .btn-check:checked + :is(.btn-outline-success, .btn-outline-warning, .btn-outline-info, .btn-outline-danger):hover:not(.afx-on-dark *, .afx-sheet *, .mp-card *),
+html[data-lg-theme="light"] :is(.btn-outline-success, .btn-outline-warning, .btn-outline-info, .btn-outline-danger).active:hover:not(.afx-on-dark *, .afx-sheet *, .mp-card *) {
+  filter: brightness(0.9);
+  color: #fff !important;
+}
+/* ikona uvnitř zvolené volby (např. „Klient z CRM“) jde s textem */
+html[data-lg-theme="light"] .btn-check:checked + .btn:not(.afx-on-dark *, .afx-sheet *, .mp-card *) > i { color: inherit !important; }
+
+/* ── světlý vzhled: tmavé ostrůvky (.afx-on-dark) ────────────────────────
+   Plocha, která zůstává tmavá i ve světlém vzhledu (studiové fotky modelů,
+   LCD karta platby v pokladně…). Uvnitř se vrací tmavé tokeny v2, takže
+   text, kolonky a tlačítka vypadají stejně jako v tmavém vzhledu. */
+html[data-lg-theme="light"] .afx-on-dark {
+  --s1: #0B0B0D; --s2: #131316; --s3: #1A1A1E; --s4: #232329;
+  --b1: rgba(255,255,255,0.06); --b2: rgba(255,255,255,0.10); --b3: rgba(255,255,255,0.16);
+  --fg1: #ffffff; --fg2: rgba(255,255,255,0.55); --fg3: rgba(255,255,255,0.55); /* QA 12/2026: 0,42 → 0,55 (≥ 4,5 : 1) */
+  --card-bg: rgba(18,18,22,0.95);
+  color: #fff;
+}
+html[data-lg-theme="light"] .afx-on-dark .text-white    { color: #fff !important; }
+html[data-lg-theme="light"] .afx-on-dark :is(.text-white-50, .text-muted, .form-text) { color: rgba(255,255,255,0.58) !important; } /* QA 12/2026: .text-muted tu bral --fg3 0,42 (4,0 : 1) */
+html[data-lg-theme="light"] .afx-on-dark .text-white-75 { color: rgba(255,255,255,0.75) !important; }
+html[data-lg-theme="light"] .afx-on-dark :is(.form-control, .form-select) {
+  background: rgba(255,255,255,0.06) !important;
+  border: 1px solid rgba(255,255,255,0.16) !important;
+  color: #fff !important;
+  box-shadow: none !important;
+}
+html[data-lg-theme="light"] .afx-on-dark :is(.form-control, .form-select, textarea)::placeholder { color: rgba(255,255,255,0.58) !important; } /* QA 12/2026: 0,45 → 0,58 (4,0 → 5,3 : 1) */
+html[data-lg-theme="light"] .afx-on-dark :is(.btn-outline-light, .btn-outline-secondary, .btn-light) {
+  background: rgba(255,255,255,0.05) !important;
+  border: 1px solid rgba(255,255,255,0.14) !important;
+  color: rgba(255,255,255,0.72) !important;
+  box-shadow: none !important;
+}
+html[data-lg-theme="light"] .afx-on-dark :is(.btn-outline-light, .btn-outline-secondary, .btn-light):hover {
+  background: rgba(255,255,255,0.10) !important;
+  color: #fff !important;
+}
+html[data-lg-theme="light"] .afx-on-dark :is(.btn-outline-light, .btn-outline-secondary, .btn-light).active {
+  background: rgba(255,255,255,0.16) !important;
+  border-color: rgba(255,255,255,0.32) !important;
+  color: #fff !important;
+}
+
 /* login stránka */
 html[data-lg-theme="light"] .login-headline,
 html[data-lg-theme="light"] .login-copy,
@@ -734,7 +939,7 @@ html[data-lg-theme="light"] .badge.bg-warning {
 }
 html[data-lg-theme="light"] .badge.bg-success {
   background: rgba(52,199,89,0.18) !important;
-  color: #1E7E38 !important;
+  color: #176b2e !important;   /* QA 12/2026: #1E7E38 = 4,43 : 1 → 5,7 : 1 */
 }
 html[data-lg-theme="light"] .badge.bg-danger {
   background: rgba(255,55,95,0.15) !important;
@@ -791,7 +996,7 @@ html[data-lg-theme="light"] .login-form .form-control {
   border-color: rgba(0,0,0,0.12) !important;
   color: #1d1d1f !important;
 }
-html[data-lg-theme="light"] .login-form .form-control::placeholder { color: rgba(0,0,0,0.38) !important; }
+html[data-lg-theme="light"] .login-form .form-control::placeholder { color: rgba(0,0,0,0.58) !important; } /* QA 12/2026: 0,38 → 0,58 (≥ 4,5 : 1) */
 html[data-lg-theme="light"] .login-form .form-control:focus { background: rgba(255,255,255,0.92) !important; }
 html[data-lg-theme="light"] .login-lang-switcher .btn-outline-light {
   color: #1d1d1f !important;
@@ -1001,11 +1206,15 @@ html[data-lg-theme="light"] .crm-wizard-step .mb-2 > .d-flex > i { color: #0A84F
 html[data-lg-theme="light"] .crm-kbd-hint { background: rgba(0,0,0,0.05) !important; }
 
 
-/* light: odkazy — cyan/fialová z v2 je na bílé nečitelná */
-html[data-lg-theme="light"] a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):not(.badge) {
+/* light: odkazy — cyan/fialová z v2 je na bílé nečitelná.
+   QA 12/2026: NE na tmavých ostrůvcích, které zůstávají tmavé i ve světlém vzhledu
+   (spodní lišta mobilu .afx-tabbar, menu .afx-sheet, .afx-on-dark, .mp-card) —
+   modrá #0A66CC tam měla 1,5–1,8 : 1. Výjimka je v :where() → specificita
+   pravidla se nemění (0,6,2), nic dalšího se nepřebije. */
+html[data-lg-theme="light"] a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):not(.badge):where(:not(.afx-tabbar *, .afx-sheet *, .afx-on-dark *, .mp-card *)) {
   color: #0A66CC !important;
 }
-html[data-lg-theme="light"] a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):not(.badge):hover {
+html[data-lg-theme="light"] a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):not(.badge):where(:not(.afx-tabbar *, .afx-sheet *, .afx-on-dark *, .mp-card *)):hover {
   color: #004999 !important;
 }
 /* light: alerty — v2 jim nechává tmavorežimové světlé texty */
@@ -1037,14 +1246,25 @@ html[data-lg-theme="light"] .crm-notifications-panel .text-white-75 { color: rgb
 html[data-lg-theme="light"] #crmNotificationsPanel .crm-notifications-empty .text-white-50,
 html[data-lg-theme="light"] #crmNotificationsPanel .crm-notifications-empty .text-white-75 { color: rgba(0,0,0,0.55) !important; }
 
-/* sheen decentnější na světlé */
-html[data-lg-theme="light"] .lg-sheen::after {
+/* sheen na světlé = SPECULAR HRANA (QA 12/2026).
+   Dřív bílá záře 0,55 přes celou plochu NAD obsahem vybělila vše pod kurzorem
+   (štítek „Firma“ 16,7 → 3,25 : 1, zaškrtnutý přepínač 6,2 → 2,4 : 1) a na
+   bílém skle jinak nebyla vidět. Teď světlo putuje za kurzorem jen po 2px
+   okraji skla (maska vyřízne vnitřek) — efekt je znát, ale nikdy neleží na
+   textu ani tlačítkách. Login panel má vlastní odlesk (výše), ten zůstává. */
+html[data-lg-theme="light"] .lg-sheen:not(.login-panel)::after {
+  box-sizing: border-box;
+  padding: 2px;
   background: radial-gradient(
-    380px circle at var(--lg-mx) var(--lg-my),
-    rgba(255,255,255,0.55),
-    rgba(255,255,255,0.15) 42%,
-    transparent 68%
+    260px circle at var(--lg-mx) var(--lg-my),
+    rgba(0,113,227,0.78),
+    rgba(0,113,227,0.22) 45%,
+    transparent 72%
   );
+  mix-blend-mode: normal;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+          mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
 
 /* Tisk: žádné sklo, žádné pozadí */
