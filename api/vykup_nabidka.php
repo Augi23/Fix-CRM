@@ -86,7 +86,10 @@ try {
     exit;
 }
 
-// Push až po odpovědi webu (jako u rezervací v4.7.2) — zákazník nečeká na Apple.
+// Odpověď webu hned; push a potvrzovací e-mail zákazníkovi až po ní (zákazník nečeká na Apple ani na SMTP).
+echo json_encode(['success' => true, 'message' => 'Created', 'id' => $id]);
+if (function_exists('fastcgi_finish_request')) { fastcgi_finish_request(); }
+
 try {
     require_once '../includes/notify_push.php';
     if (function_exists('crmPushVykupNabidka')) {
@@ -95,4 +98,6 @@ try {
     }
 } catch (Throwable $e) { /* push nikdy neshodí příjem nabídky */ }
 
-echo json_encode(['success' => true, 'message' => 'Created', 'id' => $id]);
+// potvrzení přijetí zákazníkovi (v jazyce webu, ze kterého poptávku poslal) — v4.7.11
+try { crmVykupNabidkaSendMail($pdo, $id, 'confirm'); }
+catch (Throwable $e) { error_log('vykup_nabidka confirm mail: ' . $e->getMessage()); }

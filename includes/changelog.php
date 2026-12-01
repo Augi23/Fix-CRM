@@ -11,6 +11,18 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.7.11',
+        'date' => '2026-12-01',
+        'time' => '20:30',
+        'title' => 'Cenové nabídky výkupu: potvrzovací e-mail zákazníkovi a e-mail při zamítnutí',
+        'items' => [
+            '<b>Zákazník dostane hned po odeslání poptávky výkupu potvrzovací e-mail</b> — „Děkujeme, poptávku výkupu jsme přijali“, se zařízením, stavem, orientační cenou (nebo „stanovíme individuálně“) a pobočkou a s upozorněním, že cena platí po prohlídce. E-mail odchází v jazyce webu, ze kterého poptávku poslal (čeština, angličtina, němčina, polština, ruština, ukrajinština, turečtina, arabština), až po odpovědi webu, takže zákazník na něj nečeká.',
+            '<b>Zamítnout…</b> u nabídky nejdřív rozbalí volbu „Poslat zákazníkovi e-mail“ (zaškrtnuto, když zákazník e-mail má) a pole na vlastní větu. Bez věty odejde zdvořilé „Výkup tohoto zařízení vám bohužel teď nabídnout nemůžeme“. U zákazníka z cizojazyčného webu CRM upozorní, v jakém jazyce e-mail odejde.',
+            '<b>Vyřízeno</b> nic neposílá — znamená, že jsme se se zákazníkem domluvili po telefonu.',
+            'U nabídky je vidět, kdy odešlo potvrzení a e-mail o zamítnutí; každé odeslání (i neúspěšné) se zapíše do historie. Stejný e-mail podruhé neodejde.',
+        ],
+    ],
+    [
         'version' => '4.7.10',
         'date' => '2026-12-02',
         'time' => '02:00',
