@@ -11,6 +11,16 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.7.6',
+        'date' => '2026-12-01',
+        'time' => '08:45',
+        'title' => 'Zakázka: čárový kód v pravém horním rohu, srovnaná pole cen v úpravě zakázky',
+        'items' => [
+            '<b>Čárový kód zakázky</b> je v detailu zakázky vpravo nahoře v hlavičce, vedle čísla zakázky a stavu. Dřív byl pod tlačítky Upravit / Smazat / Reklamace. Na telefonu je pod číslem zakázky.',
+            '<b>Úprava zakázky — ceny</b>: u zakázky přijaté jen na diagnostiku se pole „Konečná cena“ rozpadalo (nápověda se vklínila mezi kolonku a „Kč“, které pak viselo samo pod ní). Teď jsou Cena (orientační), Konečná cena a Další výdaje v jedné řadě, každé se svým „Kč“, a nápověda o diagnostice je pod nimi přes celou šířku.',
+        ],
+    ],
+    [
         'version' => '4.7.4',
         'date' => '2026-12-01',
         'time' => '14:00',

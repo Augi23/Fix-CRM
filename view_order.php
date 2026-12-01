@@ -261,6 +261,12 @@ $complaintPrefill = [
                         <?php endif; ?>
                     </div>
                 </div>
+                <!-- Čárový kód zakázky (Code128) v pravém horním rohu hlavičky (v4.7.5):
+                     X-9100 i mobil přes náš skener → otevře tuto zakázku -->
+                <div class="ord-barcode">
+                    <div id="orderBarcode"></div>
+                    <div class="ord-barcode-hint"><i class="fas fa-barcode me-1"></i><?php echo __('scan_to_open_order'); ?></div>
+                </div>
             </div>
 <style>
 /* Hlavička zakázky: velké číslo vlevo, akce + stav vpravo (v3.95.1) */
@@ -625,11 +631,6 @@ html[data-lg-theme="light"] .ord-head-sub span, html[data-lg-theme="light"] .ord
                             onclick='openComplaintForOrder(<?php echo json_encode($complaintPrefill, JSON_UNESCAPED_UNICODE | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP); ?>)'>
                         <i class="fas fa-rotate-left me-1"></i> <?php echo __('order_create_complaint_btn'); ?>
                     </button>
-                </div>
-                <!-- Čárový kód zakázky (Code128): X-9100 i mobil přes náš skener → otevře tuto zakázku -->
-                <div class="ord-barcode">
-                    <div id="orderBarcode"></div>
-                    <div class="ord-barcode-hint"><i class="fas fa-barcode me-1"></i><?php echo __('scan_to_open_order'); ?></div>
                 </div>
             </div>
         </div>
@@ -1087,10 +1088,12 @@ html[data-lg-theme="light"] .ord-head-sub span, html[data-lg-theme="light"] .ord
 .ord-top-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; }
 .ord-top-actions .btn { min-height: 44px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; font-size: 14.5px !important; padding: 8px 10px !important; }
 .ord-top-actions .btn i { margin-right: 6px !important; }
-.ord-barcode { margin-top: 12px; display: flex; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.08); }
-#orderBarcode { background: #fff; padding: 6px 8px; border-radius: 8px; line-height: 0; flex: 0 0 auto; }
+/* čárový kód v pravém horním rohu hlavičky zakázky: kód nahoře, popisek pod ním */
+.ord-barcode { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; flex: 0 0 auto; }
+#orderBarcode { background: #fff; padding: 6px 8px; border-radius: 8px; line-height: 0; }
 #orderBarcode svg { max-width: 190px; height: auto; }
-.ord-barcode-hint { font-size: 12px !important; color: rgba(255,255,255,.5); line-height: 1.35; }
+.ord-barcode-hint { font-size: 12px !important; color: rgba(255,255,255,.5); line-height: 1.35; white-space: nowrap; }
+@media (max-width: 575.98px) { .ord-barcode { margin-left: 0; align-items: flex-start; } }
 .ord-next-btn { min-height: 56px; font-size: 17px !important; font-weight: 700; }
 .ord-price { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 12px; }
 .ord-price span { font-size: 14px !important; color: rgba(255,255,255,.6); }
@@ -1151,7 +1154,7 @@ html[data-lg-theme="light"] #priceResolveModal .prm-err { background: #fdebeb; c
 html[data-lg-theme="light"] .ord-card-title, html[data-lg-theme="light"] .ord-price span, html[data-lg-theme="light"] .ord-pay-note,
 html[data-lg-theme="light"] .ord-barcode-hint, html[data-lg-theme="light"] .ord-doc-list small, html[data-lg-theme="light"] .ord-side .form-label { color: rgba(0,0,0,.55) !important; }
 html[data-lg-theme="light"] .ord-pay-state, html[data-lg-theme="light"] .ord-doc-list button { background: rgba(0,0,0,.03); border-color: rgba(0,0,0,.1); }
-html[data-lg-theme="light"] .ord-barcode, html[data-lg-theme="light"] .ord-sigs { border-color: rgba(0,0,0,.1); }
+html[data-lg-theme="light"] .ord-sigs { border-color: rgba(0,0,0,.1); }
 </style>
     </div>
 </div>
@@ -2422,7 +2425,6 @@ function deleteOrder(id) {
                             <label class="form-label"><?php echo __('price_final'); ?></label>
                             <div class="input-group">
                                 <input type="number" name="final_cost" class="form-control" step="1" value="<?php $v=$order['final_cost']; echo ($v===null||$v==='')?'':(int)round((float)$v); ?>"<?php echo crmOrderPricePending($order) ? ' disabled title="Cenu stanov tlačítkem Stanovit cenu v detailu zakázky"' : ''; ?>>
-                                <?php if (crmOrderPricePending($order)): ?><div class="form-text">Zakázka je přijatá jen na diagnostiku. Cenu stanov tlačítkem <b>Stanovit cenu</b> v detailu zakázky.</div><?php endif; ?>
                                 <span class="input-group-text"><?php echo get_setting('currency', 'Kč'); ?></span>
                             </div>
                         </div>
@@ -2433,6 +2435,11 @@ function deleteOrder(id) {
                                 <input type="number" name="extra_expenses" class="form-control" step="1" value="<?php $v=$order['extra_expenses']; echo ($v===null||$v==='')?'':(int)round((float)$v); ?>">
                                 <span class="input-group-text"><?php echo get_setting('currency', 'Kč'); ?></span>
                             </div>
+                        </div>
+                        <?php endif; ?>
+                        <?php if (crmOrderPricePending($order)): ?>
+                        <div class="col-12 mt-1">
+                            <div class="form-text"><i class="fas fa-stethoscope me-1"></i>Zakázka je přijatá jen na diagnostiku — cena (orientační) i konečná cena jsou zamčené. Cenu stanov tlačítkem <b>Stanovit cenu</b> v detailu zakázky.</div>
                         </div>
                         <?php endif; ?>
                     </div>
