@@ -1297,3 +1297,80 @@ html[data-lg-theme="light"] :is(.nav-pills, .nav-tabs) .nav-link i { opacity: 1 
 @media (min-width: 1081px) {
   html .crm-main-content { padding-left: max(24px, calc(44px * var(--afx-uz, 1))) !important; }
 }
+
+/* ============================================================
+   QA 12/2026 (kolo 5) — ŠIPKY ŘAZENÍ, ODZNAKY, KONTRAST, DOTYK
+   ============================================================ */
+/* 1) Šipka řazení (⇅ je znak textu → ≥ 4,5 : 1): opacity .65/.9 dělala
+   z šedého záhlaví 3,3 : 1 (tmavý) / 3,9 : 1 (světlý). Šipka bere plnou
+   barvu záhlaví (tmavý 6,2–9,1 : 1, světlý 4,8 : 1), aktivní sloupec modře. */
+th.ts-th .ts-arrow,
+th.ts-th:hover .ts-arrow, th.ts-th:focus-visible .ts-arrow,
+html[data-lg-theme="light"] th.ts-th .ts-arrow { opacity: 1; }
+
+/* 2) Světlý vzhled: gradientový text (.crm-grad-text — „Nová zakázka“ apod.)
+   azurový #00b0ff→#22e0d0 na světlém záhlaví = 2,2 → 1,6 : 1 → tmavě modrý
+   gradient (≥ 5 : 1 v pixelech obou konců), bez azurové záře. Tmavý vzhled
+   a tmavé ostrůvky beze změny. */
+html[data-lg-theme="light"] .crm-grad-text:not(.afx-on-dark *, .afx-sheet *, .mp-card *) {
+  background: linear-gradient(90deg, #0052b0 0%, #0064c8 100%) !important;
+  -webkit-background-clip: text !important; background-clip: text !important;
+  text-shadow: none;
+}
+
+/* 3) Světlý vzhled: skleněná tlačítka v Dokumentech (a.afx-glassbtn, styl
+   v dokumenty.php) dostávala modrou odkazů #0a66cc na azurovém skle = 4,2 : 1
+   → #0050a8 (5,9 : 1), najetí #003f86; tmavý stín písma na světlém pryč.
+   :not(#_) = vyšší specificita než pravidlo pro odkazy v liquid-glass.css. */
+html[data-lg-theme="light"] a.afx-glassbtn:not(#_) { color: #0050a8 !important; text-shadow: none; }
+html[data-lg-theme="light"] a.afx-glassbtn:not(#_):hover { color: #003f86 !important; }
+
+/* 4) Tmavý vzhled: odznak v AKTIVNÍ záložce (.nav-pills, např. počty ve
+   výkupních nabídkách) — oranžová #ffb03d na oranžovém nádechu přes světlejší
+   „palec“ záložky = 3,9–4,4 : 1 → tmavší podklad odznaku (≥ 7 : 1). */
+:where(html:not([data-lg-theme="light"])) .nav-link.active > .badge.bg-secondary:not(.text-dark) {
+  background: rgba(16, 10, 2, .55) !important;
+  background-color: rgba(16, 10, 2, .55) !important;
+}
+
+/* 5) Mobilní menu (.afx-sheet, tmavé v obou vzhledech): role pod jménem
+   („Admin“) 0,4 = 3,6–3,8 : 1 → 0,64 (≥ 6 : 1). */
+.afx-sheet .afx-sheet-user small { color: rgba(255,255,255,.64); }
+
+/* 6) Odznak (počítadlo) ve spodní liště: fix-crm-v2.css vnucuje všem <span>
+   18px !important → číslice 18 px v rámečku vysokém 13 px, s overflow:hidden
+   oříznutá (dy 4 px). Písmo 9 px, rámeček se přizpůsobí obsahu. Totéž platí
+   pro odznaky na dlaždicích menu (.afx-sheet-act). */
+@media (max-width: 1080px) {
+  .afx-tb .afx-badge {
+    font-size: 9px !important; line-height: 13px !important;
+    min-width: 15px; text-align: center; box-sizing: border-box;
+    overflow: visible; max-width: none;
+  }
+  .afx-sheet-act .afx-badge { font-size: 9.5px !important; line-height: 13px !important; }
+}
+
+/* 7) Dotykové cíle ≥ 40 px na telefonu (≤ 575,98 px) a na dotykových displejích
+   (pointer: coarse); počítač s myší beze změny.
+   • záložky (.nav-pills / .nav-tabs) 34 px → 40 px
+   • tlačítka .btn (mimo křížek a .btn-link) 32–38 px → 40 px výšky; v2 je
+     má inline-flex se středěním, obsah zůstává uprostřed; tlačítko jen
+     s ikonou (rozpis ‹ ›) 37 × 40 → 40 × 40
+   • odkazy na telefon / e-mail (16 px řádek) → klikací plocha 40 px přes
+     vnitřní okraj se záporným vnějším okrajem: rozvržení řádku se nemění
+     (nízká specificita — odkazy s vlastním stylem si ho nechávají) */
+@media (max-width: 575.98px), (pointer: coarse) {
+  .nav-item > .nav-link { min-height: 40px !important; }
+  .btn:where(:not(.btn-close, .btn-link)) { min-height: 40px !important; }   /* specificita 0,1,0: stránky s větší vlastní výškou (pokladna 56 px) vyhrávají */
+  /* šířka tlačítka jen s ikonou: min-width na .btn by flex položkám zrušil
+     automatické minimum (text „Odhlásit se“ by přetekl ze zúženého tlačítka)
+     → ikona v malém tlačítku má rámeček 14 px: 12 + 14 + 12 + okraje = 40 px */
+  .btn-sm > :is(i, .fa, .fas, .far, .fab):first-child { min-width: 14px; text-align: center; }
+  :where(a[href^="tel:"], a[href^="mailto:"]):not(.btn):where(:not(.orders-center-table *, .vo-detail *, #dsh *)) {   /* zakázky, detail zakázky a nástěnka mají vlastních 40 px — jinak se telefon a e-mail překrývaly / řádky rostly */
+    display: inline-block; padding-block: 12px; margin-block: -12px;
+  }
+}
+/* mobilní menu (tmavé v obou vzhledech): „Odhlásit se“ #ff5c7a na červeně tónovaném
+   tlačítku 4,2 : 1 → světlejší červená */
+.afx-sheet .btn-outline-danger { color: #ff8fa1 !important; }
+.afx-sheet .btn-outline-danger:hover { color: #fff !important; }

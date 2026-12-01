@@ -416,7 +416,7 @@ html[data-lg-theme="light"] .afx-prod-table .pt-loan-ico { color: #6d28d9 !impor
   #productCreateModal #pcMsg { flex: 1 0 100%; }
   #productCreateModal #pcMsg:empty { display: none; }
   #productCreateModal .modal-footer > .btn-secondary { flex: 0 0 auto; }
-  #productCreateModal #pcSavePrintBtn { flex: 1 1 0; min-width: 0; white-space: normal; line-height: 1.2; }
+  #productCreateModal #pcSavePrintBtn { flex: 1 1 0; min-width: 0; white-space: normal !important; line-height: 1.2; } /* v2 .btn má nowrap !important — na 360 px text přetékal o 4 px */
 }
 /* filtry seznamu: „Použít“ / „Zrušit“ měly na telefonu 32 px → dotykový cíl 40 px */
 @media (max-width: 575.98px), (pointer: coarse) {
@@ -526,7 +526,9 @@ html[data-lg-theme="light"] .afx-prod-table .pt-loan-ico { color: #6d28d9 !impor
     </div>
 </div>
 
-<div class="row g-4">
+<?php /* gx-0: jediný sloupec — vodorovný gutter (1.5rem = 27 px při 18px písmu) vystrkoval
+         řádek o 1,5 px za okraj obsahu na telefonu; čistý posun karty byl stejně nulový */ ?>
+<div class="row gx-0 gy-4">
     <div class="col-12">
         <div class="card shadow-sm border-0">
             <div class="card-body p-0">

@@ -11,6 +11,20 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.7.12',
+        'date' => '2026-12-02',
+        'time' => '10:30',
+        'title' => 'Čitelnost a dotyk: šipky řazení, záložky a tlačítka na telefonu, tabulka reklamací',
+        'items' => [
+            '<b>Šipky řazení ⇅</b> v záhlaví tabulek (zakázky, klienti, produkty, reklamace, přehledy) jsou výraznější v obou vzhledech.',
+            '<b>Telefon a tablet</b>: všechna tlačítka a záložky mají aspoň 40 px na výšku (dřív např. „Uložit“ v nastavení 36 px, „Aktualizovat“ v přehledech 32 px, záložky 34 px), odkazy na telefon a e-mail klienta mají větší klikací plochu, tlačítka volání na nástěnce na iPadu 40 × 40. Na počítači s myší se nic nemění.',
+            '<b>Spodní lišta na telefonu</b>: číslo v odznaku (počet zakázek) bylo oříznuté — teď je celé vidět. V menu je čitelná role pod jménem a červené „Odhlásit se“.',
+            'Drobnosti na telefonu: detail zakázky už nepřesahuje o 1–2 px do strany a text „Přidat a vytisknout štítek“ v okně naskladnění se vejde do tlačítka.',
+            '<b>Tabulka reklamací</b>: záhlaví („Původní zakázka / oprava“) se zalomí uvnitř sloupce; při zvětšení CRM se tabulka posouvá uvnitř rámečku, ne celá stránka.',
+            'Ve světlém vzhledu je čitelný nadpis okna „Nová zakázka“ (azurový přechod byl na světlém pruhu skoro neviditelný) a tlačítko „Doklady totožnosti“ v dokumentech; v tmavém počet v aktivní záložce nabídek výkupu.',
+        ],
+    ],
+    [
         'version' => '4.7.11',
         'date' => '2026-12-01',
         'time' => '20:30',

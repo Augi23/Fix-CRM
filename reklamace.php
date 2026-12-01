@@ -328,6 +328,15 @@ tr.complaint-row--new-client:hover { animation-play-state: paused; }
 .cmpl-table tr.cmpl-row:focus-visible { outline: 2px solid #0dcaf0; outline-offset: -2px; }
 .cmpl-table th, .cmpl-table td { padding: .45rem .4rem !important; overflow-wrap: anywhere; word-break: break-word; vertical-align: middle !important; }
 .cmpl-table thead th { font-size: .64rem !important; letter-spacing: .04em; white-space: normal !important; }
+/* Záhlaví se musí zalomit uvnitř buňky: globální `.table thead tr th { white-space: nowrap !important;
+   padding: 10px 16px !important }` (fix-crm-v2.css, specificita 0,1,3) přebíjelo řádky výše (0,1,2)
+   → „Původní zakázka / oprava" i šipka ⇅ přetékaly do sousedního sloupce (1024 px, 1440 px
+   @150/200 %, telefon) a 32 px vodorovného paddingu dusilo úzké sloupce. Lámat jen mezi slovy. */
+.cmpl-table.table thead tr th { white-space: normal !important; padding: .45rem .4rem !important;
+    overflow-wrap: break-word; word-break: normal; hyphens: manual; }
+/* šipka je <span> → globální `span { font-size: 18px !important }` z ní dělal 18px znak vedle
+   10px textu; v záhlaví reklamací jen o kousek větší než text (barvu řeší crm-shell.css) */
+.cmpl-table.table thead tr th.ts-th .ts-arrow { font-size: 1.2em !important; margin-left: 3px; }
 .cmpl-table tbody td { font-size: .76rem !important; line-height: 1.3 !important; }
 .cmpl-table td .small, .cmpl-table td.small, .cmpl-table td .text-white-50 { font-size: .72rem !important; }
 .cmpl-table .text-nowrap { white-space: normal !important; }
@@ -356,9 +365,14 @@ tr.complaint-row--new-client:hover { animation-play-state: paused; }
 .cmpl-table .cmpl-actions { padding-left: .15rem !important; padding-right: .15rem !important; }
 .cmpl-table .cmpl-actions .btn { display: block; width: 100%; padding: .12rem .2rem !important; font-size: .7rem !important; line-height: 1.3 !important; margin: 0 0 3px; min-height: 0 !important; }
 .cmpl-table .cmpl-actions .btn:last-child { margin-bottom: 0; }
-/* na široké obrazovce žádný vodorovný posuvník; pod 1100 px zůstává (mobil/tablet na výšku) */
-@media (min-width: 1100px) { .cmpl-table-wrap { overflow-x: visible; } }
+/* Pod 1000 px šířky tabulka posouvá vodorovně (mobil/tablet); na široké obrazovce se vejde celá
+   a posuvník se neukáže. Rozhoduje skutečná šířka obalu (container query), ne šířka okna:
+   s lupou CRM 150/200 % je okno pořád 1440 px, ale obal jen 870/634 px → sloupce měly
+   16–30 px a slova v záhlaví se lámala po písmenech. Obal proto zůstává overflow-x: auto
+   (dřív visible od 1100 px, což přetékání jen schovávalo). */
+.cmpl-table-wrap { container-type: inline-size; }
 @media (max-width: 1099px) { .cmpl-table { min-width: 1000px; } }
+@container (max-width: 1099px) { .cmpl-table { min-width: 1000px; } }
 </style>
 <script>
 /* Klik kamkoli do řádku otevře detail reklamace. Odkazy (zakázka, fotky, tisk), výběr stavu
