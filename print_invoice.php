@@ -89,6 +89,9 @@ $__afxPdf = !empty($GLOBALS['__afxInvoicePdf']);
         .header-table td { vertical-align: bottom; padding-bottom: 5px; }
         .doc-title { font-size: 22px; font-weight: bold; }
         .doc-number { font-size: 16px; font-weight: bold; }
+        .hdr-logo { width: 45%; }
+        .hdr-logo img { display: block; width: 195px; height: 30px; margin-bottom: 4px; }
+        .doc-syms { font-size: 10px; color: #333; margin-top: 6px; }
 
         .addresses-table { width: 100%; border-collapse: collapse; margin-bottom: 20px; border: 1px solid #000; }
         .addresses-table td { width: 50%; padding: 10px; vertical-align: top; border: 1px solid #000; }
@@ -156,9 +159,18 @@ $__afxPdf = !empty($GLOBALS['__afxInvoicePdf']);
 <?php endif; ?>
 
 <div class="page">
+    <?php
+    // Logo AppleFix (v4.8.1) — stejný soubor jako zakázkový list, účtenka a reklamační protokol;
+    // jako data-URI, aby fungovalo v PDF, v e-mailu i v klientském portálu.
+    $__invLogoFs = __DIR__ . '/assets/img/logo-black.png';
+    $__invLogo = is_file($__invLogoFs) ? 'data:image/png;base64,' . base64_encode((string)file_get_contents($__invLogoFs)) : '';
+    ?>
     <table class="header-table">
         <tr>
-            <td>
+            <td class="hdr-logo">
+                <?php if ($__invLogo !== ''): ?><img src="<?php echo $__invLogo; ?>" alt="AppleFix"><?php endif; ?>
+            </td>
+            <td class="text-right">
                 <?php /* „daňový doklad" smí vystavit jen plátce DPH — neplátce vystavuje prostou fakturu (v4.1.1) */ ?>
                 <div class="doc-title"><?php echo ($invoice['invoice_type'] == 'credit_note') ? _l('credit_note') : ($is_vat_payer ? _l('inv_tax_document_title') : _l('invoice_title')); ?></div>
                 <div class="doc-number"><?php echo _l('invoice_number'); ?>: <?php echo $invoice['invoice_number']; ?></div>
@@ -167,12 +179,12 @@ $__afxPdf = !empty($GLOBALS['__afxInvoicePdf']);
                         <strong><?php echo htmlspecialchars((string)$__parentInv['invoice_number']); ?></strong>
                         (<?php echo date('d.m.Y', strtotime((string)$__parentInv['date_issue'])); ?>)</div>
                 <?php endif; ?>
-            </td>
-            <td class="text-right">
-                <?php if ($invoice['variable_symbol']): ?>
-                    <div><strong><?php echo _l('variable_symbol'); ?>:</strong> <?php echo $invoice['variable_symbol']; ?></div>
-                <?php endif; ?>
-                <div><strong><?php echo _l('inv_constant_symbol'); ?>:</strong> 0308</div>
+                <div class="doc-syms">
+                    <?php if ($invoice['variable_symbol']): ?>
+                        <strong><?php echo _l('variable_symbol'); ?>:</strong> <?php echo $invoice['variable_symbol']; ?> &nbsp;·&nbsp;
+                    <?php endif; ?>
+                    <strong><?php echo _l('inv_constant_symbol'); ?>:</strong> 0308
+                </div>
             </td>
         </tr>
     </table>
@@ -428,7 +440,9 @@ $__afxPdf = !empty($GLOBALS['__afxInvoicePdf']);
 
     <div class="signatures">
         <div style="margin-top: 40px;">
-            <strong><?php echo _l('inv_issued_by'); ?>:</strong> <?php echo $_SESSION['full_name'] ?? 'Admin'; ?>
+            <strong><?php echo _l('inv_issued_by'); ?>:</strong> <?php
+                // Vystavil je vždy Tomáš Zahradník (Jan 1. 12. 2026) — ne ten, kdo zrovna klikl.
+                echo htmlspecialchars((string)get_setting('invoice_issued_by', 'Tomáš Zahradník')); ?>
         </div>
         <div class="signature-box">
             <div style="height: 60px;"></div>

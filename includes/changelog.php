@@ -15,6 +15,16 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.8.1',
+        'date' => '2026-12-01',
+        'time' => '19:14',
+        'title' => 'Faktura s logem AppleFix, vystavuje vždy Tomáš Zahradník',
+        'items' => [
+            '<b>Logo AppleFix</b> v hlavičce faktury a dobropisu — vlevo nahoře jako na zakázkovém listu a účtence; název dokladu a číslo vpravo, variabilní a konstantní symbol pod nimi na jednom řádku. Platí pro tisk, PDF v e-mailu i stažené PDF.',
+            '<b>„Vystavil“</b> je na každé faktuře <b>Tomáš Zahradník</b> — dřív tam bylo jméno toho, kdo fakturu zrovna otevřel nebo odeslal.',
+        ],
+    ],
+    [
         'version' => '4.8.0',
         'date' => '2026-12-01',
         'time' => '19:05',
