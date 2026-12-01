@@ -177,12 +177,14 @@ $cbCanEdit = crmCanManageInvoices();   // počáteční zůstatek a storna = jen
 /* ══ POKLADNA v2 (3.95.0) — prodej nahoře ve 3 krocích, kniha a pohyby dole v záložkách ══
    Dotykové cíle min. 44 px, jeden sloupec na telefonu, košík vpravo „přilepený" na PC. */
 .pos-app { --pos-card: rgba(20,22,28,.94) !important; --pos-card2: rgba(255,255,255,.035); --pos-line: rgba(255,255,255,.08) !important;
-  --pos-fg: #fff !important; --pos-fg2: rgba(255,255,255,.64); --pos-fg3: rgba(255,255,255,.42); --pos-soft: rgba(255,255,255,.055) !important;
+  --pos-fg: #fff !important; --pos-fg2: rgba(255,255,255,.64); --pos-fg3: rgba(255,255,255,.54); /* fg3 .42 = 3,9–4,1 : 1 (popisky dlaždic, Vysypat, platby) */ --pos-soft: rgba(255,255,255,.055) !important;
   --pos-accent: #0A84FF !important; --pos-ok: #30D158 !important; --pos-warn: #FF9F0A !important; --pos-bad: #FF453A !important; --pos-vio: #BF5AF2 !important; }
 html[data-lg-theme="light"] .pos-app { --pos-card: #ffffff !important; --pos-card2: rgba(0,0,0,.025); --pos-line: rgba(0,0,0,.09) !important;
   --pos-fg: #111 !important; --pos-fg2: rgba(0,0,0,.70); --pos-fg3: rgba(0,0,0,.60); /* fg3 .45 = 3,2–3,35 : 1 (popisky, Vysypat, platby) */ --pos-soft: rgba(0,0,0,.045) !important;
-  --pos-ok: #1f9d45 !important; --pos-warn: #c26a00 !important; --pos-bad: #d70015 !important; --pos-vio: #8e3fc0 !important; }
-.pos-app { color: var(--pos-fg) !important; }
+  /* stavové barvy ve světlém: dřív #1f9d45 / #c26a00 / #d70015 → „V kase hotově" 2,9 : 1 na zeleném podkladu.
+     Teď tytéž odstíny jako globální utility světlého vzhledu (≥ 5,3 : 1 i na tónovaných podkladech). */
+  --pos-ok: #136a2d !important; --pos-warn: #874600 !important; --pos-bad: #b0142e !important; --pos-vio: #8e3fc0 !important; }
+.pos-app { color: var(--pos-fg) !important; container: posapp / inline-size; }
 /* CRM má globálně span/small/label/.btn/.form-control na 18 px (!important) — kasa si drží vlastní stupnici */
 .pos-app .small, .pos-app .form-label, .pos-cust label { font-size: 13px !important; }
 .pos-app .badge { font-size: 11.5px !important; }
@@ -202,7 +204,7 @@ html[data-lg-theme="light"] .pos-app { --pos-card: #ffffff !important; --pos-car
 .pos-top { display: flex !important; align-items: center !important; gap: 14px 22px !important; flex-wrap: wrap !important; margin-bottom: 16px !important; }
 .pos-top-title { display: flex !important; align-items: center !important; gap: 12px !important; min-width: 0 !important; }
 .pos-top-ico { width: 44px !important; height: 44px !important; border-radius: 13px !important; display: grid !important; place-items: center !important; font-size: 19px !important;
-  color: #fff !important; background: linear-gradient(135deg, #0A84FF, #5AC8FA) !important; flex: 0 0 auto !important; }
+  color: #fff !important; background: linear-gradient(135deg, #0062cc, #0a84ff) !important; flex: 0 0 auto !important; }   /* dřív #0A84FF→#5AC8FA = bílá ikona 1,9 : 1 */
 .pos-top h2 { font-size: 24px !important; font-weight: 700 !important; margin: 0 !important; letter-spacing: -.02em !important; line-height: 1.1 !important; }
 .pos-shift { font-size: 13px !important; color: var(--pos-fg2) !important; margin-top: 2px !important; display: flex !important; align-items: center !important; gap: 6px !important; }
 .pos-shift .dot { width: 8px !important; height: 8px !important; border-radius: 50% !important; background: var(--pos-ok) !important; box-shadow: 0 0 0 3px rgba(48,209,88,.2) !important; }
@@ -230,14 +232,14 @@ html[data-lg-theme="light"] .pos-top-actions .btn-warning { color: #3d2400 !impo
 
 /* ── prodejní plocha ── */
 .pos-grid { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(360px, 460px) !important; grid-template-rows: auto 1fr !important; gap: 18px !important; align-items: start !important; }
-.pos-col-add { grid-column: 1 !important; grid-row: 1 !important; min-width: 0 !important; }
+.pos-col-add { grid-column: 1 !important; grid-row: 1 !important; min-width: 0 !important; container: posadd / inline-size; }
 .pos-col-lower { grid-column: 1 !important; grid-row: 2 !important; min-width: 0 !important; }
 .pos-col-cart { grid-column: 2 !important; grid-row: 1 / span 2 !important; position: sticky !important; top: calc(var(--topbar-h, 52px) + 12px) !important;
   max-height: calc(100vh - var(--topbar-h, 52px) - 24px) !important; overflow-y: auto !important; overscroll-behavior: contain !important; border-radius: 18px !important; }
 .pos-col-cart::-webkit-scrollbar { width: 6px; } .pos-col-cart::-webkit-scrollbar-thumb { background: rgba(127,127,127,.35); border-radius: 3px; }
 .pos-step { display: flex !important; align-items: center !important; gap: 10px !important; font-size: 17px !important; font-weight: 700 !important; margin-bottom: 12px !important; }
 .pos-step-n { width: 26px !important; height: 26px !important; border-radius: 50% !important; display: grid !important; place-items: center !important; font-size: 13.5px !important; font-weight: 800 !important;
-  background: var(--pos-accent) !important; color: #fff !important; flex: 0 0 auto !important; }
+  background: #0062cc !important; color: #fff !important; flex: 0 0 auto !important; }   /* dřív #0A84FF = bílá 3,65 : 1 → 5,8 : 1 */
 .pos-step .muted { font-weight: 500 !important; font-size: 13px !important; color: var(--pos-fg3) !important; }
 
 .pos-search-wrap { position: relative !important; }
@@ -271,11 +273,12 @@ html[data-lg-theme="light"] .pos-type.expense { color: #a35400 !important; }
 .pos-tiles-label { font-size: 12px !important; text-transform: uppercase !important; letter-spacing: .06em !important; font-weight: 700 !important; color: var(--pos-fg3) !important; margin: 18px 2px 8px !important; }
 .pos-tiles { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 8px !important; }
 .pos-tile { display: flex !important; flex-direction: column !important; align-items: flex-start !important; gap: 3px !important; text-align: left !important; padding: 12px 13px !important; min-height: 76px !important;
+  min-width: 0 !important; max-width: 100% !important; overflow-wrap: break-word !important; hyphens: auto !important;
   border-radius: 14px !important; border: 1px solid var(--pos-line) !important; background: var(--pos-card2) !important; color: var(--pos-fg) !important; cursor: pointer !important;
   transition: background .14s, border-color .14s !important; font-family: inherit !important; }
 .pos-tile i { font-size: 18px !important; margin-bottom: 3px !important; }
-.pos-tile b { font-size: 14px !important; font-weight: 700 !important; line-height: 1.2 !important; }
-.pos-tile small { font-size: 11.5px !important; color: var(--pos-fg3) !important; line-height: 1.25 !important; }
+.pos-tile b { font-size: 14px !important; font-weight: 700 !important; line-height: 1.2 !important; max-width: 100% !important; }
+.pos-tile small { font-size: 11.5px !important; color: var(--pos-fg3) !important; line-height: 1.25 !important; max-width: 100% !important; }
 .pos-tile:hover { background: var(--pos-soft) !important; }
 .pos-tile.t-manual i { color: #ffc46b !important; } .pos-tile.t-eshop i { color: #6fe08d !important; }
 .pos-tile.t-vykup i { color: #ff8f88 !important; } .pos-tile.t-expense i { color: #ffb84d !important; }
@@ -292,7 +295,8 @@ html[data-lg-theme="light"] .pos-tile.t-vykup i { color: #c4162f !important; } h
 .pos-cart-head { display: flex !important; align-items: center !important; gap: 10px !important; margin-bottom: 6px !important; }
 .pos-cart-head .pos-step { margin-bottom: 0 !important; }
 .pos-count { font-size: 12px !important; font-weight: 700 !important; padding: 2px 8px !important; border-radius: 99px !important; background: var(--pos-soft) !important; color: var(--pos-fg2) !important; }
-.pos-clear { margin-left: auto !important; background: none !important; border: 0 !important; color: var(--pos-fg3) !important; font-size: 13px !important; padding: 6px 8px !important; border-radius: 8px !important; cursor: pointer !important; }
+.pos-clear { margin-left: auto !important; background: none !important; border: 0 !important; color: var(--pos-fg3) !important; font-size: 13px !important; padding: 6px 10px !important; border-radius: 10px !important; cursor: pointer !important;
+  min-height: 40px !important; min-width: 40px !important; display: inline-flex; align-items: center !important; }   /* dotykový cíl ≥ 40 px (dřív 32); display BEZ !important — JS tlačítko skrývá inline display:none */
 .pos-clear:hover { color: var(--pos-bad) !important; background: rgba(255,69,58,.08) !important; }
 .pos-eshop-bar { display: none !important; align-items: center !important; gap: 10px !important; flex-wrap: wrap !important; margin: 8px 0 !important; padding: 10px 12px !important;
   border-radius: 12px !important; background: rgba(48,209,88,.12) !important; border: 1px solid rgba(48,209,88,.35) !important; font-size: 13.5px !important; }
@@ -305,7 +309,7 @@ html[data-lg-theme="light"] .pos-eshop-bar b { color: #1e7e38 !important; }
 .pos-line:first-child { border-top: 0 !important; }
 .pos-item-name { font-size: 15.5px !important; font-weight: 600 !important; line-height: 1.25 !important; word-break: break-word !important; }
 .pos-item-code { font-size: 12px !important; color: var(--pos-fg3) !important; margin-top: 2px !important; }
-.pos-remove { width: 36px !important; height: 36px !important; border: 0 !important; border-radius: 10px !important; background: none !important; color: var(--pos-fg3) !important; font-size: 16px !important; cursor: pointer !important; }
+.pos-remove { width: 40px !important; height: 40px !important; border: 0 !important; border-radius: 10px !important; background: none !important; color: var(--pos-fg3) !important; font-size: 16px !important; cursor: pointer !important; }
 .pos-remove:hover { background: rgba(255,69,58,.12) !important; color: var(--pos-bad) !important; }
 .pl-ctrl { grid-column: 1 / -1 !important; display: flex !important; align-items: center !important; gap: 10px !important; flex-wrap: wrap !important; }
 .pl-qty { display: inline-flex !important; align-items: center !important; border: 1px solid var(--pos-line) !important; border-radius: 12px !important; overflow: hidden !important; background: var(--pos-card2) !important; }
@@ -320,7 +324,7 @@ html[data-lg-theme="light"] .pos-eshop-bar b { color: #1e7e38 !important; }
 .pos-line-total { margin-left: auto !important; font-size: 18px !important; font-weight: 700 !important; white-space: nowrap !important; }
 .pos-line-total.neg { color: var(--pos-bad) !important; }
 .pos-empty { color: var(--pos-fg3) !important; text-align: center !important; padding: 26px 8px 22px !important; font-size: 15px !important; }
-.pos-empty i { display: block !important; font-size: 30px !important; margin-bottom: 10px !important; opacity: .55 !important; }
+.pos-empty i { display: block !important; font-size: 30px !important; margin-bottom: 10px !important; opacity: .8 !important; }   /* dřív .55 = 2,3–2,7 : 1 */
 .pos-empty small { display: block !important; margin-top: 3px !important; font-size: 12.5px !important; }
 
 .pos-sum { display: flex !important; justify-content: space-between !important; align-items: baseline !important; gap: 10px !important; padding: 14px 0 4px !important; margin-top: 6px !important; border-top: 1px solid var(--pos-line) !important; }
@@ -335,16 +339,24 @@ html[data-lg-theme="light"] .pos-eshop-bar b { color: #1e7e38 !important; }
 .pos-pay i { font-size: 21px !important; width: 26px !important; text-align: center !important; color: var(--pos-fg3) !important; }
 .pos-pay small { display: block !important; font-size: 11px !important; font-weight: 500 !important; color: var(--pos-fg3) !important; margin-top: 1px !important; }
 .pos-pay:hover { background: var(--pos-soft) !important; }
-.pos-pay.is-off { opacity: .55 !important; }
+/* vypnutá platba: dřív opacity .55 na celé tlačítko → popisek „zatím neaktivní“ 2,1–2,3 : 1.
+   Teď je „vypnutost" vidět na rámečku (čárkovaný, bez výplně) a ztlumené ikoně, popisek zůstává čitelný. */
+.pos-pay.is-off { opacity: 1 !important; background: transparent !important; box-shadow: none !important; border: 1px dashed var(--pos-line) !important; cursor: not-allowed !important; }
+.pos-pay.is-off:hover { background: transparent !important; }
+.pos-pay.is-off i { opacity: .75 !important; }   /* ikona ≥ 3 : 1 i ve vypnutém stavu */
+.pos-pay.is-off > span { color: var(--pos-fg3) !important; }
+.pos-pay.is-off small { color: var(--pos-fg2) !important; font-style: italic !important; }
 .pos-pay.sel-cash { background: rgba(48,209,88,.15) !important; box-shadow: inset 0 0 0 2px var(--pos-ok) !important; } .pos-pay.sel-cash i { color: var(--pos-ok) !important; }
 .pos-pay.sel-card { background: rgba(10,132,255,.15) !important; box-shadow: inset 0 0 0 2px var(--pos-accent) !important; } .pos-pay.sel-card i { color: var(--pos-accent) !important; }
 .pos-pay.sel-invoice { background: rgba(255,159,10,.14) !important; box-shadow: inset 0 0 0 2px var(--pos-warn) !important; } .pos-pay.sel-invoice i { color: var(--pos-warn) !important; }
 .pos-pay.sel-invoice_ico { background: rgba(191,90,242,.14) !important; box-shadow: inset 0 0 0 2px var(--pos-vio) !important; } .pos-pay.sel-invoice_ico i { color: var(--pos-vio) !important; }
+html[data-lg-theme="light"] .pos-pay.sel-card i { color: #0062cc !important; }   /* #0A84FF na modrém tónu jen ~3 : 1 */
 .pos-cust { margin-top: 12px !important; padding: 12px !important; border-radius: 14px !important; background: var(--pos-card2) !important; border: 1px solid var(--pos-line) !important; }
 .pos-finish { width: 100% !important; margin-top: 14px !important; padding: 18px !important; min-height: 64px !important; border: 0 !important; border-radius: 16px !important; font-size: 19px !important; font-weight: 800 !important;
-  color: #fff !important; background: linear-gradient(135deg, #0A84FF, #34AADC) !important; box-shadow: 0 10px 28px rgba(10,132,255,.32) !important;
+  color: #fff !important; background: linear-gradient(135deg, #0058bd, #0a6fd6) !important; box-shadow: 0 10px 28px rgba(0,88,189,.32) !important; /* dřív #0A84FF→#34AADC = bílá 3,1 : 1 */
   cursor: pointer !important; transition: filter .15s, transform .12s, opacity .15s !important; font-family: inherit !important; }
-.pos-finish:hover { filter: brightness(1.08) !important; }
+/* najetí: dřív brightness(1.08) → světlý konec #0b78e7 pod bílou 4,3 : 1. Teď naopak tmavší gradient (≥ 6,5 : 1). */
+.pos-finish:hover:not(:disabled) { filter: none !important; background: linear-gradient(135deg, #004ea8, #005bb8) !important; }
 .pos-finish:active { transform: scale(.985) !important; }
 .pos-finish:disabled { opacity: .38 !important; cursor: not-allowed !important; box-shadow: none !important; filter: grayscale(.4) !important; }
 .pos-finish-hint { text-align: center !important; font-size: 12.5px !important; color: var(--pos-fg3) !important; margin-top: 8px !important; min-height: 18px !important; }
@@ -369,11 +381,41 @@ html[data-lg-theme="light"] .pos-eshop-bar b { color: #1e7e38 !important; }
 .pos-feed-row .x { display: flex !important; gap: 6px !important; justify-content: flex-end !important; }
 .pos-feed-row .x .btn { min-width: 34px !important; min-height: 32px !important; }
 .pos-feed-row.storno { opacity: .5 !important; } .pos-feed-row.storno .a { text-decoration: line-through !important; }
+/* světlý vzhled: částky v pohybech nesou utility .text-* — zářivé odstíny (#3be8a8 = 1,58 : 1 na bílé) → tóny kasy */
+html[data-lg-theme="light"] .pos-feed-row .a.text-success { color: var(--pos-ok) !important; }
+html[data-lg-theme="light"] .pos-feed-row .a.text-warning { color: var(--pos-warn) !important; }
+html[data-lg-theme="light"] .pos-feed-row .a.text-danger  { color: var(--pos-bad) !important; }
+html[data-lg-theme="light"] .pos-feed-row .a.text-info    { color: #0a5a8a !important; }
+html[data-lg-theme="light"] .pos-feed-row .a.text-primary { color: #0055b3 !important; }
 .pos-feed-empty { color: var(--pos-fg3) !important; padding: 18px 4px !important; font-size: 14px !important; }
 
 /* ── mobil: spodní lišta s částkou → skok k platbě ── */
 .pos-mbar { display: none !important; }
 @media (max-width: 1199.98px) { .pos-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
+/* Lupa CRM (zoom na <html>, jen nad 1080 px) nemění media queries — při 150–200 % zůstávalo rozložení
+   „desktopové" a levý sloupec spadl na 157–194 px (texty dlaždic přetékaly přes sebe). Rozhoduje proto
+   skutečně dostupná šířka: container queries na .pos-app (sloupce) a .pos-col-add (dlaždice). */
+@container posadd (min-width: 700px) { .pos-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; } }
+@container posadd (max-width: 699.98px) {
+  .pos-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  /* formuláře Ruční položka / Výdaj: řádek „xl" by se do úzkého sloupce nevešel (useknuté „Cena za kus") → název na celý řádek */
+  .pos-panel .row > .col-xl { flex: 0 0 100% !important; width: 100% !important; max-width: 100% !important; }
+}
+@container posadd (max-width: 279.98px) { .pos-tiles { grid-template-columns: minmax(0, 1fr) !important; } }
+@container posapp (max-width: 1000px) {
+  .pos-grid { grid-template-columns: minmax(0, 1fr) minmax(320px, 40%) !important; }
+}
+@container posapp (max-width: 780px) {
+  .pos-grid { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: none !important; }
+  .pos-col-add, .pos-col-cart, .pos-col-lower { grid-column: 1 !important; grid-row: auto !important; }
+  .pos-col-cart { position: static !important; max-height: none !important; overflow: visible !important; }
+}
+/* dotykové ovládání (telefon, tablet): drobné akce aspoň 40 × 40 px */
+@media (max-width: 991.98px), (pointer: coarse) {
+  .pos-eshop-bar .drop { min-height: 40px !important; padding: 6px 12px !important; }
+  .pos-feed-row .x .btn { min-width: 40px !important; min-height: 40px !important; }
+  .pos-hit .add { width: 40px !important; height: 40px !important; }
+}
 @media (max-width: 1080px) and (min-width: 992px) {
   /* tablet na šířku: dole je tab bar CRM — košík ho nesmí podjet, ať je „Dokončit prodej" vždy vidět */
   .pos-col-cart { max-height: calc(100vh - var(--topbar-h, 52px) - 110px) !important; }
@@ -407,24 +449,36 @@ html[data-lg-theme="light"] .pos-eshop-bar b { color: #1e7e38 !important; }
 /* ── LCD displej platby hotově — font staré kalkulačky (DSEG7, sedmisegmentovky) ── */
 @font-face { font-family: 'DSEG7'; src: url('assets/fonts/DSEG7Classic-Bold.woff2') format('woff2'); font-display: block; }
 .lcd-overlay { position: fixed; inset: 0; z-index: 12500; display: none; align-items: center; justify-content: center;
+               overflow-y: auto; padding: 16px 0;   /* lupa 200 % / nízké okno: karta se dá odscrollovat, neořízne se */
                background: rgba(4,7,11,.72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .lcd-overlay.show { display: flex; }
-.lcd-card { width: min(460px, 94vw); background: #1C1C1E; border: 1px solid rgba(255,255,255,.1);
+.lcd-card { width: min(460px, 94vw); margin: auto; flex: 0 0 auto; background: #1C1C1E; border: 1px solid rgba(255,255,255,.1);
             border-radius: 18px; padding: 16px; box-shadow: 0 24px 80px rgba(0,0,0,.55); }
 .lcd-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;
             color: rgba(235,235,245,.6); font-weight: 600; }
-.lcd-x { background: none; border: 0; color: rgba(235,235,245,.6); font-size: 24px; line-height: 1; cursor: pointer; }
-.lcd-x:hover { color: #fff; }
+/* křížek: dotykový cíl 40×40 (dřív 26×27), vizuálně dál jen decentní „×" — plocha je vidět až při najetí */
+.lcd-x { background: none; border: 0; color: rgba(235,235,245,.6); font-size: 24px; line-height: 1; cursor: pointer;
+         width: 40px; height: 40px; margin: -8px -8px -8px 0; padding: 0; display: inline-grid; place-items: center; border-radius: 10px; flex: 0 0 auto; }
+.lcd-x:hover { color: #fff; background: rgba(255,255,255,.08); }
 .lcd-panel { background: #000000; border: 1px solid rgba(255,255,255,.08); border-radius: 12px;
              padding: 10px 16px; box-shadow: inset 0 2px 16px rgba(0,0,0,.85); }
 .lcd-row { display: flex; align-items: baseline; gap: 12px; padding: 10px 0; }
 .lcd-row + .lcd-row { border-top: 1px dashed rgba(255,255,255,.08); }
-.lcd-label { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: rgba(235,235,245,.6); white-space: nowrap; width: 74px; }
-.lcd-val { font-family: 'DSEG7', ui-monospace, Menlo, monospace; font-size: 32px; line-height: 1.15;
+/* !important u velikostí: fix-crm-v2.css vnucuje všem <span> 18 px (!important) — částka „K úhradě“
+   a „Vrátit“ pak byla menší než kolonka „Přijato“ (32 px) a popisky větší, než má LCD */
+.lcd-label { font-size: 11px !important; letter-spacing: .16em; text-transform: uppercase; color: rgba(235,235,245,.6); white-space: nowrap; width: 74px; }
+.lcd-val { font-family: 'DSEG7', ui-monospace, Menlo, monospace; font-size: 32px !important; line-height: 1.15 !important;
            text-align: right; flex: 1; min-width: 0; }
-.lcd-unit { font-size: 13px; color: rgba(235,235,245,.6); font-weight: 600; width: 24px; }
+.lcd-unit { font-size: 13px !important; color: rgba(235,235,245,.6); font-weight: 600; width: 24px; }
 .lcd-total { color: #ffffff; text-shadow: 0 0 12px rgba(255,255,255,.22); }
-.lcd-input { background: transparent; border: none; outline: none; padding: 0; caret-color: #EBEBF5; color: rgba(235,235,245,.3); }
+/* kolonka přijaté částky: dřív rgba(235,235,245,.3) = 2,25 : 1. Text sám je v prázdném stavu neviditelný
+   (po prvním číslu dostane .ok / .low), takže výchozí barva je plná a zástupná „0" má stejný tón jako popisky LCD (6,4 : 1). */
+.lcd-input { background: transparent; border: none; outline: none; padding: 0; caret-color: #EBEBF5; color: #EBEBF5; }
+/* Na telefonu globální pravidlo pro inputy (16 px, !important) srazilo kolonku na 16 px / 18 px výšky.
+   Písmo LCD zpět na 32 px a dotyková výška ≥ 44 px — řádek pořád vypadá jako LCD (průhledné pole bez rámečku). */
+.lcd-card .lcd-input { font-size: 32px !important; line-height: 1.15 !important; min-height: 44px !important; height: auto !important;
+  padding: 0 !important; margin: 0 !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; }
+.lcd-input::placeholder { color: rgba(235,235,245,.6); opacity: 1; }
 .lcd-input.ok  { color: #30D158; text-shadow: 0 0 14px rgba(48,209,88,.4); }
 .lcd-input.low { color: #FF453A; text-shadow: 0 0 14px rgba(255,69,58,.4); }
 .lcd-change { color: #FF9F0A; text-shadow: 0 0 14px rgba(255,159,10,.4); }
@@ -436,10 +490,16 @@ html[data-lg-theme="light"] .pos-eshop-bar b { color: #1e7e38 !important; }
                       border: 0; padding: 13px 18px; cursor: pointer; transition: filter .15s, transform .12s; }
 .lcd-actions button:hover { filter: brightness(1.12); }
 .lcd-actions button:active { transform: scale(.985); }
-#lcdSkip { background: #2C2C2E; color: #FFFFFF; }
-.lcd-actions .lcd-finish { flex: 1; width: auto; background: #30D158; color: #FFFFFF;
-                           box-shadow: none; font-size: 17px; padding: 13px 18px; border-radius: 12px; }
-.lcd-actions .lcd-finish:disabled { opacity: .4; }
+/* Dřív přebíjely globální .btn / .btn-outline-light (pilulka, jiná barva ve světlém a tmavém) a .pos-finish
+   (modrý gradient, bílá 3,13 : 1). LCD je v obou vzhledech tentýž tmavý ostrůvek → pevné hodnoty s !important. */
+.lcd-actions #lcdSkip, .lcd-actions .lcd-finish { font-size: 17px !important; font-weight: 600 !important; line-height: 1.25 !important; border-radius: 12px !important;
+                           padding: 13px 18px !important; min-height: 50px !important; margin: 0 !important; box-shadow: none !important; opacity: 1; }
+.lcd-actions #lcdSkip { background: #2C2C2E !important; color: #FFFFFF !important; border: 1px solid rgba(255,255,255,.14) !important; white-space: nowrap !important; flex: 0 0 auto; }
+.lcd-actions #lcdSkip:hover { background: #3A3A3C !important; color: #FFFFFF !important; filter: none !important; }
+/* zelená pro bílý text: #30D158 má s bílou jen 2 : 1 → #1A7F37 (5,1 : 1), najetí tmavší #17732F (5,9 : 1) */
+.lcd-actions .lcd-finish { flex: 1 1 auto; width: auto !important; background: #1A7F37 !important; color: #FFFFFF !important; border: 0 !important; }
+.lcd-actions .lcd-finish:hover:not(:disabled) { background: #17732F !important; filter: none !important; }
+.lcd-actions .lcd-finish:disabled { opacity: .4 !important; filter: none !important; }
 .pos-lock { position: fixed; inset: 0; z-index: 12000; display: none; align-items: flex-start; justify-content: center;
   /* overflow + margin:auto na kartě: karta vyšší než obrazovka (lupa 150–200 %, telefon) se dá odscrollovat,
      dřív se ořízla nahoře i dole a kolečko hýbalo jen stránkou pod overlayem (QA 4.1.2) */
@@ -1621,7 +1681,7 @@ document.addEventListener('DOMContentLoaded', function () {
             </div>
             <div class="lcd-row">
                 <span class="lcd-label">Přijato</span>
-                <input type="text" class="lcd-val lcd-input" id="posCashReceived" inputmode="numeric" autocomplete="off" maxlength="8">
+                <input type="text" class="lcd-val lcd-input" id="posCashReceived" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="0" aria-label="Přijatá hotovost v Kč">
                 <span class="lcd-unit">Kč</span>
             </div>
             <div class="lcd-row" id="lcdChangeRow" style="visibility:hidden;">
@@ -2112,10 +2172,25 @@ document.addEventListener('DOMContentLoaded', function () {
     var totalBeforeClear = 0;
 
     // ── platba ──
+    // zrušit výběr = odebrat jen sel-* (dřív className = 'pos-pay' smazal i is-off → vypnutá platba ožila)
+    function posPayClearSel() {
+        document.querySelectorAll('.pos-pay').forEach(function (b) {
+            b.classList.remove('sel-cash', 'sel-card', 'sel-invoice', 'sel-invoice_ico');
+        });
+    }
+    document.querySelectorAll('.pos-pay.is-off').forEach(function (b) { b.setAttribute('aria-disabled', 'true'); });
     document.querySelectorAll('.pos-pay').forEach(function (btn) {
         btn.addEventListener('click', function () {
+            // vypnutá platba (.is-off, dnes „Faktura IČO" bez identity OSVČ): jen vysvětlit, nic nevybírat.
+            // Dřív se zvolila (sel-invoice_ico, „Vyber odběratele faktury") a vypadala aktivně.
+            if (btn.classList.contains('is-off')) {
+                if (btn.dataset.pay === 'invoice_ico') {
+                    alert('Faktura IČO zatím není aktivní — vyplň a zapni identitu OSVČ v Účetnictví → Nastavení (blok „Druhá fakturační identita").');
+                }
+                return;
+            }
             payment = btn.dataset.pay;
-            document.querySelectorAll('.pos-pay').forEach(function (b) { b.className = 'pos-pay'; });
+            posPayClearSel();
             btn.classList.add('sel-' + payment);
             var isInvPay = payment === 'invoice' || payment === 'invoice_ico';
             $custWrap.style.display = isInvPay ? '' : 'none';
@@ -2123,10 +2198,6 @@ document.addEventListener('DOMContentLoaded', function () {
             // zamčený od ručního odběratele a obsluha nechápe proč)
             if (!isInvPay && typeof adhocReset === 'function') { adhocReset(); }
             updateAccWarn();
-            // „Faktura IČO" jde použít až po vyplnění a zapnutí identity OSVČ v Účetnictví
-            if (payment === 'invoice_ico' && !ICO_SUPPLIER_READY) {
-                alert('Faktura IČO zatím není aktivní — vyplň a zapni identitu OSVČ v Účetnictví → Nastavení (blok „Druhá fakturační identita").');
-            }
             // výdaj z kasy v košíku = jen hotově; tiché zašedlé tlačítko Dokončit je past
             if (payment !== 'cash' && cart.some(function (c) { return c.type === 'expense'; })) {
                 alert('V košíku je výdaj z kasy — ten jde jen hotově.');
@@ -2503,7 +2574,7 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('posDone').style.display = '';
             cart = []; payment = '';
             if (eshopOrderId > 0) { eshopBar(null); }   // objednávka je vyzvednutá a zaplacená
-            document.querySelectorAll('.pos-pay').forEach(function (b) { b.className = 'pos-pay'; });
+            posPayClearSel();
             $custWrap.style.display = 'none';
             $cashReceived.value = '';
             $('#posCustomer').val(null).trigger('change');

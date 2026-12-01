@@ -28,7 +28,7 @@ $asiPickClient = !(function_exists('crmIsAccountant') && crmIsAccountant());
           Peníze se tím <strong>nepočítají dvakrát</strong>, prodej v kase zůstane, jak je.
         </div>
 
-        <div class="btn-group w-100 mb-3" role="group"<?php echo $asiPickClient ? '' : ' style="display:none;"'; ?>>
+        <div class="btn-group w-100 mb-3 afx-asi-mode" role="group"<?php echo $asiPickClient ? '' : ' style="display:none;"'; ?>>
           <input type="radio" class="btn-check" name="asiMode" id="asiModeClient" value="client"<?php echo $asiPickClient ? ' checked' : ''; ?>>
           <label class="btn btn-outline-info" for="asiModeClient"><i class="fas fa-user me-1"></i> Klient z CRM</label>
           <input type="radio" class="btn-check" name="asiMode" id="asiModeManual" value="manual"<?php echo $asiPickClient ? '' : ' checked'; ?>>
@@ -36,29 +36,29 @@ $asiPickClient = !(function_exists('crmIsAccountant') && crmIsAccountant());
         </div>
 
         <div id="asiClientWrap" class="mb-3"<?php echo $asiPickClient ? '' : ' style="display:none;"'; ?>>
-          <label class="form-label small text-white-50">Odběratel</label>
+          <label class="form-label small">Odběratel</label>
           <select id="asiCustomer" class="form-select"><option value=""></option></select>
         </div>
 
         <div id="asiManualWrap" class="row g-2 mb-3"<?php echo $asiPickClient ? ' style="display:none;"' : ''; ?>>
           <div class="col-md-12">
-            <label class="form-label small text-white-50">Název / jméno odběratele <span class="text-danger">*</span></label>
+            <label class="form-label small">Název / jméno odběratele <span class="text-danger">*</span></label>
             <input type="text" id="asiName" class="form-control" placeholder="Firma s.r.o. nebo Jan Novák">
           </div>
           <div class="col-md-12">
-            <label class="form-label small text-white-50">Adresa</label>
+            <label class="form-label small">Adresa</label>
             <input type="text" id="asiAddress" class="form-control" placeholder="Ulice 1, 110 00 Praha 1">
           </div>
           <div class="col-md-4">
-            <label class="form-label small text-white-50">IČO</label>
+            <label class="form-label small">IČO</label>
             <input type="text" id="asiIco" class="form-control" inputmode="numeric">
           </div>
           <div class="col-md-4">
-            <label class="form-label small text-white-50">DIČ</label>
+            <label class="form-label small">DIČ</label>
             <input type="text" id="asiDic" class="form-control" placeholder="CZ…">
           </div>
           <div class="col-md-4">
-            <label class="form-label small text-white-50">E-mail</label>
+            <label class="form-label small">E-mail</label>
             <input type="email" id="asiEmail" class="form-control" placeholder="kam poslat fakturu">
           </div>
         </div>

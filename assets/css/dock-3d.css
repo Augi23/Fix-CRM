@@ -153,7 +153,8 @@
   z-index: 3;
   min-width: 20px; height: 20px; padding: 0 6px;
   border: 2px solid rgba(24,28,38,.92); border-radius: 999px;
-  background: #0a84ff;
+  background: #0062d6;   /* dřív #0a84ff = bílé číslo 3,6 : 1 */
+  color: #fff;
   /* !important: fix-crm-v2.css vnucuje všem <span> velké písmo s !important */
   font-family: "SF Pro Text", -apple-system, sans-serif;
   font-size: 10.5px !important; font-weight: 700; line-height: 16px !important;
@@ -161,8 +162,9 @@
   box-shadow: 0 2px 5px rgba(0,0,0,.35);
   transition: transform .22s cubic-bezier(.34,1.56,.64,1);
 }
-.afx-dock .afx-cell .afx-badge--warn { background: #ff9f0a; box-shadow: 0 2px 5px rgba(0,0,0,.35); }
-.afx-dock .afx-cell.act-green .afx-badge { background: #30d158; box-shadow: 0 2px 5px rgba(0,0,0,.35); }
+/* oranžové a zelené počítadlo: bílé číslo mělo ~2 : 1 → tmavé číslo na zářivé barvě */
+.afx-dock .afx-cell .afx-badge--warn { background: #ff9f0a; color: #2b1700; box-shadow: 0 2px 5px rgba(0,0,0,.35); }
+.afx-dock .afx-cell.act-green .afx-badge { background: #30d158; color: #00260f; box-shadow: 0 2px 5px rgba(0,0,0,.35); }
 .afx-dock .afx-cell:hover .afx-badge { transform: translate(3px, -7px); }
 
 /* ── oddělovač skupin ── */

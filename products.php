@@ -332,15 +332,46 @@ html[data-lg-theme="light"] .pc-preview-desc { color: rgba(16,22,34,.75); }
 .pc-comp-box .pc-comp-head span { font-size: inherit !important; }
 .pc-comp-box .pc-comp-empty { font-size: 13px !important; color: rgba(235,240,250,.6); }
 html[data-lg-theme="light"] .pc-mode-switch { background: rgba(16,22,34,.04); border-color: rgba(16,22,34,.12); }
-html[data-lg-theme="light"] .pc-mode-switch .pc-mode-label { color: rgba(16,22,34,.55); }
+html[data-lg-theme="light"] .pc-mode-switch .pc-mode-label { color: rgba(16,22,34,.72); } /* dřív .55 = 3,9 : 1 */
 html[data-lg-theme="light"] .pc-mode-switch .pc-mode-btn { color: rgba(16,22,34,.75); }
 html[data-lg-theme="light"] .pc-mode-switch .pc-mode-btn:hover { background: rgba(16,22,34,.06); color: #10161f; }
 html[data-lg-theme="light"] .pc-mode-switch .pc-mode-btn.active {
-  background: linear-gradient(180deg, #2f9bff, #0a7bf0); border-color: #0a7bf0; color: #fff;
+  background: linear-gradient(180deg, #0a6fd6, #0058bd); border-color: #0058bd; color: #fff; /* dřív #2f9bff→#0a7bf0 = 2,9 : 1 */
 }
 html[data-lg-theme="light"] .pc-comp-box { background: rgba(10,132,255,.05); border-color: rgba(10,132,255,.25); }
 html[data-lg-theme="light"] .pc-comp-box .pc-comp-head { color: #0a63c7; }
-html[data-lg-theme="light"] .pc-comp-box .pc-comp-empty { color: rgba(16,22,34,.6); }
+html[data-lg-theme="light"] .pc-comp-box .pc-comp-empty { color: rgba(16,22,34,.68); }
+/* Štítek PČR v naskladnění: barvy podle stavu (data-pcr nastavuje setBadge). Dřív inline
+   styl jen pro tmavý vzhled — ve světlém šedá #9aa3b2 na bílé = 2,5 : 1. */
+#pcPcrBadge { background: rgba(255,255,255,.06); color: #9aa3b2; }
+#pcPcrBadge[data-pcr="clean"] { background: rgba(26,140,86,.25); color: #6fe08d; }
+#pcPcrBadge[data-pcr="stolen"] { background: rgba(200,40,40,.3); color: #ff8080; }
+#pcPcrBadge[data-pcr="unknown"], #pcPcrBadge[data-pcr="error"] { background: rgba(150,120,30,.25); color: #ffd76b; }
+html[data-lg-theme="light"] #pcPcrBadge { background: rgba(16,22,34,.06); color: #4a5361; }
+html[data-lg-theme="light"] #pcPcrBadge[data-pcr="clean"] { background: rgba(36,160,74,.13); color: #14702f; }
+html[data-lg-theme="light"] #pcPcrBadge[data-pcr="stolen"] { background: rgba(224,69,58,.12); color: #b3261c; }
+html[data-lg-theme="light"] #pcPcrBadge[data-pcr="unknown"],
+html[data-lg-theme="light"] #pcPcrBadge[data-pcr="error"] { background: rgba(224,138,0,.14); color: #8a5200; }
+/* Výsledek k IMEI / z připojeného zařízení: tón podle data-tone, zvýraznění třídami pc-ii-*.
+   Dřív inline barvy pro tmavý vzhled (světlá zelená/žlutá na bílé 1,5–1,9 : 1). */
+#pcImeiInfo { color: rgba(255,255,255,.6); }
+#pcImeiInfo[data-tone="ok"], #pcImeiInfo .pc-ii-ok { color: #7ce39a; }
+#pcImeiInfo[data-tone="warn"], #pcImeiInfo .pc-ii-warn { color: #ffc46b; }
+#pcImeiInfo[data-tone="bad"], #pcImeiInfo .pc-ii-bad { color: #ff6b6b; }
+#pcImeiInfo .pc-ii-muted { color: rgba(235,240,250,.62); }
+html[data-lg-theme="light"] #pcImeiInfo { color: rgba(16,22,34,.68); }
+html[data-lg-theme="light"] #pcImeiInfo[data-tone="ok"], html[data-lg-theme="light"] #pcImeiInfo .pc-ii-ok { color: #14702f; }
+html[data-lg-theme="light"] #pcImeiInfo[data-tone="warn"], html[data-lg-theme="light"] #pcImeiInfo .pc-ii-warn { color: #8a5200; }
+html[data-lg-theme="light"] #pcImeiInfo[data-tone="bad"], html[data-lg-theme="light"] #pcImeiInfo .pc-ii-bad { color: #b3261c; }
+html[data-lg-theme="light"] #pcImeiInfo .pc-ii-muted { color: rgba(16,22,34,.62); }
+/* Dotyk / telefon: akční tlačítka v řádku tabulky byla 32 px široká a zavírací křížek
+   a malá tlačítka v okně naskladnění 32–34 px — cíl aspoň 40 × 40 px. */
+@media (pointer: coarse), (max-width: 575.98px) {
+  .afx-prod-table .afx-row-actions > .btn,
+  .afx-prod-table td.c-tight > .btn-sm { min-width: 40px !important; min-height: 40px !important; justify-content: center; }
+  #productCreateModal .btn-close { width: 40px; height: 40px; padding: 0; background-size: 14px; }
+  #productCreateModal .btn-sm { min-height: 40px !important; }
+}
 </style>
 <!-- Zapůjčeno / komisní prodej: kus fyzicky není u nás, ale ve skladu zůstává -->
 <div class="modal fade" id="productLoanModal" tabindex="-1">
@@ -852,7 +883,7 @@ html[data-lg-theme="light"] .pc-comp-box .pc-comp-empty { color: rgba(16,22,34,.
                                 </div>
                             </div>
                             <div class="col-md-4 align-items-end" id="pcPcrGroup" style="display:flex;">
-                                <div id="pcPcrBadge" class="w-100 text-center small fw-bold rounded py-2" style="background:rgba(255,255,255,.06);color:#9aa3b2;">PČR: nekontrolováno</div>
+                                <div id="pcPcrBadge" class="w-100 text-center small fw-bold rounded py-2" data-pcr="none">PČR: nekontrolováno</div>
                             </div>
                             <div class="col-12" id="pcAccessoryTextGroup" style="display:none;">
                                 <label class="form-label small">Vlastní text</label>
@@ -1820,17 +1851,19 @@ $(document).on('click', '.product-label-btn', function () {
     });
 
     // ── PČR badge (živý, orientační — server kontroluje znovu) ──
+    // Barvy štítku jsou v CSS (#pcPcrBadge[data-pcr]) — dřív natvrdo pro tmavý vzhled,
+    // takže ve světlém byl text 2,5 : 1 a zelená/žlutá skoro nečitelné.
     var badgeStyles = {
-        clean: ['rgba(26,140,86,.25)', '#6fe08d', 'PČR: V POŘÁDKU'],
-        stolen: ['rgba(200,40,40,.3)', '#ff8080', 'PČR: POZOR – ODCIZENO'],
-        unknown: ['rgba(150,120,30,.25)', '#ffd76b', 'PČR: NEOVĚŘENO'],
-        error: ['rgba(150,120,30,.25)', '#ffd76b', 'PČR: NEOVĚŘENO (chyba)'],
-        notimei: ['rgba(255,255,255,.06)', '#9aa3b2', 'PČR: není IMEI'],
-        none: ['rgba(255,255,255,.06)', '#9aa3b2', 'PČR: nekontrolováno'],
+        clean: 'PČR: V POŘÁDKU',
+        stolen: 'PČR: POZOR – ODCIZENO',
+        unknown: 'PČR: NEOVĚŘENO',
+        error: 'PČR: NEOVĚŘENO (chyba)',
+        notimei: 'PČR: není IMEI',
+        none: 'PČR: nekontrolováno',
     };
     function setBadge(status) {
-        var s = badgeStyles[status] || badgeStyles.none;
-        $badge.style.background = s[0]; $badge.style.color = s[1]; $badge.textContent = s[2];
+        var key = badgeStyles[status] ? status : 'none';
+        $badge.setAttribute('data-pcr', key); $badge.textContent = badgeStyles[key];
     }
     // formGen: generace formuláře — pozdní odpovědi (PČR, foto) z PŘEDCHOZÍHO kusu
     // nesmí zapsat do už vyčištěného/nového formuláře
@@ -1841,7 +1874,7 @@ $(document).on('click', '.product-label-btn', function () {
         var v = $serial.value.trim();
         if (ACCESSORY_MODE || COMPONENT_MODE) { return; }   // disk ani paměť IMEI nemají
         if (v.replace(/\D/g, '').length < 14) { setBadge(v ? 'notimei' : 'none'); return; }
-        $badge.textContent = 'PČR: kontroluji…';
+        $badge.setAttribute('data-pcr', 'none'); $badge.textContent = 'PČR: kontroluji…';
         var gen = formGen;
         var fd = new FormData();
         fd.append('imei', v); fd.append('csrf_token', CSRF);
@@ -1883,8 +1916,9 @@ $(document).on('click', '.product-label-btn', function () {
     function renderImeiInfo(html, tone) {
         if (!$imeiInfo) return;
         if (!html) { $imeiInfo.style.display = 'none'; $imeiInfo.innerHTML = ''; return; }
-        var col = tone === 'bad' ? '#ff6b6b' : (tone === 'warn' ? '#ffc46b' : (tone === 'ok' ? '#7ce39a' : 'rgba(255,255,255,.6)'));
-        $imeiInfo.style.color = col;
+        // barva podle tónu je v CSS (#pcImeiInfo[data-tone]) — pro světlý vzhled tmavší odstíny
+        $imeiInfo.setAttribute('data-tone', (tone === 'bad' || tone === 'warn' || tone === 'ok') ? tone : 'info');
+        $imeiInfo.style.color = '';
         $imeiInfo.innerHTML = html;
         $imeiInfo.style.display = '';
     }
@@ -1964,7 +1998,7 @@ $(document).on('click', '.product-label-btn', function () {
                     if (d && d.brand && pcFormUntouched() && manufacturerVal() !== d.brand
                         && pcSetSelect($manuf, $manufC, d.brand)) {
                         onManufacturer(); refreshPreview();
-                        note += ' <span style="color:#7ce39a;">Výrobce doplněn.</span>';
+                        note += ' <span class="pc-ii-ok">Výrobce doplněn.</span>';
                     }
                     renderImeiInfo('<i class="fas fa-circle-info me-1"></i>' + note, 'warn');
                     return;
@@ -1978,16 +2012,16 @@ $(document).on('click', '.product-label-btn', function () {
                 if (info.purchase_date) parts.push('koupeno ' + escapeHtmlSafe(info.purchase_date));
                 var warn = imeiWarnings(info);
                 var line = '<i class="fas fa-wand-magic-sparkles me-1"></i>' + parts.join(' · ');
-                if (res.filled.length) line += '<br><span style="color:#7ce39a;">Doplněno: ' + res.filled.join(', ') + '.</span>';
+                if (res.filled.length) line += '<br><span class="pc-ii-ok">Doplněno: ' + res.filled.join(', ') + '.</span>';
                 if (res.skipped.length) {
-                    line += '<br><span style="color:#ffc46b;">Katalog nezná ' + escapeHtmlSafe(res.skipped.join(', '))
+                    line += '<br><span class="pc-ii-warn">Katalog nezná ' + escapeHtmlSafe(res.skipped.join(', '))
                         + ' — vyber ručně (nebo přes „✏️ Vlastní…").</span>';
                 }
                 if (d.source === 'cache') {
-                    line += ' <span style="opacity:.6;">(zjištěno ' + escapeHtmlSafe(String(d.checked_at || '').slice(0, 16)) + ')</span>';
+                    line += ' <span class="pc-ii-muted">(zjištěno ' + escapeHtmlSafe(String(d.checked_at || '').slice(0, 16)) + ')</span>';
                 }
                 if (warn.length) {
-                    line += '<br><span style="color:#ff6b6b;"><i class="fas fa-triangle-exclamation me-1"></i>'
+                    line += '<br><span class="pc-ii-bad"><i class="fas fa-triangle-exclamation me-1"></i>'
                         + warn.join(' · ') + '</span>';
                 }
                 renderImeiInfo(line, warn.length ? 'bad' : 'ok');
@@ -2040,13 +2074,13 @@ $(document).on('click', '.product-label-btn', function () {
                     }
                     if (info.serial) parts.push('SN ' + escapeHtmlSafe(info.serial));
                     var line = '<i class="fab fa-apple me-1"></i>' + parts.join(' · ')
-                        + ' <span style="opacity:.6;">(' + escapeHtmlSafe(d.station || 'Mac') + ')</span>';
-                    if (res.filled.length) line += '<br><span style="color:#7ce39a;">Doplněno: ' + res.filled.join(', ') + '.</span>';
+                        + ' <span class="pc-ii-muted">(' + escapeHtmlSafe(d.station || 'Mac') + ')</span>';
+                    if (res.filled.length) line += '<br><span class="pc-ii-ok">Doplněno: ' + res.filled.join(', ') + '.</span>';
                     if (res.skipped.length) {
-                        line += '<br><span style="color:#ffc46b;">Katalog nezná ' + escapeHtmlSafe(res.skipped.join(', ')) + ' — vyber ručně.</span>';
+                        line += '<br><span class="pc-ii-warn">Katalog nezná ' + escapeHtmlSafe(res.skipped.join(', ')) + ' — vyber ručně.</span>';
                     }
                     if (info.activation && info.activation !== 'Activated') {
-                        line += '<br><span style="color:#ffc46b;">Stav aktivace: ' + escapeHtmlSafe(info.activation) + '</span>';
+                        line += '<br><span class="pc-ii-warn">Stav aktivace: ' + escapeHtmlSafe(info.activation) + '</span>';
                     }
                     renderImeiInfo(line, 'ok');
                     refreshPreview();

@@ -394,12 +394,12 @@ html[data-lg-theme="light"] .afx-search .form-control::placeholder { color: rgba
   .afx-tb.active, .afx-tb:hover { color: #fff; }
   .afx-tb .afx-badge {
     position: absolute; top: -2px; right: 6px;
-    background: #00a3ff; color: #fff; font-size: 9px; font-weight: 700;
+    background: #0062d6; color: #fff; font-size: 9px; font-weight: 700; /* dřív #00a3ff = 2,7 : 1 */
     border-radius: 999px; padding: 0 5px; line-height: 13px;
   }
   .afx-tb-plus {
     width: 52px; height: 52px; border-radius: 50%; border: none;
-    background: linear-gradient(135deg, #00b0ff, #0066e8);
+    background: linear-gradient(135deg, #0a84ff, #0058bd);   /* dřív #00b0ff→#0066e8: bílé „+" ~2,7 : 1 */
     display: flex; align-items: center; justify-content: center;
     color: #fff; margin-top: -24px; font-size: 20px;
     box-shadow: 0 8px 22px rgba(0,163,255,.5), inset 0 1px 1px rgba(255,255,255,.3);
@@ -934,8 +934,197 @@ html[data-lg-theme="dark"] .afx-signpad .btn-success { color: #fff !important; b
 
 /* ── Řazení tabulek klikem na záhlaví (assets/js/table-sort.js, v4.6.0) ── */
 th.ts-th { cursor: pointer; user-select: none; white-space: nowrap; }
-th.ts-th .ts-arrow { display: inline-block; margin-left: 4px; font-size: .78em; opacity: .35; transition: opacity .15s; vertical-align: baseline; }
-th.ts-th:hover .ts-arrow, th.ts-th:focus-visible .ts-arrow { opacity: .8; }
+th.ts-th .ts-arrow { display: inline-block; margin-left: 4px; font-size: .78em; opacity: .65; transition: opacity .15s; vertical-align: baseline; } /* .35 = šipka 1,6–2,2 : 1 */
+th.ts-th:hover .ts-arrow, th.ts-th:focus-visible .ts-arrow { opacity: .95; }
+html[data-lg-theme="light"] th.ts-th .ts-arrow { opacity: .9; }   /* šedé záhlaví na bílé: .65 = 2,5 : 1 */
 th.ts-th.ts-active { color: var(--fg1, #fff) !important; }
 th.ts-th.ts-active .ts-arrow { opacity: 1; color: var(--accent, #0a84ff); }
 th.ts-th:focus-visible { outline: 2px solid rgba(10,132,255,.6); outline-offset: -2px; border-radius: 6px; }
+
+/* ============================================================
+   QA 12/2026 — ČITELNÁ PRIMÁRNÍ TLAČÍTKA A ZVOLENÉ VOLBY
+   Bílý text na azurovém var(--grad) měl 1,66–1,89 : 1 (v obou vzhledech).
+   • TMAVÝ vzhled: azurový gradient (značka) zůstává, text i ikony jsou
+     tmavě námořnické (#00263d, při najetí #001b2b) → 6,4–9,3 : 1.
+   • SVĚTLÝ vzhled: tmavší modrý gradient #0058bd→#0a6fd6 s bílým textem
+     (4,9–7,0 : 1), při najetí tmavší — stejně jako zaškrtnuté přepínače
+     v liquid-glass.css. Tmavé ostrůvky (.afx-on-dark, .afx-sheet, .mp-card)
+     drží tmavou variantu.
+   Výjimky s vlastním stylem: .login-form .btn-primary, .crm-v2-cta-new-order
+   (+ .crm-v2-topbar), tlačítka s inline background. Disabled (.35) beze změny.
+   ============================================================ */
+:root {
+  --afx-on-grad: #00263d;
+  --afx-on-grad-hover: #001b2b;
+  --afx-deep-grad: linear-gradient(135deg, #0058bd 0%, #0a6fd6 100%);
+  --afx-deep-grad-hover: linear-gradient(135deg, #004a9f 0%, #0a5fb8 100%);
+}
+/* — tmavý vzhled (výchozí) — */
+.btn.btn-primary:not(.login-form *, .crm-v2-topbar *, .crm-v2-cta-new-order, [style*="background"]),
+.btn-check:checked + .btn.btn-outline-primary,
+.btn-check:checked + .btn.btn-outline-secondary,
+.pagination .page-item.active .page-link,
+.crm-wizard-footer .btn[data-wizard-next],
+.crm-wizard-footer .btn[data-wizard-submit],
+.afx-user .afx-avatar,
+.afx-sheet-user .afx-avatar,
+.crm-v2-avatar,
+.crm-queue-avatar {
+  color: var(--afx-on-grad) !important;
+}
+.btn.btn-primary:not(.login-form *, .crm-v2-topbar *, .crm-v2-cta-new-order, [style*="background"]) :is(i, .fa, .fas, .far, .fab, svg),
+.btn-check:checked + .btn:is(.btn-outline-primary, .btn-outline-secondary) :is(i, .fa, .fas, .far, .fab, svg),
+.crm-wizard-footer .btn:is([data-wizard-next], [data-wizard-submit]) :is(i, .fas, svg) {
+  color: inherit !important;
+}
+.btn.btn-primary:not(.login-form *, .crm-v2-topbar *, .crm-v2-cta-new-order, [style*="background"], :disabled, .disabled):hover,
+.btn-check:checked + .btn:is(.btn-outline-primary, .btn-outline-secondary):hover,
+.crm-wizard-footer .btn:is([data-wizard-next], [data-wizard-submit]):not(:disabled):hover {
+  background: var(--grad) !important;
+  background-image: var(--grad) !important;
+  color: var(--afx-on-grad-hover) !important;
+  opacity: 1 !important;
+  filter: brightness(1.06) saturate(1.05);
+}
+/* — světlý vzhled — */
+html[data-lg-theme="light"] .btn.btn-primary:not(.login-form *, .crm-v2-topbar *, .crm-v2-cta-new-order, [style*="background"], .afx-on-dark *, .afx-sheet *, .mp-card *),
+html[data-lg-theme="light"] .pagination .page-item.active .page-link:not(.afx-on-dark *, .afx-sheet *, .mp-card *),
+html[data-lg-theme="light"] .crm-wizard-footer .btn:is([data-wizard-next], [data-wizard-submit]):not(.afx-on-dark *),
+html[data-lg-theme="light"] .afx-user .afx-avatar {
+  background: var(--afx-deep-grad) !important;
+  background-image: var(--afx-deep-grad) !important;
+  border-color: #0058bd !important;
+  color: #fff !important;
+  box-shadow: 0 2px 10px rgba(0, 88, 189, .24) !important;
+}
+html[data-lg-theme="light"] .btn.btn-primary:not(.login-form *, .crm-v2-topbar *, .crm-v2-cta-new-order, [style*="background"], .afx-on-dark *, .afx-sheet *, .mp-card *, :disabled, .disabled):is(:hover, :focus-visible, :active),
+html[data-lg-theme="light"] .crm-wizard-footer .btn:is([data-wizard-next], [data-wizard-submit]):not(.afx-on-dark *, :disabled):is(:hover, :active) {
+  background: var(--afx-deep-grad-hover) !important;
+  background-image: var(--afx-deep-grad-hover) !important;
+  border-color: #004a9f !important;
+  color: #fff !important;
+  opacity: 1 !important;
+  filter: none !important;
+}
+
+/* — tmavý vzhled: zvolený BAREVNÝ přepínač / aktivní barevné tlačítko ve skupině
+   vypadal stejně jako nezvolený (v2 přebíjí stav !important). Plná zářivá barva
+   s tmavým textem (≥ 7 : 1). Světlý vzhled má vlastní pravidla v liquid-glass.css. — */
+.btn-check:checked + .btn-outline-info, .btn-outline-info.active { background: #5fd2ff !important; border-color: #5fd2ff !important; color: #00263d !important; }
+.btn-check:checked + .btn-outline-success, .btn-outline-success.active { background: #3be8a8 !important; border-color: #3be8a8 !important; color: #00281a !important; }
+.btn-check:checked + .btn-outline-warning, .btn-outline-warning.active { background: #ffb03d !important; border-color: #ffb03d !important; color: #2b1700 !important; }
+.btn-check:checked + .btn-outline-danger, .btn-outline-danger.active { background: #ff5c7a !important; border-color: #ff5c7a !important; color: #2b0008 !important; }
+/* aktivní modré / šedé tlačítko ve skupině = stejně jako zaškrtnutý přepínač (azurový gradient + tmavý text) */
+.btn:is(.btn-outline-primary, .btn-outline-secondary).active:not(.afx-sheet *) { background: var(--grad) !important; border-color: transparent !important; color: #00263d !important; }
+.btn-check:checked + .btn:is(.btn-outline-info, .btn-outline-success, .btn-outline-warning, .btn-outline-danger) > i,
+.btn:is(.btn-outline-info, .btn-outline-success, .btn-outline-warning, .btn-outline-danger).active > i { color: inherit !important; }
+
+/* ── Okno „Vystavit fakturu k prodeji“ (invoice_after_sale_modal.php):
+   přepínač Klient z CRM / Vyplnit ručně byl na 390 px širší než okno
+   (416 vs 332 px) → useknutý text a posun do strany. Na úzkém displeji
+   jdou volby pod sebe, text se smí zalomit. ── */
+.afx-asi-mode > .btn { white-space: normal !important; min-width: 0; }
+@media (max-width: 575.98px) {
+  .afx-asi-mode { flex-direction: column; gap: 6px; }
+  .afx-asi-mode > .btn {
+    width: 100%;
+    margin-left: 0 !important;
+    border-radius: var(--r4, 12px) !important;
+  }
+}
+
+/* ── Dotykové cíle na telefonu/tabletu (QA 12/2026): tlačítka v patičce oken
+   a ve skupinách (Soukromá osoba / Firma…) měla 38 px → min. 40 px. ── */
+@media (max-width: 1080px) and (pointer: coarse) {
+  .modal-footer .btn,
+  .btn-group > .btn,
+  .btn-group > .btn-check + .btn {
+    min-height: 40px !important;
+  }
+}
+
+/* ============================================================
+   QA 12/2026 — GLOBÁLNÍ KONTRAST (lišta mobilu, utility, placeholdery)
+   ============================================================ */
+/* 1) Spodní lišta mobilu ve SVĚTLÉM vzhledu: zůstává tmavá, ale při 74% krytí
+   na bílé stránce vycházela šedá #484d4b → popisky #939eb0 jen 3,2 : 1 (a odkazy
+   navíc přebarvovalo modré pravidlo pro odkazy na 1,5 : 1 — vyloučeno
+   v liquid-glass.css). Tady: krytí 90 % (≈ #262a29) + světlejší popisky
+   #aab4c4 (6,9 : 1), aktivní / najetá položka bílá. Tmavý vzhled beze změny. */
+@media (max-width: 1080px) {
+  html[data-lg-theme="light"] .afx-tabbar { background: rgba(14, 19, 17, .9); }
+  html[data-lg-theme="light"] .afx-tabbar .afx-tb { color: #aab4c4; }
+  html[data-lg-theme="light"] .afx-tabbar .afx-tb:is(.active, :hover) { color: #fff; }
+  /* menu (sheet) je tmavé i ve světlém vzhledu: hledací pole nesmí dostat
+     světlé barvy formulářů (tmavý text a ikona na tmavém panelu) */
+  html[data-lg-theme="light"] .afx-sheet .afx-sheet-search .input-group-text { color: rgba(255,255,255,.62) !important; background: transparent !important; border: none !important; box-shadow: none !important; }
+  html[data-lg-theme="light"] .afx-sheet .afx-sheet-search .form-control { color: #eef2f8 !important; background: transparent !important; border: none !important; box-shadow: none !important; }
+}
+html[data-lg-theme="light"] .afx-sheet :is(.form-control, .form-select, textarea)::placeholder { color: rgba(255,255,255,.58) !important; opacity: 1 !important; }
+html[data-lg-theme="light"] .afx-sheet :is(.text-muted, .text-white-50, .form-text) { color: rgba(255,255,255,.58) !important; }
+
+/* 3–4) TMAVÝ vzhled. Prefix v :where() = stejná specificita jako pravidla v2,
+   crm-shell se načítá později → vyhrává; přesnější pravidla (vyhledávání
+   v liště apod.) zůstávají. Světlý vzhled se tu nemění.
+   • .text-muted / .text-white-50 / .form-text: --fg3 0,42 (3,9–4,1 : 1) → 0,58 (5,5–6,9 : 1)
+   • .text-white-75 v tabulkách: v2 ho stahovala na --fg3 0,42 → 0,66
+   • placeholdery: 0,42 (3,7–4,1 : 1) → 0,58 (≥ 5,5 : 1); vyplněný text je bílý
+   • .input-group-text: 0,42 (3,9 : 1) → 0,62
+   • záhlaví tabulek (.table thead th): 0,42 → 0,58 */
+:where(html:not([data-lg-theme="light"])) :is(.text-muted, .text-white-50, .form-text) { color: rgba(255,255,255,.58) !important; }
+:where(html:not([data-lg-theme="light"])) .table .text-white-75:not(i),
+:where(html:not([data-lg-theme="light"])) .table small.text-white-75 { color: rgba(255,255,255,.66) !important; }
+:where(html:not([data-lg-theme="light"])) :is(.form-control, .form-select, textarea)::placeholder { color: rgba(255,255,255,.58) !important; opacity: 1 !important; }
+:where(html:not([data-lg-theme="light"])) .input-group-text { color: rgba(255,255,255,.62) !important; }
+/* záhlaví tabulek (v2: --fg3 0,42 → 4,1 : 1, i s .text-muted) → 0,58 (5,5+ : 1);
+   aktivní řazený sloupec (th.ts-th.ts-active) zůstává bílý */
+:where(html:not([data-lg-theme="light"])) .table thead th:not(.ts-th),
+:where(html:not([data-lg-theme="light"])) .table thead tr th:not(.ts-th) { color: rgba(255,255,255,.58) !important; }
+/* řaditelná záhlaví (th.ts-th) si nechávají svou modrobílou (8,9 : 1) */
+/* 4) aktivní záložka podmenu (.nav-pills, panels-modern.css se načítá až po
+   crm-shell → vyšší specificita): ikona #0a84ff na světlém „palci“ 2,4–2,7 : 1
+   → #64d2ff (5,7 : 1). Světlý vzhled má #007aff na bílé (4,0 : 1) — beze změny. */
+html:not([data-lg-theme="light"]) .nav-pills .nav-link.active i { color: #64d2ff !important; }
+
+/* 5) Horní lišta při LUPĚ CRM (QA 12/2026). Lupa = zoom na <html>, media queries
+   se nemění, ale lišta má v CSS px jen 960 (150 % na 1440) až 683 px (200 % na 1366)
+   a jméno, Odhlásit i ikony vyčnívaly za pravý okraj okna. Rozhoduje skutečná
+   šířka lišty (container query „afxbar“, obsah ~1085 px při plné výbavě):
+   ≤ 1084 px skrýt jméno (zůstává avatar s titulkem) → ≤ 1003 px menší logo
+   a užší pole IMEI → ≤ 927 px dva řádky: ikony nahoře, IMEI + hledání
+   pod nimi. Jako pojistka se lišta raději zalomí, než aby přetekla.
+   Jen desktop (> 1080 px) — mobil/iPad má vlastní lištu beze změny. */
+/* název stránky v liště: tmavý 0,45 (4,4 : 1) → 0,6; ve světlém byl bílý na bílé
+   lištně (neviditelný, 1,6 : 1) → tmavě šedý (6,1 : 1) */
+.afx-page-title { color: rgba(255,255,255,.6); }
+html[data-lg-theme="light"] .afx-page-title { color: rgba(16,21,29,.62); border-left-color: rgba(16,21,29,.14); }
+@media (min-width: 1081px) {
+  .afx-utility { flex-wrap: wrap; height: auto; min-height: 46px; row-gap: 0; }
+  /* při zalamování se prvky nejdřív řadí podle základní šířky a teprve pak
+     zmenšují → název stránky a hledání mají malý základ a dorůstají do své
+     přirozené šířky (velká váha růstu = oddělovač dostane až zbytek), takže
+     při 100 % vypadá lišta stejně jako dřív a zalomí se, až když opravdu nestačí */
+  @container afxbar (max-width: 1419px) {
+    .afx-page-title { flex: 1000 1 0; max-width: max-content; min-width: 0; }
+    .afx-search { flex: 1000 1 140px; max-width: 250px; min-width: 0; }
+    .afx-search .input-group { min-width: 0; width: 100%; }
+  }
+  @container afxbar (max-width: 1084px) {
+    .afx-user b { display: none; }
+  }
+  @container afxbar (max-width: 1003px) {
+    .afx-brand img { height: 22px; }
+    .afx-imei-form input { width: 90px; }
+    .afx-imei-form input:focus { width: 120px; }
+  }
+  @container afxbar (max-width: 927px) {
+    .afx-utility > * { margin-block: 4px; }
+    .afx-brand { margin-right: auto; }
+    /* oddělovač = zlom řádku (nulová výška), pod ním IMEI + hledání */
+    .afx-utility-sep { order: 1; flex: 0 0 100%; height: 0; margin-block: 0; }
+    .afx-imei { order: 2; }
+    .afx-search { order: 2; flex: 1 1 auto; min-width: 0; max-width: none; }
+    .afx-search .input-group { min-width: 0; width: 100%; }
+    .afx-imei-form input, .afx-imei-form input:focus { width: 110px; }
+  }
+}

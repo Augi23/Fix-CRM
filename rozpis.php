@@ -285,22 +285,39 @@ html[data-lg-theme="light"] .rz-branch:hover { color: #063f4d; border-color: #0a
 html[data-lg-theme="light"] .rz-branch.is-active { color: #04222a; border-color: #0dcaf0; }
 html[data-lg-theme="light"] .rz .rz-deadline { color: rgba(0,0,0,.58); }
 html[data-lg-theme="light"] .rz .rz-deadline.is-open { color: #156c30; }
-.rz-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
-@media (max-width: 1400px) { .rz-week { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@media (max-width: 992px)  { .rz-week { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 560px)  { .rz-week { grid-template-columns: minmax(0, 1fr); } }
+/* Počet sloupců podle šířky, kterou rozpis SKUTEČNĚ má (container query), ne
+   podle okna: lupa CRM (crmUiScale) zvětšuje přes zoom na <html>, takže media
+   queries se při ní nemění a při 150–200 % bylo pořád 7 úzkých karet, ze kterých
+   datum přetékalo do vedlejšího dne. Prahy drží kartu aspoň ~145 px a při 100 %
+   na 1440–1920 dál vychází celý týden v jedné řadě. */
+.rz { container-type: inline-size; }
+.rz-week { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 16px; }
+@container (min-width: 440px)  { .rz-week { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 640px)  { .rz-week { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container (min-width: 1300px) { .rz-week { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+@supports not (container-type: inline-size) {
+    .rz-week { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+    @media (max-width: 1400px) { .rz-week { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    @media (max-width: 992px)  { .rz-week { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 560px)  { .rz-week { grid-template-columns: minmax(0, 1fr); } }
+}
 
-.rz-day { display: flex; flex-direction: column; min-height: 190px; padding: 12px;
+.rz-day { display: flex; flex-direction: column; min-height: 190px; padding: 12px; min-width: 0;
     border: 1px solid rgba(255,255,255,.10); border-radius: 16px;
     /* plný tmavý podklad — tečkované pozadí CRM přes něj neprosvítá */
     background: rgba(28,28,30,.94); transition: border-color .2s ease, background .2s ease; }
 .rz-day:hover { border-color: rgba(255,255,255,.2); }
-.rz-day.is-past > * { opacity: .5; }
+/* Minulé dny: tmavší plocha + mírné ztlumení. Dřív opacity .5, se kterou role,
+   poznámka i „Nikdo zapsán" spadly pod 2 : 1; teď texty drží ≥ 4,5 : 1. */
+.rz-day.is-past { background: rgba(14,14,16,.94); border-color: rgba(255,255,255,.07); }
+.rz-day.is-past > * { opacity: .8; }
 .rz-day.is-today { border-color: rgba(13,202,240,.55); background: rgb(22,34,38);
     box-shadow: 0 0 0 1px rgba(13,202,240,.25) inset; }
 
-.rz-day-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
-.rz-dow { font-weight: 700; font-size: 17px; letter-spacing: -.01em; }
+/* flex-wrap: když se den a datum nevejdou vedle sebe, datum spadne pod den
+   místo aby přeteklo kartu a překrylo sousední den */
+.rz-day-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 6px; row-gap: 0; margin-bottom: 8px; }
+.rz-dow { font-weight: 700; font-size: 17px; letter-spacing: -.01em; min-width: 0; }
 .rz-dow span { font-weight: 600; opacity: .85; }
 .rz-date { font-size: 17px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rz-today-pill { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
@@ -309,7 +326,7 @@ html[data-lg-theme="light"] .rz .rz-deadline.is-open { color: #156c30; }
 .rz-hours { display: flex; align-items: center; justify-content: center; gap: 7px;
     font-size: 15px; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums;
     color: rgba(255,255,255,.78); margin: 2px 0 12px; }
-.rz-hours i { font-size: 13px; color: rgba(255,255,255,.4); }
+.rz-hours i { font-size: 13px; color: rgba(255,255,255,.6); }
 
 .rz-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .rz-chip { position: relative; display: flex; align-items: flex-start; gap: 8px; padding: 7px 8px;
@@ -324,19 +341,30 @@ html[data-lg-theme="light"] .rz .rz-deadline.is-open { color: #156c30; }
 .rz-you { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em;
     padding: 1px 5px; border-radius: 999px; background: rgba(255,255,255,.16); vertical-align: 1px; }
 .rz-time { font-size: 14.5px; font-variant-numeric: tabular-nums; color: rgba(255,255,255,.78); }
-.rz-role { font-size: 12.5px; color: rgba(255,255,255,.38); margin-left: 4px; }
-.rz-note { font-size: 13px; color: rgba(255,255,255,.5); margin-top: 2px; word-break: break-word; }
+.rz-role { font-size: 12.5px; color: rgba(255,255,255,.7); margin-left: 4px; }
+.rz-note { font-size: 13px; color: rgba(255,255,255,.74); margin-top: 2px; word-break: break-word; }
 
-.rz-acts { position: absolute; top: 4px; right: 4px; display: flex; gap: 2px; opacity: 0;
+/* pilulka akcí: nízká (line-height 1), aby na desktopu nesahala do řádku s časem */
+.rz-acts { position: absolute; top: 3px; right: 4px; display: flex; gap: 2px; opacity: 0;
     padding: 1px; border-radius: 8px; background: rgba(20,20,22,.85); transition: opacity .15s ease; }
 .rz-chip:hover .rz-acts, .rz-chip:focus-within .rz-acts { opacity: 1; }
 @media (hover: none) { .rz-acts { opacity: 1; } }
-.rz-ico { background: none; border: 0; padding: 4px 6px; border-radius: 7px; font-size: 13px;
-    color: rgba(255,255,255,.55); cursor: pointer; }
+/* Desktop: plovoucí akce (tužka, křížek) dřív při najetí překryly konec jména i odznak
+   „ty". Když jsou akce vidět, jméno si vpravo nechá místo a zkrátí se třemi tečkami.
+   Na dotyku / úzkém displeji jsou akce v řádku vedle textu (viz níž), tam rezerva není. */
+@media (hover: hover) and (pointer: fine) and (min-width: 561px) {
+    .rz-chip:has(.rz-acts):hover .rz-name,
+    .rz-chip:has(.rz-acts):focus-within .rz-name { padding-right: var(--rz-acts-w, 58px); }
+}
+@media (hover: none) and (pointer: fine) and (min-width: 561px) {
+    .rz-chip:has(.rz-acts) .rz-name { padding-right: var(--rz-acts-w, 58px); }
+}
+.rz-ico { background: none; border: 0; padding: 5px 7px; line-height: 1; border-radius: 7px; font-size: 13px;
+    color: rgba(255,255,255,.75); cursor: pointer; }
 .rz-ico:hover { background: rgba(255,255,255,.12); color: #fff; }
 .rz-del:hover { background: rgba(255,69,58,.22); color: #ff7b72; }
 
-.rz-empty { font-size: 14px; color: rgba(255,255,255,.3); padding: 6px 0 10px; }
+.rz-empty { font-size: 14px; color: rgba(255,255,255,.62); padding: 6px 0 10px; }
 .rz-add { margin-top: auto; width: 100%; display: inline-flex; align-items: center; justify-content: center;
     gap: 7px; padding: 9px; font-size: 15px; font-weight: 600; cursor: pointer;
     border-radius: 10px; border: 1px dashed rgba(255,255,255,.22);
@@ -344,13 +372,33 @@ html[data-lg-theme="light"] .rz .rz-deadline.is-open { color: #156c30; }
 .rz-add:hover { border-color: #0dcaf0; color: #0dcaf0; background: rgba(13,202,240,.09); }
 .rz-add.is-set { border-style: solid; border-color: rgba(255,255,255,.16); background: rgba(255,255,255,.05); }
 .rz-locked { margin-top: auto; display: flex; align-items: center; justify-content: center; gap: 6px;
-    padding: 9px; font-size: 14px; color: rgba(255,255,255,.28); }
+    padding: 9px; font-size: 14px; color: rgba(255,255,255,.62); }
 
 .rz-sum { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px;
     font-size: 12.5px; background: color-mix(in srgb, var(--c) 14%, transparent);
     border: 1px solid color-mix(in srgb, var(--c) 30%, transparent); }
 .rz-sum b { font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .rz-day, .rz-add, .rz-acts { transition: none; } }
+
+/* Tlačítko „Smazat zápis" se u nového zápisu skrývá třídou d-none, jenže
+   globální .btn { display: inline-flex !important } (fix-crm-v2.css) ji přebíjí
+   a tlačítko bylo vidět i u nového zápisu. Id má vyšší specificitu. */
+#rzDelete.d-none { display: none !important; }
+/* Otvírací doba pod časy měla v okně 4,1 : 1 (tmavý) a 3,4 : 1 (světlý) — globální
+   .form-text { color: var(--fg3) !important } (fix-crm-v2.css), proto !important i tady. */
+#rzModal #rzHint { color: rgba(255,255,255,.7) !important; }
+html[data-lg-theme="light"] #rzModal #rzHint { color: rgba(0,0,0,.64) !important; }
+
+/* Dotykové cíle na telefonu / dotykovém displeji: aspoň 40 px. Akce na jmenovce
+   tam nejsou plovoucí přes text (hover neexistuje), ale v řádku vedle něj. */
+@media (pointer: coarse), (max-width: 560px) {
+    .rz .rz-branch, .rz .glass-panel .btn-sm { min-height: 40px !important; }
+    .rz-acts { position: static; opacity: 1; align-self: center; flex: none; background: transparent; padding: 0; }
+    .rz-ico { min-width: 40px; min-height: 40px; display: inline-flex; align-items: center; justify-content: center; font-size: 15px; }
+    .rz-add { min-height: 44px; }
+    #rzModal .modal-footer .btn { min-height: 44px !important; }
+    #rzModal .btn-close { width: 40px; height: 40px; padding: 0; background-size: 14px; }
+}
 
 /* světlý vzhled: karty dnů byly tmavé, ale den a datum braly tmavou barvu
    světlého vzhledu (1,15 : 1). Teď jsou karty světlé a všechny texty v nich
@@ -373,6 +421,14 @@ html[data-lg-theme="light"] .rz-add { border-color: rgba(0,0,0,.26); color: rgba
 html[data-lg-theme="light"] .rz-add:hover { border-color: #0a8fb0; color: #0a5a6e; background: rgba(13,202,240,.10); }
 html[data-lg-theme="light"] .rz-add.is-set { border-color: rgba(0,0,0,.14); background: rgba(0,0,0,.035); }
 html[data-lg-theme="light"] .rz-locked { color: rgba(0,0,0,.62); }
+/* akce na jmenovce: světlá pilulka s tmavými ikonami (na dotyku jsou v řádku bez pilulky) */
+html[data-lg-theme="light"] .rz-acts { background: rgba(255,255,255,.94); box-shadow: 0 0 0 1px rgba(0,0,0,.08); }
+html[data-lg-theme="light"] .rz-ico { color: rgba(0,0,0,.68); }
+html[data-lg-theme="light"] .rz-ico:hover { background: rgba(0,0,0,.07); color: #1d1d1f; }
+html[data-lg-theme="light"] .rz-del:hover { background: rgba(215,0,21,.10); color: #b3001b; }
+@media (pointer: coarse), (max-width: 560px) {
+    html[data-lg-theme="light"] .rz-acts { background: transparent; box-shadow: none; }
+}
 </style>
 
 <script>

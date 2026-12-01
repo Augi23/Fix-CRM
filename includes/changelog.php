@@ -11,6 +11,25 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.7.8',
+        'date' => '2026-12-01',
+        'time' => '20:30',
+        'title' => 'Čitelnost v obou vzhledech: tlačítka, šedé a barevné texty, přepínače, rozpis, pokladna, horní a spodní lišta',
+        'items' => [
+            '<b>Hlavní modrá tlačítka</b> (Uložit, Nahrát, Pokračovat, Další v nové zakázce, stránkování) měla bílý text na světle azurové — skoro nečitelný v obou vzhledech. V tmavém vzhledu zůstává azurová, text je tmavě modrý; ve světlém je tlačítko tmavší modré s bílým textem. Totéž zvolený přepínač a iniciály v avataru. „Dokončit prodej“ v pokladně a aktivní „Zařízení / Příslušenství“ u produktů jsou tmavší modré.',
+            '<b>Šedé a barevné texty v celém CRM</b>: šedé popisky, nápovědy pod kolonkami, zástupné texty v kolonkách a záhlaví tabulek jsou v obou vzhledech tmavší / světlejší, aby se daly přečíst. Ve světlém vzhledu mají zelené, oranžové, modré a červené texty tmavý odstín své barvy (dřív zářivé na bílé). Šipky řazení v záhlaví tabulek jsou výraznější.',
+            '<b>Zvolená volba je poznat i v tmavém vzhledu</b> — zelené, oranžové, modré a červené přepínače i aktivní tlačítko ve skupině (např. „Klient z CRM“ u faktury) jsou plně vybarvené, dřív vypadaly stejně jako nezvolené.',
+            '<b>Odlesk skla ve světlém vzhledu</b> už nebělí text pod myší (štítky a přepínače v oknech klesaly až na 2,4 : 1). Světlo teď putuje za kurzorem jen po okraji okna.',
+            '<b>Horní lišta při zvětšení CRM</b> (lupa 150–200 %) už nevyčnívá za okraj okna: nejdřív se schová jméno, pak se lišta zalomí do dvou řádků. Ve světlém vzhledu je vidět název stránky v liště (byl bílý na bílé).',
+            '<b>Spodní lišta na telefonu ve světlém vzhledu</b>: popisky Nástěnka / Zakázky / Reklamace / Menu byly modré na tmavé liště a skoro nečitelné. Teď jsou světlé, aktivní položka bílá. Odkazy v mobilním menu mají zase své barvy. Počítadla v liště i v horním docku a tlačítko „+“ mají tmavší podklad (bílá čísla nebyla čitelná).',
+            '<b>Rozpis služeb</b>: „Smazat zápis“ se už neukazuje při novém zápisu (jen při úpravě). Při zvětšení CRM se karty dnů nepřekrývají — počet sloupců se řídí místem. V tmavém vzhledu jsou role, poznámky, „Zatím nikdo“ i minulé dny čitelné. Tužka a křížek u jména ho při najetí myší nepřekryjí; na telefonu jsou akce větší a vedle jména.',
+            '<b>Pokladna</b>: neaktivní „Faktura IČO“ už nejde omylem zvolit (po kliknutí na jinou platbu se dřív „zapnula“) a má čitelný popisek. Při zvětšení CRM se dlaždice a sloupce nepřekrývají. Čitelnější šedé popisky, částky v pohybech, „V kase hotově“, čísla kroků a ikony. Karta „Platba hotově“: všechna čísla mají stejnou velikost jako na kalkulačce, zelené „Dokončit prodej“ je tmavší, prázdná kolonka ukazuje 0, „Bez evidence“ vypadá v obou vzhledech stejně; na telefonu jsou křížek, „Vysypat“ a kolonka „Přijato“ větší.',
+            '<b>Studiové fotky modelů</b>: aktivní filtr je poznat i v tmavém vzhledu, na telefonu se filtry vejdou, popisky a „bez fotky“ jsou čitelnější, tlačítka na telefonu větší.',
+            '<b>Produkty – naskladnění</b>: štítek kontroly PČR, výsledek kontroly IMEI a popisky režimu jsou ve světlém vzhledu čitelné; na telefonu jsou malá tlačítka a křížek okna větší.',
+            '<b>Mobil</b>: okno „Vystavit fakturu k prodeji“ se na telefonu nerozjíždí do strany (volby jsou pod sebou), tlačítka v patičkách oken a ve skupinách mají aspoň 40 px.',
+        ],
+    ],
+    [
         'version' => '4.7.7',
         'date' => '2026-12-01',
         'time' => '18:30',
