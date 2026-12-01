@@ -542,7 +542,7 @@ html[data-lg-theme="light"] {
   --bg: #f5f5f7;
   --s1: #ffffff; --s2: #f5f5f7; --s3: #e8e8ed; --s4: #d2d2d7;
   --b1: rgba(0,0,0,0.06); --b2: rgba(0,0,0,0.10); --b3: rgba(0,0,0,0.16);
-  --fg1: #1d1d1f; --fg2: rgba(0,0,0,0.58); --fg3: rgba(0,0,0,0.45);
+  --fg1: #1d1d1f; --fg2: rgba(0,0,0,0.58); --fg3: rgba(0,0,0,0.58); /* QA 12/2026: --fg3 0,45 = 3,3 : 1 (štítky karet, krok průvodce, placeholder select2, „Nenalezeno“) → 0,58 = 4,9–5,3 : 1 */
   --card-bg: rgba(255,255,255,0.95);
   --glow: 0 0 24px rgba(10,132,255,0.18); --glow-sm: 0 0 12px rgba(10,132,255,0.12);
   /* lg tokeny -> světlé sklo */
@@ -889,7 +889,7 @@ html[data-lg-theme="light"] .btn-check:checked + .btn:not(.afx-on-dark *, .afx-s
 html[data-lg-theme="light"] .afx-on-dark {
   --s1: #0B0B0D; --s2: #131316; --s3: #1A1A1E; --s4: #232329;
   --b1: rgba(255,255,255,0.06); --b2: rgba(255,255,255,0.10); --b3: rgba(255,255,255,0.16);
-  --fg1: #ffffff; --fg2: rgba(255,255,255,0.55); --fg3: rgba(255,255,255,0.42);
+  --fg1: #ffffff; --fg2: rgba(255,255,255,0.55); --fg3: rgba(255,255,255,0.55); /* QA 12/2026: 0,42 → 0,55 (≥ 4,5 : 1) */
   --card-bg: rgba(18,18,22,0.95);
   color: #fff;
 }

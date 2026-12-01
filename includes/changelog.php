@@ -11,6 +11,21 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.7.9',
+        'date' => '2026-12-01',
+        'time' => '23:30',
+        'title' => 'Čitelnost: zakázky, detail zakázky, nástěnka, dock, chat a naskladnění; zvětšení CRM bez přetékání',
+        'items' => [
+            '<b>Seznam zakázek</b>: při zvětšení CRM (lupa 150–200 %) se dlaždice statistik řadí podle místa a texty se nepřekrývají; tabulka se nejdřív zhustí a při velké lupě se posouvá uvnitř karty, ne celá stránka. S/N a čas v řádku jsou čitelné i ve světlém vzhledu, stejně jako telefon, e-mail, pobočka a ikony na barevných řádcích. Menu filtru Stav je celé vidět i na telefonu a při lupě.',
+            '<b>Detail zakázky</b>: okno „Zakázkový list“ se na telefonu vejde (dlouhá tlačítka se zalomí) — platí všude, odkud se otevírá. Při lupě 200 % nepřetékají tlačítka (Zaplatit předem, Naskladnit jako díl, stav, Přesunout zařízení). Tlačítko „Reklamace“ je tmavší oranžové, ikony karet a drobné šedé texty jsou čitelnější; na telefonu jsou malá tlačítka, křížky oken a ikona data aspoň 40 px.',
+            '<b>Nástěnka a dock</b>: nulové položky legendy mají dutou tečku a čitelný text; tlačítko Nová zakázka (při lupě a na mobilu) má tmavší modrou. Dlaždice v docku jsou sytější a odlesk slabší, takže bílé ikony jsou vidět na celé dlaždici.',
+            '<b>Chat ve světlém vzhledu</b> byl skoro celý bílý na světlém — bubliny, jména, časy, zmínky, vstupní pole i sponka jsou teď čitelné. V tmavém je čitelnější zástupný text a oddělovač dne.',
+            '<b>Šedé texty v celém CRM</b> (popisky, nápovědy, kroky průvodce nové zakázky, „Nenalezeno“, zástupné texty) jsou v obou vzhledech o stupeň výraznější.',
+            '<b>Naskladnění produktu</b>: okno nepřeroste obrazovku tabletu ani telefonu, pole jdou vždy doskrolovat nad patičku, na telefonu je patička v jednom řádku; na tabletu nepřetékají volby Prodáno / Nezobrazovat na e-shopu.',
+            '<b>Mobil</b>: QR, zvoneček a avatar v horní liště mají aspoň 40 × 40 px, tlačítka Přidat klienta / Naskladnit produkt aspoň 40 px; počítadlo na spodní liště tabletu už nevyčnívá.',
+        ],
+    ],
+    [
         'version' => '4.7.8',
         'date' => '2026-12-01',
         'time' => '20:30',

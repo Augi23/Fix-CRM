@@ -372,6 +372,31 @@ html[data-lg-theme="light"] #pcImeiInfo .pc-ii-muted { color: rgba(16,22,34,.62)
   #productCreateModal .btn-close { width: 40px; height: 40px; padding: 0; background-size: 14px; }
   #productCreateModal .btn-sm { min-height: 40px !important; }
 }
+/* Okno naskladnění na iPadu/telefonu (≤ 1080 px): tělo okna mělo výšku odhadnutou
+   globálně (100dvh − 210 px) bez ohledu na skutečnou hlavičku a patičku (na telefonu
+   má patička dva řádky tlačítek) → poslední pole končilo natěsno u patičky / pod ní.
+   Teď se tělo jen roztáhne do zbytku okna (flex) a okno nikdy nepřeroste obrazovku;
+   rezerva dole + scroll-padding drží zaměřené pole nad patičkou s tlačítky. */
+@media (max-width: 1080px) {
+  #productCreateModal .modal-content { max-height: calc(100dvh - var(--bs-modal-margin, .5rem) * 2); }
+  #productCreateModal .modal-header,
+  #productCreateModal .modal-footer { flex-shrink: 0; }
+  #productCreateModal .modal-body {
+    max-height: none; flex: 1 1 auto; min-height: 0; overflow-y: auto;
+    padding-bottom: 32px !important; scroll-padding-bottom: 32px;
+    overscroll-behavior: contain;
+  }
+}
+/* Telefon: patička okna v jednom řádku (Zrušit + hlavní tlačítko), hláška nad nimi
+   jen když něco hlásí — dřív se zalomila do dvou řádků a ubírala 55 px z formuláře. */
+@media (max-width: 575.98px) {
+  #productCreateModal .modal-footer { flex-wrap: wrap; gap: 8px; }
+  #productCreateModal .modal-footer > * { margin: 0 !important; }
+  #productCreateModal #pcMsg { flex: 1 0 100%; }
+  #productCreateModal #pcMsg:empty { display: none; }
+  #productCreateModal .modal-footer > .btn-secondary { flex: 0 0 auto; }
+  #productCreateModal #pcSavePrintBtn { flex: 1 1 0; min-width: 0; white-space: normal; line-height: 1.2; }
+}
 </style>
 <!-- Zapůjčeno / komisní prodej: kus fyzicky není u nás, ale ve skladu zůstává -->
 <div class="modal fade" id="productLoanModal" tabindex="-1">
@@ -927,7 +952,9 @@ html[data-lg-theme="light"] #pcImeiInfo .pc-ii-muted { color: rgba(16,22,34,.62)
                                     <option value="vaclavak">Černá Růže</option>
                                 </select>
                             </div>
-                            <div class="col-md-2 d-flex flex-column justify-content-end gap-1 pb-1">
+                            <?php /* Pod xxl (iPad, notebook 1024) byl sloupec 89 px a „Nezobrazovat na e-shopu"
+                                     přetékalo přes okraj formuláře → tam zaškrtávátka v řádku pod cenami. */ ?>
+                            <div class="col-12 col-xxl-2 d-flex flex-row flex-wrap flex-xxl-column justify-content-start justify-content-xxl-end column-gap-4 row-gap-1 pb-1">
                                 <div class="form-check">
                                     <input class="form-check-input" type="checkbox" id="pcSold">
                                     <label class="form-check-label small" for="pcSold">Prodáno <span class="text-white-50">(Vyprodáno)</span></label>

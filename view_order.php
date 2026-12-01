@@ -203,7 +203,7 @@ $complaintPrefill = [
     <div class="alert alert-danger"><i class="fas fa-triangle-exclamation me-2"></i><?php echo e((string)$_GET['error']); ?></div>
 <?php endif; ?>
 
-<div class="row">
+<div class="row vo-detail">
     <div class="col-md-8">
         <div class="card glass-card border-0 mb-4">
             <div class="card-header bg-transparent border-bottom-0 d-flex justify-content-between align-items-start flex-wrap gap-3 py-3">
@@ -279,7 +279,7 @@ $complaintPrefill = [
 .ord-head-sub span, .ord-head-date { font-size: 14px !important; color: rgba(255,255,255,.55) !important; }
 html[data-lg-theme="light"] .ord-head-code { color: #111 !important; }
 html[data-lg-theme="light"] .ord-head-sub { color: rgba(0,0,0,.72) !important; }
-html[data-lg-theme="light"] .ord-head-sub span, html[data-lg-theme="light"] .ord-head-date { color: rgba(0,0,0,.5) !important; }
+html[data-lg-theme="light"] .ord-head-sub span, html[data-lg-theme="light"] .ord-head-date { color: rgba(0,0,0,.62) !important; }
 .ord-head-main { min-width: 0; flex: 1 1 340px; }
 .ord-head-main > div:last-child { display: flex; flex-wrap: wrap; align-items: center; column-gap: 14px; row-gap: 4px; }
 .ord-head-main > div:last-child > .ord-head-sub, .ord-head-main > div:last-child > div:not(.ord-head-code) { flex-basis: 100%; }
@@ -472,7 +472,7 @@ html[data-lg-theme="light"] .ord-head-sub span, html[data-lg-theme="light"] .ord
                         <div class="col-6 col-md-3" id="media-item-<?php echo $file['id']; ?>">
                             <div class="card h-100 shadow-sm border position-relative">
                                 <?php if (crmCanDeleteAttachment($file)): /* vlastní fotky každý, cizí admin a Boss */ ?>
-                                <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-1 z-3 shadow-sm" 
+                                <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-1 z-3 shadow-sm ord-media-del" aria-label="<?php echo __('delete'); ?>"
                                         onclick="deleteMedia(<?php echo $file['id']; ?>)" style="padding: 2px 6px; font-size: 10px;">
                                     <i class="fas fa-times"></i>
                                 </button>
@@ -626,7 +626,7 @@ html[data-lg-theme="light"] .ord-head-sub span, html[data-lg-theme="light"] .ord
                     <?php endif; ?>
                     <?php /* Reklamace k této zakázce: otevře globální modal „Nová reklamace"
                              předvyplněný ze zakázky (klient, zařízení, SN, číslo zakázky). */ ?>
-                    <button type="button" class="btn fw-semibold text-nowrap" style="background:#f97316;color:#fff"
+                    <button type="button" class="btn fw-semibold ord-complaint-btn"
                             title="<?php echo e(__('order_create_complaint_title')); ?>"
                             onclick='openComplaintForOrder(<?php echo json_encode($complaintPrefill, JSON_UNESCAPED_UNICODE | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP); ?>)'>
                         <i class="fas fa-rotate-left me-1"></i> <?php echo __('order_create_complaint_btn'); ?>
@@ -883,7 +883,7 @@ html[data-lg-theme="light"] .ord-head-sub span, html[data-lg-theme="light"] .ord
                             <span><?php echo __('status'); ?></span>
                             <span class="text-white-75 small">
                                 <span id="display_updated_at"><?php echo date('d.m.Y H:i', strtotime($order['updated_at'])); ?></span>
-                                <a href="javascript:void(0)" class="ms-1 text-primary" data-bs-toggle="modal" data-bs-target="#editOrderDatesModal" title="<?php echo __('edit'); ?>">
+                                <a href="javascript:void(0)" class="ms-1 text-primary ord-date-edit" data-bs-toggle="modal" data-bs-target="#editOrderDatesModal" title="<?php echo __('edit'); ?>" aria-label="<?php echo __('edit'); ?>">
                                     <i class="fas fa-calendar-alt"></i>
                                 </a>
                             </span>
@@ -1101,10 +1101,10 @@ html[data-lg-theme="light"] .ord-head-sub span, html[data-lg-theme="light"] .ord
 .ord-price b.ord-price-wait { font-size: 18px; color: #ffb340; letter-spacing: 0; }
 .ord-diag { padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(255,159,10,.5); background: rgba(255,159,10,.10); margin-bottom: 4px; }
 .ord-card .card-body .ord-diag-h { display: flex; align-items: center; gap: 8px; font-size: 15px !important; font-weight: 650; text-transform: none !important; letter-spacing: 0 !important; }
-.ord-card .card-body .ord-diag p { margin: 6px 0 10px; font-size: 13.5px !important; line-height: 1.4; font-weight: 400; text-transform: none !important; letter-spacing: 0 !important; color: rgba(255,255,255,.75); }
+.ord-card .card-body .ord-diag p { margin: 6px 0 10px; font-size: 13.5px !important; line-height: 1.4; font-weight: 400; text-transform: none !important; letter-spacing: 0 !important; color: rgba(255,255,255,.78) !important; }
 html[data-lg-theme="light"] .ord-price b.ord-price-wait { color: #a85600; }
 html[data-lg-theme="light"] .ord-diag { background: #fef3df; }
-html[data-lg-theme="light"] .ord-diag p { color: rgba(16,23,42,.7); }
+html[data-lg-theme="light"] .ord-card .card-body .ord-diag p { color: rgba(16,23,42,.78) !important; }   /* .card.glass-card p (--fg3 !important) jinak vyhrálo → 3,3 : 1 */
 #priceResolveModal .prm-opt { position: relative; margin: 0 0 10px; border-radius: 14px; border: 1.5px solid rgba(255,255,255,.16); background: rgba(255,255,255,.04); }
 #priceResolveModal .prm-head { display: block; margin: 0; padding: 14px 16px; cursor: pointer; }
 #priceResolveModal .prm-head > input { position: absolute; opacity: 0; pointer-events: none; }
@@ -1155,6 +1155,74 @@ html[data-lg-theme="light"] .ord-card-title, html[data-lg-theme="light"] .ord-pr
 html[data-lg-theme="light"] .ord-barcode-hint, html[data-lg-theme="light"] .ord-doc-list small, html[data-lg-theme="light"] .ord-side .form-label { color: rgba(0,0,0,.55) !important; }
 html[data-lg-theme="light"] .ord-pay-state, html[data-lg-theme="light"] .ord-doc-list button { background: rgba(0,0,0,.03); border-color: rgba(0,0,0,.1); }
 html[data-lg-theme="light"] .ord-sigs { border-color: rgba(0,0,0,.1); }
+
+/* ── Čitelnost, lupa a dotyk v detailu zakázky (nálezy QA k 4.7.8) ──
+   Platí pro detail (.vo-detail) a všechna okna, která se z něj otevírají. */
+/* Tlumený token --fg3 (0,42 / 0,45) dával drobným textům 3,3–3,9 : 1 — .card.glass-card .small/p
+   ho nastavuje s !important a přebije tím i .text-white-75 (datum, „Nenalezeno", podpisy,
+   poznámky technika, placeholder select2). Tady ho zesílíme na ≥ 5,5 : 1 v obou vzhledech. */
+:is(.vo-detail, #orderDocModal, #addPartModal, #orderReqModal, #uploadMediaModal, #priceResolveModal, #editOrderDatesModal, #editAttachmentDateModal,
+    #shippingRequiredModal, #statusConfirmModal, #pickupSignModal, #repairSolutionModal, #stockAsPartModal, #editOrderFullModal, #editPartModal, #afterSaleInvoiceModal) { --fg3: rgba(255,255,255,.64); }
+html[data-lg-theme="light"] :is(.vo-detail, #orderDocModal, #addPartModal, #orderReqModal, #uploadMediaModal, #priceResolveModal, #editOrderDatesModal, #editAttachmentDateModal,
+    #shippingRequiredModal, #statusConfirmModal, #pickupSignModal, #repairSolutionModal, #stockAsPartModal, #editOrderFullModal, #editPartModal, #afterSaleInvoiceModal) { --fg3: rgba(0,0,0,.62); }
+/* světlý vzhled: nadpisy panelů Klient / Model zařízení (liquid-glass 0,5 → 3,96 : 1), nadpisy karet a ikony u nich (#5fb4ff → 2,2 : 1) */
+html[data-lg-theme="light"] .vo-detail .card.glass-card .order-summary-hl h6 { color: rgba(0,0,0,.62) !important; }
+html[data-lg-theme="light"] .ord-card-title { color: rgba(0,0,0,.62) !important; }
+html[data-lg-theme="light"] .ord-card-title i { color: #0a66c2; }
+/* Reklamace: bílá na #f97316 jen 2,8 : 1 → tmavší oranžová #c2410c (5,2 : 1), hover #9a3412 (7,3 : 1) */
+.ord-top-actions .ord-complaint-btn { background: #c2410c !important; border-color: #c2410c !important; color: #fff !important; }
+.ord-top-actions .ord-complaint-btn:hover, .ord-top-actions .ord-complaint-btn:focus-visible, .ord-top-actions .ord-complaint-btn:active { background: #9a3412 !important; border-color: #9a3412 !important; color: #fff !important; }
+.ord-top-actions .ord-complaint-btn i { color: inherit !important; }
+/* Lupa CRM až 200 % / úzký pravý sloupec: globální .btn má white-space:nowrap !important, takže
+   „Zaplatit předem 4 990 Kč", „Naskladnit jako díl", hlavní tlačítko stavu ap. vyjížděly ze sloupce.
+   Tlačítka se v pravém sloupci zalamují; při úzkém sloupci (container query) se zmenší písmo. */
+.vo-detail > [class*="col-"] { min-width: 0; }
+.ord-side { container-type: inline-size; container-name: ordside; }
+.ord-side .btn { white-space: normal !important; min-width: 0; max-width: 100%; text-align: center; overflow-wrap: break-word; }
+/* řádky podpisů: tlačítka se nesmí smáčknout (dřív se „Podepsat" lámalo po písmenech) — při nedostatku místa jdou pod popisek */
+.ord-sigs > .d-flex { flex-wrap: wrap; gap: 6px; }
+.ord-sigs > .d-flex > span.small { flex: 1 1 8rem; min-width: 0; }
+.ord-sigs > .d-flex > .d-inline-flex { flex: 0 0 auto; margin-left: auto; }
+.ord-sigs .btn { white-space: nowrap !important; }
+.ord-top-actions .btn { min-height: 44px !important; }
+@container ordside (max-width: 300px) {
+  .ord-top-actions { grid-template-columns: 1fr; }
+  .ord-side .btn.ord-next-btn { font-size: 15px !important; min-height: 50px !important; }
+  .ord-price { flex-wrap: wrap; }
+  .ord-price b { font-size: 22px; }
+  .ord-side .ord-card .card-body { padding: 14px 14px !important; }
+  .ord-side .btn { font-size: 14px !important; }
+  /* Cena práce / Další výdaje vedle sebe se nevešly (pole zúžené na pár px) → pod sebe */
+  #statusForm .row > .col-6 { flex: 0 0 100%; max-width: 100%; }
+}
+/* hlavička panelu Klient: „Editace klienta" při lupě 200 % vyjížděla z úzkého panelu → zalomit pod nadpis */
+.vo-detail .order-summary-hl h6.d-flex { flex-wrap: wrap; gap: 6px; }
+.vo-detail .order-summary-hl h6 .btn { white-space: normal !important; min-width: 0; max-width: 100%; }
+/* patička fotky (datum + ikona úpravy) v úzké dlaždici zalomit, ať text nepřetéká */
+.vo-detail .card-footer .d-flex { flex-wrap: wrap; }
+.vo-detail .card-footer { overflow-wrap: anywhere; min-width: 0; }
+.vo-detail .card-footer .d-flex > span { font-size: 13px !important; }   /* globální span 18 px přebíjel původních 0,75rem → datum se v dlaždici lámalo po číslicích */
+/* tabulka dílů: název dílu se smí zalomit (globálně nowrap) → méně vodorovného posouvání na mobilu */
+.vo-detail table.border td:first-child { white-space: normal !important; min-width: 9rem; overflow-wrap: anywhere; }
+/* objednané díly: barevné ikony stavu ve světlém vzhledu (2,2–2,6 : 1 → ≥ 4,5 : 1) */
+html[data-lg-theme="light"] .ord-req.is-pending i { color: #b45309; }
+html[data-lg-theme="light"] .ord-req.is-ordered i { color: #0a66c2; }
+html[data-lg-theme="light"] .ord-req.is-received i { color: #15803d; }
+/* šipky řazení v záhlaví tabulek (⇅): 0,55 × průhlednost 0,9 = 3,9 : 1 */
+.vo-detail .ts-arrow { opacity: 1 !important; }
+/* Dotykové cíle ≥ 40 px (jen dotyk / úzký mobil): .btn-sm měla 33–35 px, ikona kalendáře u data 11×15 */
+@media (pointer: coarse), (max-width: 575.98px) {
+  :is(.vo-detail, #orderDocModal, #addPartModal, #orderReqModal, #uploadMediaModal, #priceResolveModal, #editOrderDatesModal, #editAttachmentDateModal,
+      #shippingRequiredModal, #statusConfirmModal, #pickupSignModal, #repairSolutionModal, #stockAsPartModal, #editOrderFullModal, #editPartModal, #afterSaleInvoiceModal) .btn { min-height: 40px !important; }
+  .vo-detail .btn-group-sm > .btn, .ord-sigs .btn { min-width: 40px; }
+  :is(.vo-detail, #orderDocModal, #addPartModal, #orderReqModal, #uploadMediaModal, #priceResolveModal, #editOrderDatesModal, #editAttachmentDateModal,
+      #shippingRequiredModal, #statusConfirmModal, #pickupSignModal, #repairSolutionModal, #stockAsPartModal, #editOrderFullModal, #editPartModal, #afterSaleInvoiceModal) .btn-close {
+    width: 40px !important; height: 40px !important; flex: 0 0 40px; padding: 0 !important; box-sizing: border-box !important; background-size: 14px !important; }
+  .vo-detail .ord-date-edit, .vo-detail .edit-attachment-date { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; margin: -12px 0 -12px -4px; }
+  .vo-detail .ord-date-edit i, .vo-detail .edit-attachment-date i { font-size: 15px !important; }
+  .vo-detail .ord-media-del { min-width: 40px; min-height: 40px !important; padding: 0 !important; font-size: 14px !important; }
+  .vo-detail .ord-head-code { min-height: 40px; }
+}
 </style>
     </div>
 </div>

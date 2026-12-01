@@ -177,7 +177,7 @@ $dshMineRow = function (array $r) use ($dshOrderRow, $dshComplaintRow, $dshTaskR
     return $kind === 'complaint' ? $dshComplaintRow($r) : ($kind === 'task' ? $dshTaskRow($r) : $dshOrderRow($r));
 };
 ?>
-<link rel="stylesheet" href="assets/css/dashboard.css?v=4.4.1">
+<link rel="stylesheet" href="assets/css/dashboard.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/dashboard.css'); ?>">
 <?php if (crmCanManageProducts()): ?>
 <style>
 .eshop-modal-row{display:flex;gap:12px;padding:11px 12px;border-radius:12px;background:rgba(255,255,255,.04);

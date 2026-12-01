@@ -1128,3 +1128,35 @@ html[data-lg-theme="light"] .afx-page-title { color: rgba(16,21,29,.62); border-
     .afx-imei-form input, .afx-imei-form input:focus { width: 110px; }
   }
 }
+
+/* ============================================================
+   QA 12/2026 (kolo 3) — DOTYKOVÉ CÍLE, ODZNAKY, ŠEDÉ TEXTY
+   ============================================================ */
+/* 6) Tmavý vzhled: --fg3 (terciární text) 0,42 = 3,9–4,1 : 1 — štítky karet
+   („Nenalezeno", „Žádné foto/video…"), krok průvodce nové zakázky („Krok 1 ze 3"),
+   placeholder výběru klienta (select2) a placeholder nového úkolu (#ukTitle bere
+   --fg3) → 0,55 (≥ 5 : 1). v2 ho definuje v :root, crm-shell se načítá později.
+   Světlý vzhled a tmavé ostrůvky (.afx-on-dark) mají vlastní hodnotu v liquid-glass.css. */
+:root { --fg3: rgba(255,255,255,0.55); }
+
+/* 7) Mobil + iPad (≤ 1080 px, režim se spodní lištou) */
+@media (max-width: 1080px) {
+  /* odznak (počítadlo) na spodní liště: top −2 px vyčníval nad položku/lištu
+     → sedí uvnitř položky (pravý horní roh ikony) */
+  .afx-tb .afx-badge { top: 0; right: 4px; max-width: calc(100% - 4px); overflow: hidden; }
+  /* horní lišta: QR a zvoneček 42 × 32, avatar 30 × 30 → min. 40 × 40 (lišta má 46 px) */
+  .afx-utility .crm-v2-icon-btn { width: 40px; height: 40px; min-width: 40px; min-height: 40px !important; }
+  .afx-user .afx-avatar { width: 40px; height: 40px; font-size: 13px; }
+}
+/* 8) Akční tlačítka v záhlaví stránek (Přidat klienta, Naskladnit produkt, Filtry…)
+   měla na telefonu 36–38 px → min. 40 px. Jen dotyk / telefon, desktop beze změny. */
+@media (max-width: 575.98px), (max-width: 1080px) and (pointer: coarse) {
+  .d-flex.gap-2 > .btn:not(.btn-sm):not(.btn-close):not(.btn-link) { min-height: 40px !important; }
+}
+
+/* ── Okno „Zakázkový list" (#orderDocModal, includes/footer.php — otevírá se po
+   založení zakázky i z menu na kterékoli stránce): tlačítka btn-lg s nowrap
+   přetékala na 390 px přes pravý okraj a „Podepsat na tabletu…" se usekl.
+   Platí globálně (dřív opraveno jen v detailu zakázky). ── */
+#orderDocModal .btn { white-space: normal !important; min-width: 0; max-width: 100%; text-align: center; }
+#orderDocModal .modal-title { min-width: 0; overflow-wrap: anywhere; }

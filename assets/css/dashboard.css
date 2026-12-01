@@ -9,9 +9,9 @@
     --d-line: rgba(255,255,255,.08) !important;
     --d-fg: #f2f4f8 !important;
     --d-fg2: rgba(242,244,248,.66) !important;
-    --d-fg3: rgba(242,244,248,.42) !important;
+    --d-fg3: rgba(242,244,248,.56) !important;   /* v4.7.9: dřív .42 = 3,8 : 1 (včera …, v kase …) */
     --d-blue: #3b82f6 !important; --d-green: #34c759 !important; --d-orange: #ff9f0a !important; --d-red: #ff453a !important;
-    --d-yellow: #eab308 !important; --d-violet: #8b5cf6 !important; --d-gray: #8e8e93 !important; --d-accent: #0a84ff !important;
+    --d-yellow: #eab308 !important; --d-violet: #9d7bfa !important; --d-gray: #8e8e93 !important; --d-accent: #0a84ff !important;   /* violet dřív #8b5cf6 = 4,2 : 1 jako číslo v Na řadě */
     color: var(--d-fg) !important;
     display: flex !important; flex-direction: column !important; gap: 20px !important;
     font-size: 15px !important; line-height: 1.4 !important;
@@ -29,6 +29,8 @@ html[data-lg-theme="light"] .dsh {
     --d-fg2: rgba(16,23,42,.64) !important;
     --d-fg3: rgba(16,23,42,.6) !important;
     --d-green: #1a7f3c !important; --d-orange: #a85600 !important; --d-red: #d70015 !important; --d-yellow: #8a6800 !important; --d-accent: #0062c9 !important;
+    /* v4.7.9: tóny jsou i barvou čísel v „Na řadě“ (.dsh-todo-n, váha 600 = běžný text) → ≥ 4,5 : 1 na bílé */
+    --d-blue: #2563eb !important; --d-violet: #7c3aed !important; --d-gray: #6e6e73 !important;
 }
 .dsh em { font-style: normal !important; }
 .dsh b { font-weight: 600 !important; }
@@ -50,6 +52,9 @@ html[data-lg-theme="light"] .dsh {
 #dsh .dsh-btn:hover { background: var(--d-hover) !important; }
 .dsh-btn i { font-size: 13px !important; }
 #dsh .dsh-btn.is-primary { background: var(--d-accent) !important; border-color: var(--d-accent) !important; color: #fff !important; }
+/* v4.7.9: tmavý vzhled — bílý text na #0a84ff má jen 3,65 : 1. Tlačítko je vidět jen při lupě CRM / na mobilu
+   (jinak ho .dsh-dup schovává, protože Nová zakázka je v doku), proto to dřív nebylo poznat. */
+html:not([data-lg-theme="light"]) #dsh .dsh-btn.is-primary { background: #0062d6 !important; border-color: #0062d6 !important; }
 .dsh-btn.is-primary:hover { filter: brightness(1.08) !important; }
 
 /* Nová zakázka a Pokladna jsou na počítači v horní navigaci — na nástěnce by byly dvakrát.
@@ -94,7 +99,12 @@ a.dsh-stat:hover { background: var(--d-hover) !important; }
 #dsh .dsh-legend > a:hover { color: var(--d-fg) !important; }
 .dsh-legend > a i { width: 9px !important; height: 9px !important; border-radius: 3px !important; background: var(--t) !important; }
 .dsh-legend > a b { color: var(--d-fg) !important; font-weight: 650 !important; }
-.dsh-legend > a.is-zero { opacity: .5 !important; }
+/* v4.7.9: nulové položky už ne celé průhledné (2,1 : 1) — text zůstává normální šedý (≥ 4,5 : 1),
+   odlišené jsou dutou tečkou v barvě stavu a šedým (ne tučně bílým) číslem */
+#dsh .dsh-legend > a.is-zero { opacity: 1 !important; color: var(--d-fg2) !important; }
+.dsh-legend > a.is-zero i { background: transparent !important; box-shadow: inset 0 0 0 1.5px var(--t) !important; }
+.dsh-legend > a.is-zero b { color: var(--d-fg2) !important; font-weight: 500 !important; }
+#dsh .dsh-legend > a.is-zero:hover, #dsh .dsh-legend > a.is-zero:hover b { color: var(--d-fg) !important; }
 .dsh .t-blue { --t: var(--d-blue) !important; } .dsh .t-violet { --t: var(--d-violet) !important; } .dsh .t-orange { --t: var(--d-orange) !important; }
 .dsh .t-yellow { --t: var(--d-yellow) !important; } .dsh .t-green { --t: var(--d-green) !important; } .dsh .t-red { --t: var(--d-red) !important; } .dsh .t-gray { --t: var(--d-gray) !important; }
 
@@ -213,7 +223,7 @@ html[data-lg-theme="light"] #dsh .dsh-o .dsh-call { background: rgba(255,255,255
 .dsh-team li { display: grid !important; grid-template-columns: 10px minmax(0,1fr) auto !important; align-items: center !important; gap: 10px !important; padding: 6px 0 !important; font-size: 14px !important; }
 .dsh-team li b { font-weight: 500 !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
 .dsh-team li em { font-size: 13px !important; color: var(--d-fg3) !important; }
-.dsh-dot { width: 8px !important; height: 8px !important; border-radius: 50% !important; background: var(--d-fg3) !important; opacity: .45 !important; }
+.dsh-dot { width: 8px !important; height: 8px !important; border-radius: 50% !important; background: var(--d-fg3) !important; opacity: .8 !important; }   /* dřív .45 = tečka 1,7 : 1 */
 .dsh-team li.is-on .dsh-dot { background: var(--d-green) !important; opacity: 1 !important; }
 .dsh-kasa { margin-top: 10px !important; padding-top: 10px !important; border-top: 1px solid var(--d-line) !important; display: flex !important; flex-direction: column !important; gap: 4px !important; }
 .dsh-kasa > div { display: flex !important; justify-content: space-between !important; gap: 10px !important; font-size: 13.5px !important; }
@@ -262,8 +272,8 @@ html[data-lg-theme="light"] #dsh .dsh-o .dsh-call { background: rgba(255,255,255
     /* dotykové cíle aspoň ~40 px */
     #dsh .dsh-call { width: 40px !important; height: 40px !important; }
     #dsh .dsh-seg > a, #dsh .dsh-seg > button { height: 40px !important; }
-    #dsh .dsh-legend > a { min-height: 34px !important; }
-    #dsh .dsh-more, #dsh .dsh-flow-h a { display: inline-flex !important; align-items: center !important; min-height: 36px !important; }
+    #dsh .dsh-legend > a { min-height: 40px !important; }   /* v4.7.9: 34 → 40 px */
+    #dsh .dsh-more, #dsh .dsh-flow-h a, #dsh .dsh-todo-foot a, #dsh .dsh-linkbtn { display: inline-flex !important; align-items: center !important; min-height: 40px !important; }
     #dsh .dsh-web { padding: 10px 0 !important; }
     #dsh .dsh-stats { grid-template-columns: repeat(2, minmax(0,1fr)) !important; }
     #dsh .dsh-stat { padding: 13px 14px !important; }

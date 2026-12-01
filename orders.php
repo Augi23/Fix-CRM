@@ -231,8 +231,70 @@ $branches = getBranches();
 $active_branch_filter = crmCanSeeAllOrders() ? (int)($_GET['branch_id'] ?? 0) : getCurrentStaffBranchId();
 ?>
 
-<div class="row g-3 mb-4">
-    <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+<?php /* v4.7.9 rozložení + čitelnost seznamu zakázek (QA lupa 150/200 %, oba vzhledy).
+   Dlaždice: mřížka podle SKUTEČNÉ šířky (container query) — lupa CRM zvětšuje přes zoom na <html>,
+   media queries (col-xl-2) by pořád viděly 1440 px a 6 dlaždic by se vtěsnalo do 720 px.
+   Tabulka: když se nevejde, roluje vodorovně uvnitř karty (třída .is-scroll z JS níž), ne celá stránka. */ ?>
+<style>
+.orders-stats { container-type: inline-size; container-name: ostats; }
+.orders-stats-grid { display: grid; gap: 1rem; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@container ostats (max-width: 1199px) { .orders-stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container ostats (max-width: 699px)  { .orders-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container ostats (max-width: 439px)  { .orders-stats-grid { grid-template-columns: minmax(0, 1fr); } }
+.orders-stat-col { min-width: 0; }
+.orders-stat-col > a { display: block; height: 100%; }
+.orders-stat-col > a > .card { height: 100%; }
+.orders-stat-col .card > .d-flex > div { min-width: 0; }
+.orders-stat-col .card h4, .orders-stat-col .card p { overflow-wrap: break-word; hyphens: auto; }
+.card .orders-table-wrap.is-scroll { overflow-x: auto !important; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+/* Než se sáhne po rolování, zkusí se tabulku zhustit (užší okraje buněk, zalomené záhlaví,
+   kratší náhled popisu) — při 1366–1440 px bez lupy se tak vejde celá. */
+.orders-table-wrap.is-compact .orders-center-table > thead > tr > th,
+.orders-table-wrap.is-compact .orders-center-table > tbody > tr > td { padding-left: .55rem !important; padding-right: .55rem !important; }
+.orders-table-wrap.is-compact .orders-center-table > thead > tr > th:first-child,
+.orders-table-wrap.is-compact .orders-center-table > tbody > tr > td:first-child { padding-left: 1rem !important; }
+.orders-table-wrap.is-compact .orders-center-table > thead > tr > th { white-space: normal !important; }
+.orders-table-wrap.is-compact .orders-center-table > tbody > tr > td:nth-child(4) .text-truncate { max-width: 180px !important; }
+
+/* Sekundární texty v barevných řádcích (telefon, e-mail, S/N, čas, technik, autor):
+   dřív světlá šedá z tmavého vzhledu i ve světlém (S/N 1,3 : 1), čas s opacity .6 (2,7 : 1),
+   v tmavém na sytém tónu řádku ~3,1 : 1 → jedna barva s ≥ 4,5 : 1 na všech tónech řádků. */
+.orders-center-table { --ord-sec: rgba(238, 242, 250, .9); }
+html[data-lg-theme="light"] .orders-center-table { --ord-sec: rgba(0, 0, 0, .7); }
+.orders-table-wrap .orders-center-table tbody tr.order-row > td .text-white-75:not(i),
+.orders-table-wrap .orders-center-table tbody tr.order-row > td .text-white-50:not(i),
+.orders-table-wrap .orders-center-table tbody tr.order-row > td .crm-phone-text,
+.orders-table-wrap .orders-center-table tbody tr.order-row > td .afx-datetime-t { color: var(--ord-sec) !important; opacity: 1 !important; }
+html:not([data-lg-theme="light"]) .orders-table-wrap .orders-center-table .afx-branch-tag { color: var(--ord-sec) !important; }
+html[data-lg-theme="light"] .orders-table-wrap .orders-center-table td .badge.bg-warning.text-dark { color: #8a3d00 !important; }
+html[data-lg-theme="light"] .orders-center-table th.ts-th .ts-arrow { opacity: 1 !important; }
+/* světlý vzhled: odkazy v řádku (č. zakázky, telefon, e-mail) — globální #0A66CC měl na tónu
+   řádku při najetí myší jen 4,1–4,4 : 1 → o stupeň tmavší modrá (≥ 5,2 : 1 na všech tónech) */
+html[data-lg-theme="light"] .orders-table-wrap .orders-center-table tbody tr.order-row > td a:not(.btn):not(.dropdown-item):not(:hover) { color: #0055b8 !important; }
+/* mobil/iPad (≤ 1080 px — tam se lupa CRM nepoužívá, media query je v pořádku): dotykové cíle ≥ 40 px */
+/* mobil: řada filtrů byla vodorovně rolovací (z dob čipů) → overflow ořízl rozbalené menu Stav
+   na jednu položku. Teď jsou to 3 rozbalovací tlačítka → zalomit, menu se ukáže celé. */
+@media (max-width: 767.98px) {
+  .d-flex.orders-status-filter { flex-wrap: wrap !important; overflow: visible !important; }
+}
+@media (max-width: 1080px) {
+  .orders-status-filter .crm-filter-dd-toggle { min-height: 40px !important; }
+  .orders-center-table .afx-row-actions .btn { min-height: 40px !important; min-width: 40px !important; }
+  .orders-center-table td a.order-code-main,
+  .orders-center-table td a.phone-qr-trigger,
+  .orders-center-table td a[href^="mailto:"] { display: inline-flex !important; align-items: center; min-height: 40px; }
+}
+/* tmavý vzhled: barevné texty a ikony (značka, e-mail, foto, doprava, koš) na sytých tónech řádků
+   (zelená Připraveno, žlutá, oranžová …) měly 2,6–4,4 : 1 → světlejší odstíny téže barvy */
+html:not([data-lg-theme="light"]) .orders-table-wrap .orders-center-table tbody tr.order-row > td .text-info { color: #9edcff !important; }
+html:not([data-lg-theme="light"]) .orders-table-wrap .orders-center-table tbody tr.order-row > td .text-primary { color: #a8d4ff !important; }
+html:not([data-lg-theme="light"]) .orders-table-wrap .orders-center-table tbody tr.order-row > td .text-success { color: #8af0a8 !important; }
+html:not([data-lg-theme="light"]) .orders-table-wrap .orders-center-table tbody tr.order-row > td .text-danger { color: #ffb0ba !important; }
+html:not([data-lg-theme="light"]) .orders-table-wrap .orders-center-table tbody tr.order-row > td .badge.bg-warning.text-dark { color: #cfe6ff !important; }
+html:not([data-lg-theme="light"]) .orders-table-wrap .orders-center-table tbody tr.order-row > td .btn-outline-danger:not(:hover) { color: #ffa3b1 !important; }
+</style>
+<div class="orders-stats mb-4"><div class="orders-stats-grid">
+    <div class="orders-stat-col">
         <a href="?filter=<?php echo urlencode('Přijato'); ?>&group=1" class="text-decoration-none">
             <div class="card bg-primary bg-opacity-10 border-0 p-3 <?php echo isOrderStatusIn($filter_status, 'new') ? 'ring-2 ring-primary border-primary border-1 shadow-sm' : ''; ?>">
                 <div class="d-flex align-items-center">
@@ -245,7 +307,7 @@ $active_branch_filter = crmCanSeeAllOrders() ? (int)($_GET['branch_id'] ?? 0) : 
             </div>
         </a>
     </div>
-    <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+    <div class="orders-stat-col">
         <a href="?filter=<?php echo urlencode('Čeká na zákazníka'); ?>&group=1" class="text-decoration-none">
             <div class="card bg-info bg-opacity-10 border-0 p-3 <?php echo isOrderStatusIn($filter_status, 'pending_approval') ? 'ring-2 ring-info border-info border-1 shadow-sm' : ''; ?>">
                 <div class="d-flex align-items-center">
@@ -258,7 +320,7 @@ $active_branch_filter = crmCanSeeAllOrders() ? (int)($_GET['branch_id'] ?? 0) : 
             </div>
         </a>
     </div>
-    <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+    <div class="orders-stat-col">
         <a href="?filter=<?php echo urlencode('V opravě'); ?>&group=1" class="text-decoration-none">
             <div class="card bg-warning bg-opacity-10 border-0 p-3 <?php echo isOrderStatusIn($filter_status, 'in_progress') ? 'ring-2 ring-warning border-warning border-1 shadow-sm' : ''; ?>">
                 <div class="d-flex align-items-center">
@@ -271,7 +333,7 @@ $active_branch_filter = crmCanSeeAllOrders() ? (int)($_GET['branch_id'] ?? 0) : 
             </div>
         </a>
     </div>
-    <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+    <div class="orders-stat-col">
         <a href="?filter=<?php echo urlencode('Připraveno k převzetí'); ?>&group=1" class="text-decoration-none">
             <div class="card bg-success bg-opacity-10 border-0 p-3 <?php echo (isOrderStatusIn($filter_status, 'completed')) ? 'ring-2 ring-success border-success border-1 shadow-sm' : ''; ?>">
                 <div class="d-flex align-items-center">
@@ -285,7 +347,7 @@ $active_branch_filter = crmCanSeeAllOrders() ? (int)($_GET['branch_id'] ?? 0) : 
         </a>
     </div>
     <?php /* Nepřidělené + Nedokončené — stejná řada, stejný styl karet */ ?>
-    <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+    <div class="orders-stat-col">
         <a href="orders.php" class="text-decoration-none" title="Aktivní zakázky bez technika — <?php echo e($__uLabel); ?>">
             <div class="card bg-danger bg-opacity-10 border-0 p-3">
                 <div class="d-flex align-items-center">
@@ -298,7 +360,7 @@ $active_branch_filter = crmCanSeeAllOrders() ? (int)($_GET['branch_id'] ?? 0) : 
             </div>
         </a>
     </div>
-    <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+    <div class="orders-stat-col">
         <a href="orders.php" class="text-decoration-none" title="Všechny rozpracované zakázky — <?php echo e($__uLabel); ?>">
             <div class="card border-0 p-3" style="background: rgba(191,90,242,.10);">
                 <div class="d-flex align-items-center">
@@ -311,7 +373,7 @@ $active_branch_filter = crmCanSeeAllOrders() ? (int)($_GET['branch_id'] ?? 0) : 
             </div>
         </a>
     </div>
-</div>
+</div></div>
 
 <?php /* v4.6.0 (přání majitele 27. 11. 2026): velký nadpis s POČTEM zakázek hned vedle,
          vpravo vysvětlivky ikon, které jsou na konci každého řádku. */ ?>
@@ -607,6 +669,41 @@ $__techs     = getActiveTechnicians(true);
         </div>
     </div>
 </div>
+<script>
+// v4.7.9: tabulka širší než karta (lupa CRM 150–200 %, menší okno) → vodorovné rolování uvnitř karty.
+// Jen když je potřeba: jinak zůstává overflow:visible, aby rozbalovací menu akcí nic neořezávalo.
+(function () {
+    var w = document.querySelector('.orders-table-wrap'), t = w && w.querySelector('table');
+    if (!w || !t) return;
+    var busy = false;
+    function fit() {
+        if (busy) return; busy = true;
+        w.classList.remove('is-compact', 'is-scroll');
+        if (t.offsetWidth > w.clientWidth + 1) {
+            w.classList.add('is-compact');                                   // 1) zhustit
+            if (t.offsetWidth > w.clientWidth + 1) w.classList.add('is-scroll');   // 2) až pak rolovat
+        }
+        busy = false;
+    }
+    fit();
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(w);
+    window.addEventListener('resize', fit);
+})();
+// v4.7.9: menu filtru „Stav" má ~15 položek — při lupě 150–200 % bylo vyšší než okno a horní
+// položky (Všechny zakázky, Přijato) utekly nad obraz. Výška max. 60 % okna (přepočteno na lupu
+// CRM = zoom na <html>, vh by se zvětšilo s ní), zbytek roluje uvnitř menu.
+document.querySelectorAll('.orders-status-filter [data-bs-toggle="dropdown"]').forEach(function (tg) {
+    tg.addEventListener('show.bs.dropdown', function () {
+        var m = tg.parentElement.querySelector('.dropdown-menu');
+        if (!m) return;
+        var z = parseFloat(document.documentElement.style.zoom) || 1;
+        var r = tg.getBoundingClientRect(), ih = window.innerHeight;
+        var room = Math.max(ih - r.bottom, r.top) - 12;                 // víc místa pod, nebo nad tlačítkem
+        m.style.setProperty('max-height', Math.round(Math.max(180, Math.min(room, ih * 0.7)) / z) + 'px', 'important');
+        m.style.setProperty('overflow-y', 'auto', 'important');
+    });
+});
+</script>
 
 <!-- Pagination -->
 <?php if ($total_pages > 1): ?>
