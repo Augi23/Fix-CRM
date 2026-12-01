@@ -715,7 +715,7 @@ function crmRenderDocumentSheet(string $type, array $values, string $lang, strin
 /** Sdílené CSS dokumentového sheetu (jednotný vizuál klientských dokladů). */
 function crmDocumentSheetCss(): string {
     return <<<'CSS'
-        :root { --ink:#111318; --sub:#4d5560; --muted:#949aa4; --line:#e8ebf0;
+        :root { --ink:#111318; --sub:#4d5560; --muted:#6b727c; /* dřív #949aa4 = 2,8 : 1 na bílé (QA 12/2026) */ --line:#e8ebf0;
                 --accent:#0a84ff; --accent-ink:#0a5bd6; --soft:#f6f8fb; }
         * { box-sizing: border-box; }
         .sheet { max-width: 840px; margin: auto; background: #fff; border-radius: 18px; overflow: hidden;
@@ -752,6 +752,15 @@ function crmDocumentSheetCss(): string {
             .fgrid > .dfield { grid-column: span 4; }
             .fgrid > .dfield--c2,
             .fgrid > .dfield--c3 { grid-column: span 2; }
+            /* hlavička: číslo a datum dokladu se na úzkém listu nevešly vedle loga (ořez 39–47 px) */
+            .doc-head { flex-wrap: wrap; gap: 10px 24px; }
+            .doc-meta { text-align: left; }
+        }
+        /* dotyk: pole listu měla 24–27 px, mazací křížek fotky 22 px → klikací plocha 40 px */
+        @media screen and (pointer: coarse), screen and (max-width: 575.98px) {
+            .dinput { min-height: 40px; }
+            textarea.dinput { min-height: 40px; }
+            .photo-del::after { content: ''; position: absolute; inset: -9px; border-radius: 50%; }
         }
         .dfield label { display: block; font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin-bottom: 1px; }
         .dinput { width: 100%; border: none; border-bottom: 1px dashed #c9cfd8; background: transparent; padding: 2px 0 4px;
@@ -763,22 +772,22 @@ function crmDocumentSheetCss(): string {
         .photo-item { position: relative; display: inline-block; }
         .photos img { width: 110px; height: 110px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); display: block; }
         .photo-del { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; border-radius: 50%;
-                     border: none; background: #ff375f; color: #fff; font-size: 14px; line-height: 1; cursor: pointer;
+                     border: none; background: #d70015; color: #fff; font-size: 14px; line-height: 1; cursor: pointer;
                      box-shadow: 0 2px 6px rgba(0,0,0,.25); }
         .photo-add { width: 110px; height: 110px; border: 2px dashed #c9cfd8; border-radius: 10px; display: flex;
-                     align-items: center; justify-content: center; cursor: pointer; color: #949aa4; font-size: 34px;
+                     align-items: center; justify-content: center; cursor: pointer; color: #6b727c; font-size: 34px;
                      font-weight: 300; transition: border-color .15s, color .15s; }
         .photo-add:hover { border-color: var(--accent); color: var(--accent); }
         /* doklad totožnosti — interní blok, na tisku se nikdy neobjeví */
         .block--internal { border: 1px dashed #f0a500; border-radius: 12px; padding: 10px 12px; background: #fffdf6; }
-        .internal-tag { font-size: 10.5px; font-weight: 700; color: #a86a00; background: #ffefc2;
+        .internal-tag { font-size: 10.5px; font-weight: 700; color: #7a4d00; background: #ffefc2;
                         border-radius: 6px; padding: 2px 7px; margin-left: 6px; vertical-align: middle; }
         .idscans { display: flex; gap: 14px; flex-wrap: wrap; }
         .idscan-label { font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
         .idscan-thumb { position: relative; display: inline-block; }
         .idscan-thumb img { width: 150px; height: 100px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); display: block; }
         .idscan-add { width: 150px; height: 100px; border: 2px dashed #c9cfd8; border-radius: 8px; display: flex;
-                      align-items: center; justify-content: center; font-size: 24px; color: #9aa3ae; cursor: pointer; }
+                      align-items: center; justify-content: center; font-size: 24px; color: #6b727c; cursor: pointer; }
         .idscan-add:hover { border-color: var(--accent); color: var(--accent); }
         .idscan-note { font-size: 10.5px; color: var(--muted); margin-top: 8px; line-height: 1.45; }
         @media print { .block--internal { display: none !important; } }

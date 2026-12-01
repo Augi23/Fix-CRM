@@ -52,13 +52,18 @@ $pageTitle = __($cfg['title_key'], $lang);
     <link rel="stylesheet" href="assets/css/sf-pro.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/sf-pro.css'); ?>">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <style>
-        body { margin: 0; background: #eceff3; padding: 74px 14px 40px;
+        body { margin: 0; background: #eceff3; padding: 0 14px 40px;
                font-family: 'SF Pro Display', -apple-system, "Segoe UI", Arial, sans-serif; }
         <?php echo crmDocumentSheetCss(); ?>
         /* ── horní lišta (jen na obrazovce) ── */
-        .doc-toolbar { position: fixed; top: 0; left: 0; right: 0; z-index: 50; display: flex; align-items: center;
-                       justify-content: space-between; gap: 12px; padding: 10px 16px; background: #0d1512; color: #eef2f8; }
-        .doc-toolbar .tb-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+        /* QA 12/2026: lišta byla position:fixed s pevným odsazením body (74/116 px) a akce
+           se nezalamovaly → pod 1400 px tlačítka přejela „Dokumenty", název i jazyk a
+           „Podepsat na tabletu" utekl za okraj. Teď je sticky (výška se počítá sama),
+           pod ~1400 px se akce zalomí na druhý řádek, na telefonu se posouvají do strany. */
+        .doc-toolbar { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; flex-wrap: wrap;
+                       justify-content: space-between; gap: 8px 12px; padding: 10px 16px; margin: 0 -14px 22px;
+                       background: #0d1512; color: #eef2f8; }
+        .doc-toolbar .tb-left { display: flex; align-items: center; gap: 14px; min-width: 0; flex: 1 1 200px; }
         .doc-toolbar a.back { color: rgba(255,255,255,.75); text-decoration: none; font-size: 13px; font-weight: 600; white-space: nowrap; }
         .doc-toolbar a.back:hover { color: #fff; }
         .doc-toolbar .tb-title { font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -67,19 +72,26 @@ $pageTitle = __($cfg['title_key'], $lang);
                     border-radius: 10px; overflow: hidden; }
         .lang-seg button { border: 0; background: transparent; color: rgba(255,255,255,.65); font-weight: 700;
                            font-size: 12px; padding: 6px 12px; cursor: pointer; }
-        .lang-seg button.on { background: #0a84ff; color: #fff; }
-        .tb-actions { display: flex; gap: 8px; }
+        .lang-seg button.on { background: #0062cc; color: #fff; }   /* QA 12/2026: #0a84ff = 3,7 : 1 → 5,8 : 1 */
+        .tb-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; min-width: 0; }
         .tb-btn { border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.06); color: #eef2f8;
                   border-radius: 10px; padding: 7px 13px; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
         .tb-btn:hover { background: rgba(255,255,255,.14); }
-        .tb-btn--primary { background: #0a84ff; border-color: #0a84ff; }
-        .tb-btn--primary:hover { background: #0a5bd6; }
+        .tb-btn--primary { background: #0062cc; border-color: #0062cc; color: #fff; }
+        .tb-btn--primary:hover { background: #004a9f; }
         .tb-btn:disabled { opacity: .5; cursor: default; }
         #docToast { position: fixed; right: 16px; bottom: 16px; z-index: 99; padding: 11px 16px; border-radius: 12px;
                     color: #fff; font-weight: 600; font-size: 13.5px; display: none; box-shadow: 0 8px 32px rgba(0,0,0,.35); }
         @media (max-width: 760px) {
-            body { padding-top: 116px; }
-            .doc-toolbar { flex-wrap: wrap; }
+            .tb-actions { flex: 1 1 100%; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto;
+                          scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+            .tb-actions::-webkit-scrollbar { display: none; }
+        }
+        /* telefon / dotyk: jazyk a akce 40 px */
+        @media (max-width: 575.98px), (pointer: coarse) {
+            .lang-seg button { min-height: 40px; min-width: 44px; }
+            .tb-btn { min-height: 40px; }
+            .doc-toolbar a.back { display: inline-flex; align-items: center; min-height: 40px; }
         }
         @media print { .doc-toolbar, #docToast { display: none !important; } body { padding: 0; } }
     </style>
@@ -124,12 +136,12 @@ $pageTitle = __($cfg['title_key'], $lang);
     <div style="padding:14px 18px;border-bottom:1px solid #e6eaf0;display:flex;align-items:center;gap:10px;">
       <i class="fas fa-user-clock" style="color:#0a84ff;"></i>
       <strong style="flex:1;">Prodávající z dřívějšího dokladu</strong>
-      <button type="button" id="sellerClose" style="border:0;background:transparent;font-size:20px;color:#8b95a6;cursor:pointer;">&times;</button>
+      <button type="button" id="sellerClose" aria-label="Zavřít" style="border:0;background:transparent;font-size:20px;color:#5f6b7d;cursor:pointer;min-width:40px;min-height:40px;">&times;</button>
     </div>
     <div style="padding:14px 18px;">
       <input type="text" id="sellerQuery" placeholder="Jméno, telefon nebo e-mail…" autocomplete="off"
-             style="width:100%;padding:10px 12px;border:1px solid #d6dbe4;border-radius:10px;font-size:15px;">
-      <div style="font-size:12px;color:#8b95a6;margin-top:6px;">
+             style="width:100%;min-height:44px;padding:10px 12px;border:1px solid #d6dbe4;border-radius:10px;font-size:15px;">
+      <div style="font-size:12px;color:#5f6b7d;margin-top:6px;">
         Přenesou se jen údaje o osobě (jméno, adresa, doklad totožnosti…). Vykupovanou věc,
         částku i ověření totožnosti vyplň znovu — patří k tomuhle výkupu.
       </div>
@@ -454,7 +466,7 @@ $pageTitle = __($cfg['title_key'], $lang);
             input.value = (n && n.value.trim()) || (p && p.value.trim()) || '';
             setTimeout(function () { input.focus(); input.select(); }, 40);
             if (input.value.trim().length >= 2) { search(); }
-            else { results.innerHTML = '<div style="color:#8b95a6;font-size:13px;">Napiš aspoň dva znaky.</div>'; }
+            else { results.innerHTML = '<div style="color:#5f6b7d;font-size:13px;">Napiš aspoň dva znaky.</div>'; }
         }
         function close() { box.style.display = 'none'; }
 
@@ -462,12 +474,12 @@ $pageTitle = __($cfg['title_key'], $lang);
         function search() {
             var q = input.value.trim();
             if (q.length < 2) { results.innerHTML = ''; return; }
-            results.innerHTML = '<div style="color:#8b95a6;font-size:13px;">Hledám…</div>';
+            results.innerHTML = '<div style="color:#5f6b7d;font-size:13px;">Hledám…</div>';
             fetch('api/doc_seller_lookup.php?q=' + encodeURIComponent(q), { credentials: 'same-origin' })
                 .then(function (r) { return r.json(); })
                 .then(function (d) {
                     if (!d || !d.ok) { results.innerHTML = '<div style="color:#c0392b;font-size:13px;">' + esc((d && d.error) || 'Hledání selhalo.') + '</div>'; return; }
-                    if (!d.people.length) { results.innerHTML = '<div style="color:#8b95a6;font-size:13px;">Nikdo takový u nás zatím nic neprodával.</div>'; return; }
+                    if (!d.people.length) { results.innerHTML = '<div style="color:#5f6b7d;font-size:13px;">Nikdo takový u nás zatím nic neprodával.</div>'; return; }
                     results.innerHTML = d.people.map(function (p) {
                         var kdy = p.doc_date ? p.doc_date.split('-').reverse().join('. ') : '';
                         var kolik = p.count > 1 ? ' · ' + p.count + '× u nás' : '';
@@ -475,7 +487,7 @@ $pageTitle = __($cfg['title_key'], $lang);
                             + 'style="display:block;width:100%;text-align:left;border:1px solid #e6eaf0;background:#fff;'
                             + 'border-radius:12px;padding:10px 12px;margin-bottom:8px;cursor:pointer;">'
                             + '<div style="font-weight:700;font-size:14.5px;">' + esc(p.name) + '</div>'
-                            + '<div style="color:#8b95a6;font-size:12.5px;">' + esc(p.phone || p.email || '')
+                            + '<div style="color:#5f6b7d;font-size:12.5px;">' + esc(p.phone || p.email || '')
                             + ' · ' + esc(p.doc_type === 'zastava' ? 'zástava' : 'výkup') + ' ' + esc(p.doc_number)
                             + (kdy ? ' · ' + esc(kdy) : '') + esc(kolik) + '</div></button>';
                     }).join('');

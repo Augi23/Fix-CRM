@@ -134,7 +134,7 @@ if (($_GET['layout'] ?? '') === 'strip') {
     body { font-family: -apple-system, 'SF Pro Text', 'Segoe UI', Arial, sans-serif; background: #e9e9ec; color: #000; }
     .toolbar { display: flex; gap: 8px; flex-wrap: wrap; padding: 8mm; }
     .toolbar button, .toolbar a { padding: 8px 18px; border: 1px solid #999; border-radius: 8px; background: #f7f7f7; color: #000; text-decoration: none; font-size: 14px; cursor: pointer; }
-    .toolbar a.active { background: #0a84ff; color: #fff; border-color: #0a84ff; }
+    .toolbar a.active { background: #0062c9; color: #fff; border-color: #0062c9; }  /* #0a84ff = 3,6 : 1 s bílým písmem */
     .page {
         width: 210mm; height: 297mm; padding: 6mm; margin: 0 auto 6mm; background: #fff;
         display: flex; flex-direction: column; gap: 4mm; page-break-after: always; box-shadow: 0 2px 12px rgba(0,0,0,.18);

@@ -47,7 +47,7 @@ body.report-landscape { page: landscape; }
 :root {
     --rp-ink: #14171c;
     --rp-sub: #4d5560;
-    --rp-muted: #8b929c;
+    --rp-muted: #6b727c;   /* QA 12/2026: #8b929c = 3,1 : 1 na bílé → 4,9 : 1 */
     --rp-line: #dfe3ea;
     --rp-line-strong: #9ca4b0;
     --rp-soft: #f4f6fa;
@@ -101,17 +101,33 @@ body.report-landscape .report-toolbar { max-width: 287mm; }
     border: 0;
     border-radius: 10px;
     padding: 9px 18px;
-    background: var(--rp-accent);
+    background: #0066d6;   /* bílé písmo na #0a84ff mělo jen 3,65 : 1 */
     color: #fff;
     cursor: pointer;
     text-decoration: none;
     display: inline-block;
+    white-space: nowrap;
+    box-sizing: border-box;
 }
 .report-btn:hover { filter: brightness(1.06); }
 .report-btn--ghost {
     background: #fff;
     color: #333a44;
     border: 1px solid #c9cfd8;
+}
+
+/* Dotyk (tablet/telefon): tlačítka lišty aspoň 40 px na výšku. */
+@media (hover: none), (pointer: coarse) {
+    .report-btn { min-height: 40px; display: inline-flex; align-items: center; }
+}
+
+/* Telefon: list papíru (až 287 mm na šířku) se posouvá do strany sám o sobě —
+   jinak tabulka vytlačila celou stránku a řádky přetékaly mimo list. */
+@media screen and (max-width: 820px) {
+    body.report-body { padding: 12px 8px 32px; }
+    .report-sheet { padding: 16px 14px; overflow-x: auto; }
+    body .report-head { flex-wrap: wrap; gap: 10px 24px; }
+    body .report-head .rp-doc { text-align: left; }
 }
 
 /* ── Hlavička sestavy ───────────────────────────────────────────────────── */

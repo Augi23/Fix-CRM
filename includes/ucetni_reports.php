@@ -1091,7 +1091,7 @@ function afxUcetniPrintOpen(string $title, array $period, int $branchId, string 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?php echo e($title); ?> — <?php echo e($period['label']); ?></title>
 <link rel="stylesheet" href="assets/css/sf-pro.css">
-<link rel="stylesheet" href="assets/css/print-report.css">
+<link rel="stylesheet" href="assets/css/print-report.css?v=<?php echo (int)@filemtime(__DIR__ . '/../assets/css/print-report.css'); ?>">
 </head>
 <body class="report-body<?php echo $land ? ' report-landscape' : ''; ?>">
 <div class="report-toolbar no-print">

@@ -68,11 +68,23 @@ require_once 'includes/header.php';
    .row > [col] > .glass-panel { height:100% } (dlaždice Nástěnky) je tady
    natahovalo na výšku celého sloupce (638 px při pár řádcích obsahu). */
 .cmpl-detail .row > [class*="col-"] > .glass-panel { height: auto !important; }
+/* QA 12/2026 — tlačítka Dokumentů (plná šířka) se smí zalomit: globální .btn
+   { white-space: nowrap !important } z fix-crm-v2.css je na 390 px a při lupě
+   200 % vytlačilo až o 200 px za okraj obrazovky */
+.cmpl-detail .d-grid > .btn { white-space: normal !important; min-width: 0; }
+/* oranžová ikona nadpisu: světlý vzhled 2,5 : 1 → tmavší oranžová */
+.cmpl-head-ico { color: #f97316; }
+html[data-lg-theme="light"] .cmpl-head-ico { color: #c2410c; }
+/* QA 12/2026 — telefon/dotyk: mazání přílohy (×) bylo 20 × 24 px → 40 × 40 */
+@media (max-width: 575.98px), (pointer: coarse) {
+    .cmpl-detail .cmpl-media-del { width: 40px; height: 40px; top: -10px !important; right: -10px !important;
+        padding: 0 !important; display: grid; place-items: center; font-size: 20px; line-height: 1; }
+}
 </style>
 <div class="container-fluid cmpl-detail" style="max-width: 1200px;">
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
         <h2 class="mb-0 text-white">
-            <i class="fas fa-rotate-left me-2" style="color:#f97316"></i><?php echo __('cmpl_detail'); ?>
+            <i class="fas fa-rotate-left me-2 cmpl-head-ico"></i><?php echo __('cmpl_detail'); ?>
             <span class="font-monospace"><?php echo e((string)$c['complaint_code']); ?></span>
             <?php if (($c['source'] ?? '') === 'client'): ?><span class="badge ms-2" style="background:#f97316;color:#fff">Klient</span><?php endif; ?>
         </h2>

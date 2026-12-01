@@ -639,6 +639,15 @@ $sestavaUrl = static function (string $key) use ($period, $branchId): string {
 };
 ?>
 
+<style>
+/* Výběr období: šířky sloupců podle obsahu, ne podle šířky okna — při lupě CRM
+   150–200 % (zoom na <html>, media queries se nemění) se jinak „Nastavit období"
+   nevešlo do tlačítka a název provozovny se usekl (QA 12/2026). */
+#ucetniObdobiForm > [class*="col-"] { flex: 1 1 9rem; width: auto; max-width: 100%; min-width: 0; }
+#ucetniObdobiForm > .uo-branch { flex-basis: 14rem; }
+#ucetniObdobiForm > .uo-submit { flex: 0 0 auto; }
+.uo-card-actions > .flex-grow-1 { min-width: 0; }
+</style>
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
     <h2 class="mb-0"><i class="fas fa-file-lines me-2"></i>Podklady pro účetní</h2>
 </div>
@@ -693,7 +702,7 @@ require __DIR__ . '/includes/accounting_tabs.php';
             <input type="date" name="do" class="form-control" value="<?php echo e($period['to']); ?>">
         </div>
 
-        <div class="col-sm-6 col-lg-3">
+        <div class="col-sm-6 col-lg-3 uo-branch">
             <label class="form-label small text-white-75 mb-1">Provozovna</label>
             <select name="pobocka" class="form-select" <?php echo $forcedBranch > 0 ? 'disabled' : ''; ?>>
                 <option value="0" <?php echo $branchId === 0 ? 'selected' : ''; ?>>Všechny provozovny</option>
@@ -706,7 +715,7 @@ require __DIR__ . '/includes/accounting_tabs.php';
             <?php endif; ?>
         </div>
 
-        <div class="col-sm-6 col-lg-2">
+        <div class="col-sm-6 col-lg-2 uo-submit">
             <button type="submit" class="btn btn-primary w-100"><i class="fas fa-rotate me-1"></i>Nastavit období</button>
         </div>
     </form>
@@ -736,7 +745,7 @@ require __DIR__ . '/includes/accounting_tabs.php';
                 <h6 class="mb-0"><?php echo e($def['nazev']); ?></h6>
             </div>
             <p class="small text-white-50 flex-grow-1 mb-3"><?php echo e($def['popis']); ?></p>
-            <div class="d-flex gap-2">
+            <div class="d-flex flex-wrap gap-2 uo-card-actions">
                 <a href="<?php echo e($sestavaUrl($key)); ?>" target="_blank" rel="noopener" class="btn btn-sm btn-primary flex-grow-1">
                     <i class="fas fa-up-right-from-square me-1"></i>Otevřít sestavu
                 </a>

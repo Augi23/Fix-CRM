@@ -237,6 +237,13 @@ $my_key = function_exists('crmStaffKey') ? crmStaffKey() : '';
 html[data-lg-theme="light"] .sup-price-age{color:rgba(16,23,42,.66)}
 .sup-gone{display:inline-block;margin-top:2px;padding:1px 7px;border-radius:6px;font-size:11.5px !important;font-weight:600;background:rgba(255,69,58,.16);color:#ff8a80}
 html[data-lg-theme="light"] .sup-gone{color:#b42318}
+/* QA 12/2026 (kolo 6): dotyk (telefon / pointer:coarse) — ikonová tlačítka v řádku
+   fronty (afx-row-actions: 32–37 × 40 px) a „kopírovat SKU" (44 × 30 px) → ≥ 40 px;
+   počítač s myší beze změny */
+@media (max-width: 575.98px), (pointer: coarse) {
+  .afx-row-actions .btn { min-width: 40px; display: inline-flex; align-items: center; justify-content: center; }
+  .copy-sku-btn { min-height: 40px !important; min-width: 40px !important; display: inline-flex !important; align-items: center; justify-content: center; vertical-align: middle; }
+}
 </style>
 <?php
 // Flash: přidání katalogu dodavatele
@@ -398,7 +405,7 @@ if (isset($_GET['catalog_imported'])):
                                     </a>
                                 <?php else: ?>
                                     <div class="bg-dark bg-opacity-25 rounded d-flex align-items-center justify-content-center shadow-sm border border-secondary" style="width: 40px; height: 40px;">
-                                        <i class="fas fa-image text-muted opacity-25"></i>
+                                        <i class="fas fa-image text-muted" aria-hidden="true"></i>
                                     </div>
                                 <?php endif; ?>
                             </td>

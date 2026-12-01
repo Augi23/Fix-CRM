@@ -15,6 +15,22 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.7.15',
+        'date' => '2026-12-01',
+        'time' => '13:35',
+        'title' => 'Čitelnost a ovládání i na zbylých stránkách: účetnictví, banka, sklad, nákupy, dokumenty, hledání, pošta',
+        'items' => [
+            '<b>Nahrávání souborů</b> (přílohy reklamací, fotky a dokumenty k zakázce, fotky výkupu, video produktu): na novějším PHP (8.5) se před odpověď serveru vypsalo upozornění na zastaralou funkci a CRM pak hlásilo „Chyba spojení“, i když se soubor uložil. Opraveno ve všech sedmi místech.',
+            '<b>Banka</b>: v režimu nahraných výpisů (GPC) nefungovalo tlačítko „Spárovat“ ani zrušení párování — skript spadl na chybějícím tlačítku synchronizace. Opraveno.',
+            '<b>Přesuny skladu</b>: v historii se místo data zobrazoval kus HTML kódu; opraveno i skloňování („2 položky“). <b>Úprava dílu bez SKU</b> vypsala do kolonky varování a uložení skončilo chybou — opraveno.',
+            '<b>Účetnictví</b>: ikony akcí u faktur se zalomí (dřív smrskly sloupec Položka na jedno slovo na řádek), v okně Nová faktura jdou na telefonu vyplnit všechna pole. Čísla v Účetním prodeji jsou čitelná i ve světlém vzhledu, výběr období v Podkladech se nerozpadá při zvětšení CRM, tisková sestava se na telefonu neposouvá do strany.',
+            '<b>Výkupní a zástavní list</b> (dokument): horní lišta s tlačítky se nerozpadá na tabletu ani telefonu; šedé popisky, datum a podpisy na listu jsou tmavší (i v tisku), číslo dokladu se na telefonu neořízne, pole a mazání fotek mají na telefonu větší dotykovou plochu.',
+            '<b>Nákupní seznam</b>: modrá a zelená tlačítka a čísla statistik jsou čitelná; zamítnuté položky jsou přeškrtnuté místo vybledlé. <b>Umístění</b>: dlouhá poznámka u police už neroztahuje stránku do strany. <b>3D mapa skladu</b> má na telefonu zalomenou lištu a správně aktivní záložku „Umístění“.',
+            '<b>Hledání, třídění pošty, detail reklamace, přihlášení, zákaznický displej, podpisová stanice, výkup online</b>: čitelné šedé a barevné texty, tlačítka se nevyjíždějí z obrazovky, „Přihlásit se“ má bílý text na sytě modré, na zákaznickém displeji jde formulář vždy dorolovat k „Odeslat“.',
+            'V celém CRM: čas u data je výraznější, oranžové štítky a legenda ikon ve světlém vzhledu tmavší, ikony oka a tisku (tmavý obrys) jsou v tmavém vzhledu vidět, dlouhá tlačítka přes celou šířku se zalomí, malá ikonová tlačítka (i v akčním sloupci tabulek skladu a produktů) mají na telefonu 40 px.',
+        ],
+    ],
+    [
         'version' => '4.7.14',
         'date' => '2026-12-01',
         'time' => '12:41',
@@ -25,8 +41,8 @@ $entries = [
     ],
     [
         'version' => '4.7.13',
-        'date' => '2026-12-02',
-        'time' => '11:15',
+        'date' => '2026-12-01',
+        'time' => '12:12',
         'title' => 'Reklamace: větší tlačítka v řádcích na telefonu a tabletu',
         'items' => [
             '<b>Tabulka reklamací na telefonu a dotykovém tabletu</b>: malá tlačítka v řádku (35 × 19 px) a výběr stavu mají aspoň 40 px na výšku, takže se netrefíte do vedlejšího. Na počítači s myší zůstávají kompaktní.',
@@ -34,8 +50,8 @@ $entries = [
     ],
     [
         'version' => '4.7.12',
-        'date' => '2026-12-02',
-        'time' => '10:30',
+        'date' => '2026-12-01',
+        'time' => '12:11',
         'title' => 'Čitelnost a dotyk: šipky řazení, záložky a tlačítka na telefonu, tabulka reklamací',
         'items' => [
             '<b>Šipky řazení ⇅</b> v záhlaví tabulek (zakázky, klienti, produkty, reklamace, přehledy) jsou výraznější v obou vzhledech.',
@@ -60,8 +76,8 @@ $entries = [
     ],
     [
         'version' => '4.7.10',
-        'date' => '2026-12-02',
-        'time' => '02:00',
+        'date' => '2026-12-01',
+        'time' => '11:00',
         'title' => 'Reklamace se zakládá bez falešné chyby; podpis a tisk při zvětšení CRM, ovladač lupy nic nezakrývá, chat při lupě, větší dotyková tlačítka',
         'items' => [
             '<b>Založení reklamace hlásilo chybu, i když se reklamace uložila</b> („Reklamaci se nepodařilo založit: There is no active transaction“). Příprava tabulky pro fotky běžela uprostřed ukládání a databáze tím ukládání předčasně potvrdila. Reklamace se tak uložila, ale obsluha viděla chybu a mohla ji založit podruhé — <b>doporučuji projít reklamace z posledních dnů, jestli tam nejsou dvojice</b>. Teď se příprava tabulek dělá před ukládáním a hlásí se „založeno“.',
@@ -77,7 +93,7 @@ $entries = [
     [
         'version' => '4.7.9',
         'date' => '2026-12-01',
-        'time' => '23:30',
+        'time' => '10:06',
         'title' => 'Čitelnost: zakázky, detail zakázky, nástěnka, dock, chat a naskladnění; zvětšení CRM bez přetékání',
         'items' => [
             '<b>Seznam zakázek</b>: při zvětšení CRM (lupa 150–200 %) se dlaždice statistik řadí podle místa a texty se nepřekrývají; tabulka se nejdřív zhustí a při velké lupě se posouvá uvnitř karty, ne celá stránka. S/N a čas v řádku jsou čitelné i ve světlém vzhledu, stejně jako telefon, e-mail, pobočka a ikony na barevných řádcích. Menu filtru Stav je celé vidět i na telefonu a při lupě.',
@@ -92,7 +108,7 @@ $entries = [
     [
         'version' => '4.7.8',
         'date' => '2026-12-01',
-        'time' => '20:30',
+        'time' => '09:15',
         'title' => 'Čitelnost v obou vzhledech: tlačítka, šedé a barevné texty, přepínače, rozpis, pokladna, horní a spodní lišta',
         'items' => [
             '<b>Hlavní modrá tlačítka</b> (Uložit, Nahrát, Pokračovat, Další v nové zakázce, stránkování) měla bílý text na světle azurové — skoro nečitelný v obou vzhledech. V tmavém vzhledu zůstává azurová, text je tmavě modrý; ve světlém je tlačítko tmavší modré s bílým textem. Totéž zvolený přepínač a iniciály v avataru. „Dokončit prodej“ v pokladně a aktivní „Zařízení / Příslušenství“ u produktů jsou tmavší modré.',
@@ -134,7 +150,7 @@ $entries = [
     [
         'version' => '4.7.4',
         'date' => '2026-12-01',
-        'time' => '14:00',
+        'time' => '07:22',
         'title' => 'Světlý vzhled: čitelný rozpis služeb, návody, fotky modelů, přepínače a pokladna',
         'items' => [
             '<b>Rozpis služeb</b>: karty dnů zůstávaly ve světlém vzhledu tmavé a den s datem byly tmavé na tmavém — skoro neviditelné. Karty jsou teď světlé, dnešek jemně modrý, minulé dny šedé; dny, data, otvírací doba, jména, časy i poznámky jsou čitelné.',

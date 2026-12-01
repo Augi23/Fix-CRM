@@ -151,7 +151,7 @@ for ($i = 0; $i < $count && $saved < $max_files; $i++) {
         $rejected[] = $name . ' (soubor se nepodařilo uložit)';
     }
 }
-finfo_close($finfo);
+unset($finfo); // finfo_close() je od PHP 8.5 zastaralé — jeho hláška před JSON rozbila odpověď (QA 12/2026)
 
 if ($saved === 0) {
     $detail = $rejected ? (' ' . implode('; ', array_slice($rejected, 0, 3))) : '';

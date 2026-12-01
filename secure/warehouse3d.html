@@ -164,6 +164,35 @@
     #searchWrap { width: 200px; }
   }
 </style>
+<style>
+  /* ── QA 12/2026 (kolo 6): čitelnost + dotyk (mapa je tmavý ostrůvek v obou vzhledech CRM) ──
+     Šedé texty s průhledností .28–.45 měly na černé 2,1–4,4 : 1 → ≥ .6 (≥ 5 : 1).
+     Horní lišta se na telefonu nezalamovala (562 px na 360/390 → vodorovné rolování)
+     → zalomení, hledání na celý řádek. Dotyk (telefon / pointer:coarse): ovladače ≥ 40 px. */
+  #branchLbl, #panel .sub, .chip .n, .pMeta, .sdSub { color: rgba(255,255,255,.62); }
+  #results .none, #panel .empty, .sdHint, .shelfHead .cnt.zero, #mapBox .hint { color: rgba(255,255,255,.6); }
+  .cap { color: rgba(255,255,255,.58); }
+  #q::placeholder { color: rgba(255,255,255,.58); }
+  #topbar { flex-wrap: wrap; row-gap: 8px; }
+  #topbar .ttl, #branchLbl { min-width: 0; }
+  @media (max-width: 600px) {
+    #searchWrap { order: 10; width: 100%; margin-left: 0; }
+    #editBtn { margin-left: auto; }
+    #branchLbl { white-space: normal; }
+    #editBar { flex-wrap: wrap; border-radius: 14px; }
+  }
+  @media (max-width: 575.98px), (pointer: coarse) {
+    .btn { height: 40px; }
+    #searchBox { height: 44px; }
+    #q { align-self: stretch; }
+    #homeBtn { width: 40px !important; height: 40px !important; }
+    #unplaced { min-height: 40px; display: inline-flex; align-items: center; }
+    #editBar .lnk, .sdX { min-height: 40px; min-width: 40px; }
+    .sdForm input { height: 40px; }
+    .pPlus { width: 40px; height: 40px; }
+    #results .row { min-height: 40px; }
+  }
+</style>
 </head>
 <body>
 <div id="fatal"></div>
@@ -920,7 +949,7 @@
     if (!r) { P.innerHTML = '<div class="empty">Klikni na regál v mapě pro zobrazení polic.</div>'; return; }
 
     const rpos = r.n < 900 ? 'R' + r.n : r.code;
-    let html = '<h3>' + esc(rpos) + (r.name ? ' <span style="font-weight:400;font-size:13px;color:rgba(255,255,255,.5)">' + esc(r.name) + '</span>' : '') + ' <span class="mono" style="font-size:11px;color:rgba(255,255,255,.3)" title="Kód regálu (identita)">' + esc(r.code) + '</span><span class="sp"></span></h3>';
+    let html = '<h3>' + esc(rpos) + (r.name ? ' <span style="font-weight:400;font-size:13px;color:rgba(255,255,255,.66)">' + esc(r.name) + '</span>' : '') + ' <span class="mono" style="font-size:11px;color:rgba(255,255,255,.6)" title="Kód regálu (identita)">' + esc(r.code) + '</span><span class="sp"></span></h3>';
     html += '<div class="sub"><a href="#" id="openInv" style="color:#5E9BFF;text-decoration:none">Otevřít obsah ve skladu →</a></div>';
 
     if (target && target.rackN === r.n) {
@@ -950,7 +979,7 @@
       html += '<div class="shelfRow' + (hotShelf ? ' hotShelf' : '') + (isSel ? ' selShelf' : '') + '" data-shelf="' + po.loc.id + '" title="Zobrazit obsah police">';
       html += '<div class="shelfHead"><span class="cd mono">' + esc(shelfPos(r, po)) + '</span><span class="nm">' + esc(po.loc.name || '') + '</span>'
         + '<span class="sp"></span><span class="cnt' + (po.parts > 0 ? '' : ' zero') + '">' + (po.parts > 0 ? po.parts + ' dílů' : 'prázdná') + '</span>'
-        + '<span class="mono" style="font-size:10px;color:rgba(255,255,255,.3)">' + esc(po.loc.code) + '</span></div>';
+        + '<span class="mono" style="font-size:10px;color:rgba(255,255,255,.6)">' + esc(po.loc.code) + '</span></div>';
       html += '</div>';
     });
     if (r.loose > 0) {
@@ -960,7 +989,7 @@
     if (!r.police.length) {
       html += '<div class="empty">Regál zatím nemá v CRM police — založ je v Umístěních.</div>';
     }
-    html += '<div style="font-size:10px;color:rgba(255,255,255,.3);line-height:1.6">Názvy a struktura polic se spravují v CRM (Sklad → Umístění); mapa je jen zobrazuje.</div>';
+    html += '<div style="font-size:10px;color:rgba(255,255,255,.6);line-height:1.6">Názvy a struktura polic se spravují v CRM (Sklad → Umístění); mapa je jen zobrazuje.</div>';
     P.innerHTML = html;
 
     if (!r.drawer) {

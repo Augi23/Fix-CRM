@@ -81,7 +81,9 @@ if ($preview === '') {
   #adPrice { color: var(--cyan); font-size: 3.2vw; font-weight: 900; margin-top: 1.6vh; }
 
   /* ── FORMULÁŘ ── */
-  #vForm { align-items: center; justify-content: center; }
+  /* nižší monitor (768 px) + firemní pole: karta je vyšší než obrazovka a body má
+     overflow:hidden — bez vlastního posuvu by „Odeslat" zůstalo mimo dosah */
+  #vForm { align-items: safe center; justify-content: center; overflow-y: auto; padding: 2vh 0; }
   .formCard { width: min(880px, 92vw); background: var(--panel); border: 1px solid var(--line);
               border-radius: 28px; padding: 44px 48px; }
   .formCard h1 { font-size: 34px; margin-bottom: 6px; }
@@ -100,7 +102,8 @@ if ($preview === '') {
   .isCompany .companyOnly { display: block; }
   #fSubmit { width: 100%; margin-top: 26px; font-size: 22px; font-weight: 700; color: #fff;
     padding: 18px; border: 0; border-radius: 16px; cursor: pointer;
-    background: linear-gradient(180deg, #52a9ff, #0a84ff); box-shadow: 0 8px 24px rgba(10,132,255,.35); }
+    background: linear-gradient(180deg, #1a73e8, #0058bd); box-shadow: 0 8px 24px rgba(10,132,255,.35); }
+  /* QA 12/2026: bílý text na #52a9ff→#0a84ff měl 2,5–3,7 : 1 → sytější modrá 4,5–6,7 : 1 */
   #fSubmit:disabled { opacity: .5; }
   #fErr { color: #ff6b6b; font-size: 16px; margin-top: 14px; min-height: 20px; }
 

@@ -59,7 +59,7 @@ $mime = '';
 if (function_exists('finfo_open')) {
     $fi = finfo_open(FILEINFO_MIME_TYPE);
     $mime = (string)@finfo_file($fi, $tmp);
-    finfo_close($fi);
+    unset($fi); // finfo_close() je od PHP 8.5 zastaralé — jeho hláška před JSON rozbila odpověď (QA 12/2026)
 }
 $allowed = ['video/mp4' => 'mp4', 'video/quicktime' => 'mov', 'video/webm' => 'webm', 'video/x-m4v' => 'mp4'];
 if (!isset($allowed[$mime])) { afx_vid_fail('Nepodporovaný formát videa (povoleno MP4, MOV, WEBM).'); }

@@ -100,6 +100,18 @@ $__canCreditNote = !function_exists('crmCanAccountingEdit') || crmCanAccountingE
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
 }
+/* Akce u faktury (až 9 ikon) se zalomí do dvou řádků — dřív jeden nezalomitelný
+   pás ikon smrskl sloupec Položka na jedno slovo na řádek (QA 12/2026). */
+#list-pane .acc-row-actions { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; min-width: 12.5rem; max-width: 15.5rem; }
+#list-pane .acc-row-actions > .btn { flex: 0 0 auto; margin: 0 !important; border-radius: 10px !important; }
+#list-pane .acc-col-item { min-width: 11rem; }
+/* Položky faktury: na úzkém displeji se tabulka posouvá do strany, místo aby se
+   pole Jednotka/Množství smrskla na 26 px, do kterých nejde psát. */
+#itemsTable { min-width: 620px; }
+#itemsTable .acc-item-del { min-width: 40px !important; min-height: 40px !important; }
+@media (hover: none), (pointer: coarse) {
+    #itemsTable .form-control-sm { min-height: 40px; }
+}
 </style>
 
 <div class="d-flex justify-content-between align-items-center mb-4">
@@ -177,7 +189,7 @@ $__canCreditNote = !function_exists('crmCanAccountingEdit') || crmCanAccountingE
                                     </td>
                                     <td><?php echo date('d.m.Y', strtotime($inv['date_issue'])); ?></td>
                                     <td><?php echo htmlspecialchars(trim((string)($inv['cust_name_override'] ?: ($inv['company'] ?: trim($inv['first_name'] . ' ' . $inv['last_name'])))) ?: '—'); ?></td>
-                                    <td class="small"><?php echo htmlspecialchars($inv['item_names'] ?: '—'); ?></td>
+                                    <td class="small acc-col-item"><?php echo htmlspecialchars($inv['item_names'] ?: '—'); ?></td>
                                     <td><?php echo getInvoiceStatusBadge($inv['status'], $inv); ?>
                                         <?php if (!empty($inv['is_overdue'])): ?>
                                             <div class="small text-danger mt-1"><i class="fas fa-hourglass-end me-1"></i><?php echo (int)$inv['overdue_days']; ?> dní po splatnosti</div>
@@ -186,7 +198,7 @@ $__canCreditNote = !function_exists('crmCanAccountingEdit') || crmCanAccountingE
                                     </td>
                                     <td class="fw-bold"><?php echo (($inv['invoice_type'] ?? 'invoice') === 'credit_note' ? '−' : '') . number_format((float)$inv['total_amount'], 0, ',', ' ') . ' ' . $inv['currency']; ?></td>
                                     <td class="text-end">
-                                        <div class="btn-group btn-group-sm">
+                                        <div class="btn-group btn-group-sm acc-row-actions">
                                             <button class="btn btn-outline-dark" onclick="openUniversalPreview('print_invoice.php?id=<?php echo $inv['id']; ?>', '<?php echo (($inv['invoice_type'] ?? 'invoice') === 'credit_note') ? __('credit_note') : __('invoice'); ?> <?php echo $inv['invoice_number']; ?>')" title="<?php echo __('preview'); ?>"><i class="fas fa-eye"></i></button>
                                             <button class="btn btn-outline-primary" onclick="editInvoice(<?php echo $inv['id']; ?>)" title="<?php echo __('edit'); ?>"><i class="fas fa-edit"></i></button>
                                             <?php /* dobropis jen k faktuře (ne k dobropisu ani stornu) — server to hlídá taky */ ?>
@@ -195,13 +207,13 @@ $__canCreditNote = !function_exists('crmCanAccountingEdit') || crmCanAccountingE
                                             <?php endif; ?>
                                             <button class="btn btn-outline-info" onclick="exportPohoda(<?php echo $inv['id']; ?>)" title="Pohoda"><i class="fas fa-file-export"></i></button>
                                             <button class="btn btn-outline-secondary" onclick="exportS3(<?php echo $inv['id']; ?>)" title="S3 Money"><i class="fas fa-file-csv"></i></button>
-                                            <button class="btn btn-outline-dark" onclick="openUniversalPreview('print_invoice.php?id=<?php echo $inv['id']; ?>', '<?php echo __('print'); ?> <?php echo (($inv['invoice_type'] ?? 'invoice') === 'credit_note') ? __('credit_note') : __('invoice'); ?>')"><i class="fas fa-print"></i></button>
+                                            <button class="btn btn-outline-dark" onclick="openUniversalPreview('print_invoice.php?id=<?php echo $inv['id']; ?>', '<?php echo __('print'); ?> <?php echo (($inv['invoice_type'] ?? 'invoice') === 'credit_note') ? __('credit_note') : __('invoice'); ?>')" title="<?php echo __('print'); ?>"><i class="fas fa-print"></i></button>
                                             <?php if (!empty($inv['is_overdue'])): ?>
                                             <button class="btn btn-outline-warning" onclick="remindInvoice(<?php echo (int)$inv['id']; ?>, <?php echo htmlspecialchars(json_encode(trim((string)($inv['cust_email_override'] ?: ($inv['cust_email'] ?? ''))), JSON_UNESCAPED_UNICODE), ENT_QUOTES); ?>, <?php echo htmlspecialchars(json_encode((string)$inv['invoice_number'], JSON_UNESCAPED_UNICODE), ENT_QUOTES); ?>)" title="Poslat upomínku"><i class="fas fa-bell"></i></button>
                                             <?php endif; ?>
                                             <button class="btn btn-outline-success" onclick="emailInvoice(<?php echo $inv['id']; ?>, <?php echo htmlspecialchars(json_encode(trim((string)($inv['cust_email_override'] ?: ($inv['cust_email'] ?? ''))), JSON_UNESCAPED_UNICODE), ENT_QUOTES); ?>, <?php echo htmlspecialchars(json_encode((string)$inv['invoice_number'], JSON_UNESCAPED_UNICODE), ENT_QUOTES); ?>)" title="Odeslat e-mailem"><i class="fas fa-paper-plane"></i></button>
                                             <?php if ($__canDeleteInvoice): ?>
-                                            <button class="btn btn-outline-danger" onclick="deleteInvoice(<?php echo $inv['id']; ?>)"><i class="fas fa-trash"></i></button>
+                                            <button class="btn btn-outline-danger" onclick="deleteInvoice(<?php echo $inv['id']; ?>)" title="Smazat fakturu"><i class="fas fa-trash"></i></button>
                                             <?php endif; ?>
                                         </div>
                                     </td>
@@ -848,7 +860,7 @@ function addInvItem(data = {}) {
         <td><input type="text" class="form-control form-control-sm item-unit" value="${data.unit || 'ks'}"></td>
         <td><input type="number" step="0.01" class="form-control form-control-sm item-price" value="${data.price || '0'}" onchange="calcTotals()"></td>
         <td style="${isVatPayer ? '' : 'display:none;'}"><input type="number" class="form-control form-control-sm item-vat" value="${data.vat_rate || '<?php echo get_setting('acc_vat_rate', '21'); ?>'}" onchange="calcTotals()"></td>
-        <td><button type="button" class="btn btn-sm btn-link text-danger" onclick="this.closest('tr').remove(); calcTotals()"><i class="fas fa-times"></i></button></td>
+        <td><button type="button" class="btn btn-sm btn-link text-danger acc-item-del" title="Odebrat položku" aria-label="Odebrat položku" onclick="this.closest('tr').remove(); calcTotals()"><i class="fas fa-times"></i></button></td>
     `;
     tbody.appendChild(tr);
     calcTotals();

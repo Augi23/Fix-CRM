@@ -63,19 +63,19 @@ function afxTransferImg(?string $url): string {
         <?php if (!$canModifyStock): ?>
             <div class="alert alert-secondary border-0 mb-0"><i class="fas fa-eye me-2"></i>Přesouvat z pobočky <b><?php echo e(skladBranchLabel($skladBranch)); ?></b> a potvrzovat smí jen její zaměstnanci. Ty máš jen náhled.</div>
         <?php elseif (empty($draftItems)): ?>
-            <div class="text-muted py-3"><i class="fas fa-inbox me-2 opacity-50"></i>Zatím nic k přesunu. Ve Skladu (Servis / Produkty / Příslušenství) klikni u zboží na ikonu <i class="fas fa-right-left mx-1"></i> a přidej ho sem.</div>
+            <div class="text-muted py-3"><i class="fas fa-inbox me-2" aria-hidden="true"></i>Zatím nic k přesunu. Ve Skladu (Servis / Produkty / Příslušenství) klikni u zboží na ikonu <i class="fas fa-right-left mx-1"></i> a přidej ho sem.</div>
         <?php else: ?>
             <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
+                <table class="table table-hover align-middle mb-0 tr-draft">
                     <thead class="table-dark"><tr><th class="ps-3">Foto</th><th>Položka</th><th>Typ</th><th>Počet</th><th class="text-end pe-3">Akce</th></tr></thead>
                     <tbody>
                         <?php foreach ($draftItems as $it): $img = afxTransferImg($it['image_url'] ?? ''); ?>
                         <tr id="trItem<?php echo (int)$it['id']; ?>">
                             <td class="ps-3">
                                 <?php if ($img !== ''): ?><img src="<?php echo e($img); ?>" class="rounded shadow-sm" style="width:40px;height:40px;object-fit:cover;">
-                                <?php else: ?><div class="bg-dark bg-opacity-25 rounded d-flex align-items-center justify-content-center border border-secondary" style="width:40px;height:40px;"><i class="fas fa-image text-muted opacity-25"></i></div><?php endif; ?>
+                                <?php else: ?><div class="bg-dark bg-opacity-25 rounded d-flex align-items-center justify-content-center border border-secondary" style="width:40px;height:40px;"><i class="fas fa-image text-muted" aria-hidden="true"></i></div><?php endif; ?>
                             </td>
-                            <td class="fw-semibold"><?php echo e((string)$it['name']); ?></td>
+                            <td class="fw-semibold tr-name"><?php echo e((string)$it['name']); ?></td>
                             <td><span class="badge bg-info text-dark"><?php echo $it['item_type'] === 'product' ? 'Produkt' : 'Díl'; ?></span></td>
                             <td><?php echo (int)$it['qty']; ?> ks</td>
                             <td class="text-end pe-3">
@@ -102,10 +102,10 @@ function afxTransferImg(?string $url): string {
                 <div class="accordion-item bg-transparent border-secondary">
                     <h2 class="accordion-header">
                         <button class="accordion-button collapsed bg-transparent text-white" type="button" data-bs-toggle="collapse" data-bs-target="#trH<?php echo $hid; ?>">
-                            <span class="me-3"><i class="far fa-clock me-1 text-white-50"></i><?php echo e(crmDateTime($h['confirmed_at'] ?? $h['created_at'], true)); ?></span>
+                            <span class="me-3 tr-h-when"><?php /* crmDateTime() vrací hotové HTML (datum + ikona + čas) — dřív se escapovalo a v historii se ukazovaly značky <span …> */ echo crmDateTime($h['confirmed_at'] ?? $h['created_at'], true); ?></span>
                             <span class="badge me-2" style="background:rgba(85,212,255,.18);color:#7fe3ff;"><?php echo e(skladBranchLabel((int)$h['from_branch_id'])); ?> → <?php echo e(skladBranchLabel((int)$h['to_branch_id'])); ?></span>
-                            <span class="text-white-75 small me-2"><i class="fas fa-user-check me-1"></i>potvrdil: <b><?php echo e((string)($h['confirmed_by_name'] ?? '—')); ?></b></span>
-                            <span class="badge bg-secondary ms-auto"><?php echo count($items); ?> položek</span>
+                            <span class="text-white-75 tr-h-by me-2"><i class="fas fa-user-check me-1"></i>potvrdil: <b><?php echo e((string)($h['confirmed_by_name'] ?? '—')); ?></b></span>
+                            <?php $__n = count($items); ?><span class="badge bg-secondary ms-auto"><?php echo $__n; ?> <?php echo $__n === 1 ? 'položka' : ($__n >= 2 && $__n <= 4 ? 'položky' : 'položek'); ?></span>
                         </button>
                     </h2>
                     <div id="trH<?php echo $hid; ?>" class="accordion-collapse collapse" data-bs-parent="#trHistory">
@@ -156,5 +156,17 @@ function afxTransferImg(?string $url): string {
     });
 }());
 </script>
+
+<style>
+/* QA 12/2026 (kolo 6): „potvrdil: …" v záhlaví historie mělo třídu .small, kterou
+   fix-crm-v2.css ve skleněné kartě mění na 10px VERZÁLKOVÝ štítek (jméno se lámalo
+   po slovech do 3 řádků) → vlastní třída, běžné písmo. Na úzkém displeji se
+   záhlaví položky přesunu zalamuje místo přetékání. */
+#trHistory .tr-h-by { font-size: 14px !important; }
+#trHistory .accordion-button { flex-wrap: wrap; row-gap: 4px; }
+#trHistory .accordion-button .badge { white-space: normal !important; text-align: left; max-width: 100%; }
+/* název zboží v rozpracovaném přesunu se na telefonu zalamuje (dřív odjel mimo tabulku) */
+.tr-draft td.tr-name { white-space: normal !important; min-width: 160px; }
+</style>
 
 <?php require_once 'includes/footer.php'; ?>

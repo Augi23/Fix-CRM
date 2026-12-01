@@ -61,13 +61,13 @@ function locRow(array $l, array $counts, bool $canEdit, int $branchId): void {
     $cnt = $counts[(int)$l['id']] ?? ['c' => 0, 'q' => 0];
     $pos = $GLOBALS['__locPosMap'][(int)$l['id']] ?? (string)$l['code']; ?>
     <div class="d-flex align-items-center gap-2 py-2 border-bottom border-secondary border-opacity-25 loc-row">
-        <span class="badge bg-secondary" style="min-width:56px;"><?php echo e($pos); ?></span>
-        <div class="flex-grow-1 min-w-0">
+        <span class="badge bg-secondary loc-pos" style="min-width:56px;"><?php echo e($pos); ?></span>
+        <div class="flex-grow-1 min-w-0 loc-main">
             <span class="text-white"><?php echo trim((string)$l['name']) !== '' ? e($l['name']) : '<span class="text-white-75">bez názvu</span>'; ?></span>
             <?php if ($pos !== (string)$l['code']): ?><span class="small text-white-50 ms-1" style="font-family:'SF Mono',Menlo,monospace;" title="Kód police (je na QR štítku)"><?php echo e($l['code']); ?></span><?php endif; ?>
             <?php if (trim((string)($l['note'] ?? '')) !== ''): ?><div class="small text-white-75 text-truncate"><?php echo e($l['note']); ?></div><?php endif; ?>
         </div>
-        <span class="small text-white-75 text-nowrap"><?php echo $cnt['c']; ?> dílů · <?php echo $cnt['q']; ?> ks</span>
+        <span class="small text-white-75 text-nowrap loc-cnt"><?php echo $cnt['c']; ?> dílů · <?php echo $cnt['q']; ?> ks</span>
         <div class="btn-group btn-group-sm">
             <a class="btn btn-white border" href="inventory.php?branch=<?php echo $branchId; ?>&amp;location=<?php echo (int)$l['id']; ?>" title="Obsah umístění"><i class="fas fa-box-open text-info"></i></a>
             <a class="btn btn-white border" href="location_labels.php?id=<?php echo (int)$l['id']; ?>&amp;branch=<?php echo $branchId; ?>" target="_blank" title="Vytisknout štítek"><i class="fas fa-qrcode text-info"></i></a>
@@ -126,7 +126,7 @@ function locRow(array $l, array $counts, bool $canEdit, int $branchId): void {
     Obsah police zobrazíš i mobilem: naskenuj <b>QR na jejím štítku</b>.
 </div>
 
-<div class="row g-4">
+<div class="row g-3">
 <?php if (!$regaly && !$policeByParent): ?>
     <div class="col-12">
         <div class="glass-panel p-5 border-secondary text-center text-white-75">
@@ -145,10 +145,10 @@ function locRow(array $l, array $counts, bool $canEdit, int $branchId): void {
 <?php foreach ($regaly as $r): $rid = (int)$r['id']; $rcnt = $counts[$rid] ?? ['c' => 0, 'q' => 0]; ?>
     <div class="col-12 col-xl-6">
         <div class="glass-panel p-3 border-secondary h-100">
-            <div class="d-flex align-items-center gap-2 mb-2">
+            <div class="d-flex align-items-center gap-2 mb-2 loc-rack-head">
                 <span class="badge bg-primary fs-6"><?php echo e($posMap[(int)$r['id']] ?? $r['code']); ?></span>
                 <span class="small text-white-50" style="font-family:'SF Mono',Menlo,monospace;" title="Kód regálu (identita)"><?php echo e($r['code']); ?></span>
-                <div class="fw-bold text-white flex-grow-1"><?php echo trim((string)$r['name']) !== '' ? e($r['name']) : 'Regál'; ?></div>
+                <div class="fw-bold text-white flex-grow-1 loc-main"><?php echo trim((string)$r['name']) !== '' ? e($r['name']) : 'Regál'; ?></div>
                 <div class="btn-group btn-group-sm">
                     <a class="btn btn-white border" href="location_labels.php?id=<?php echo $rid; ?>&amp;branch=<?php echo (int)$branchId; ?>" target="_blank" title="Štítek regálu"><i class="fas fa-qrcode text-info"></i></a>
                     <?php if ($canEdit): ?><button type="button" class="btn btn-white border loc-edit" data-loc="<?php echo $rid; ?>" title="Upravit"><i class="fas fa-edit text-warning"></i></button><?php endif; ?>
@@ -183,7 +183,7 @@ function locRow(array $l, array $counts, bool $canEdit, int $branchId): void {
             <div class="fw-semibold text-white-75 mb-2"><i class="fas fa-box-archive me-2"></i>Deaktivovaná umístění</div>
             <?php foreach ($inactive as $l): $cnt = $counts[(int)$l['id']] ?? ['c' => 0, 'q' => 0]; ?>
                 <div class="d-flex align-items-center gap-2 py-1 small text-white-75">
-                    <span class="badge bg-secondary opacity-50"><?php echo e($l['code']); ?></span>
+                    <span class="badge bg-secondary loc-inactive-code"><?php echo e($l['code']); ?></span>
                     <span class="flex-grow-1"><?php echo e($l['name']); ?> (<?php echo $cnt['c']; ?> dílů)</span>
                     <?php if ($canEdit): ?>
                     <button type="button" class="btn btn-sm btn-outline-secondary loc-reactivate" data-loc="<?php echo (int)$l['id']; ?>">Aktivovat</button>
@@ -507,5 +507,23 @@ document.querySelectorAll('.loc-delete').forEach(btn => btn.addEventListener('cl
 }));
 }
 </script>
+
+<style>
+/* QA 12/2026 (kolo 6): řádky polic / záhlaví regálů. Poznámka s .text-truncate
+   (nowrap) roztáhla řádek na šířku celé poznámky (min-w-0 v Bootstrapu není) →
+   tlačítka a počty utíkaly z karty a stránka rolovala do strany (1440: až 1873 px).
+   Hlavní sloupec smí zúžit, a když je málo místa, počty + tlačítka se zalomí pod něj.
+   Kód police (odznak) se nesmí smrštit (text vyčníval o 8–15 px). Deaktivovaný
+   kód: místo opacity .5 (2,2–2,8 : 1) přeškrtnutý odznak plnou barvou. */
+.loc-row, .loc-rack-head { flex-wrap: wrap; }
+.loc-row .loc-main { flex: 1 1 160px; min-width: 0; }
+.loc-rack-head .loc-main { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
+.loc-row .loc-pos, .loc-rack-head .badge { flex-shrink: 0; }
+.loc-row .loc-cnt { margin-left: auto; }
+.loc-inactive-code { text-decoration: line-through; }
+@media (max-width: 575.98px), (pointer: coarse) {
+    .loc-row .btn-group-sm > .btn, .loc-rack-head .btn-group-sm > .btn { min-width: 40px; }
+}
+</style>
 
 <?php require_once 'includes/footer.php'; ?>

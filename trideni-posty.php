@@ -77,7 +77,7 @@ $methodLabel = ['rule' => 'pravidlo', 'crm' => 'klient CRM', 'heuristic' => 'aut
     animation: msPulse 2.6s ease-out infinite; }
 @keyframes msPulse { 0% { opacity: .9; transform: scale(.92); } 100% { opacity: 0; transform: scale(1.18); } }
 .ms-pipes { position: relative; min-height: 210px; }
-.ms-pipes svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ms-pipes svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; }
 .ms-pipes path { fill: none; stroke-width: 2; opacity: .35; }
 .ms-pipes .ms-dot { r: 4; }
 .ms-lanes { display: grid; grid-template-rows: repeat(3, 1fr); gap: 10px; padding: 6px 0; }
@@ -105,7 +105,19 @@ $methodLabel = ['rule' => 'pravidlo', 'crm' => 'klient CRM', 'heuristic' => 'aut
 .ms-method { display: inline-block; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 600; border: 1px solid rgba(255,255,255,.18); opacity: .8; }
 .ms-step { display: flex; gap: 12px; align-items: flex-start; }
 .ms-step b.n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: 13px; background: rgba(255,255,255,.1); }
-[data-lg-theme="light"] .ms-lane-ico, [data-lg-theme="light"] .ms-move button.is-cur { color: #fff; }
+/* QA 12/2026 — světlý vzhled: bílé ikony na světlých barvách kategorií (1,7–2 : 1) → stejný
+   tmavý inkoust jako v tmavém vzhledu; štítky, přeřazovací tlačítka a podtexty měly
+   barvu kategorie nebo .55–.65 průhlednost na bílé (1,4–3,8 : 1) → tmavší odstín
+   barvy kategorie (color-mix s černou); dlaždice kategorií dědily modrou barvu odkazů */
+[data-lg-theme="light"] .ms-chip { color: color-mix(in srgb, var(--c) 52%, #000); }
+html[data-lg-theme="light"] body a.ms-chip:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link):not(.badge) { color: color-mix(in srgb, var(--c) 52%, #000) !important; }
+html[data-lg-theme="light"] .ms-lane > span:not(.ms-lane-ico) { color: #1d1d1f; }
+html[data-lg-theme="light"] .ms-lane-sub { opacity: 1; color: rgba(0,0,0,.64); }
+html[data-lg-theme="light"] .ms-snippet { opacity: .78; }
+html[data-lg-theme="light"] .ms-move button:not(.is-cur) { color: color-mix(in srgb, var(--c) 52%, #000); opacity: .9; }
+html[data-lg-theme="light"] .ms-move button:not(.is-cur):hover { opacity: 1; }
+.ms-shield { color: #30d158; }
+html[data-lg-theme="light"] .ms-shield { color: #1a7f37; }
 [data-lg-theme="light"] .ms-bar { background: rgba(0,0,0,.08); }
 [data-lg-theme="light"] .ms-method { border-color: rgba(0,0,0,.2); }
 [data-lg-theme="light"] .ms-acc { border-color: rgba(0,0,0,.1); background: rgba(0,0,0,.02); }
@@ -114,6 +126,15 @@ $methodLabel = ['rule' => 'pravidlo', 'crm' => 'klient CRM', 'heuristic' => 'aut
     .ms-pipes { display: none; }
     .ms-inbox { flex-direction: row; gap: 14px; justify-content: flex-start; text-align: left; padding: 6px 0 14px; }
     .ms-inbox-icon { width: 54px; height: 54px; font-size: 22px; border-radius: 16px; }
+}
+/* QA 12/2026 — filtr kategorií: nevybrané štítky byly opacity .75 (3,5–4 : 1),
+   vybraný se teď pozná rámečkem (inline box-shadow) a plným tónem pozadí */
+.ms-chip--filter.is-on { background: color-mix(in srgb, var(--c) 26%, transparent); }
+/* telefon/dotyk: tlačítka přeřazení 30 px, štítky filtru a mazací křížky → 40 px */
+@media (max-width: 575.98px), (pointer: coarse) {
+    .ms-move button { width: 40px; height: 40px; }
+    .ms-chip--filter { min-height: 40px; padding: 3px 14px; }
+    .ms-cat-del, .ms-rule-del { min-width: 40px; min-height: 40px !important; display: inline-flex; align-items: center; justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) { .ms-inbox-icon::after, .ms-pipes animateMotion { animation: none; display: none; } }
 </style>
@@ -263,7 +284,7 @@ $methodLabel = ['rule' => 'pravidlo', 'crm' => 'klient CRM', 'heuristic' => 'aut
     <div class="d-flex gap-2 flex-wrap mb-3">
         <a href="<?php echo e($qs(['cat' => '', 'p' => ''])); ?>" class="btn btn-sm <?php echo $fCat === '' ? 'btn-light' : 'btn-outline-secondary'; ?>">Vše</a>
         <?php foreach ($meta as $cat => $m): ?>
-        <a href="<?php echo e($qs(['cat' => $cat, 'p' => ''])); ?>" class="ms-chip text-decoration-none <?php echo $fCat === $cat ? '' : 'opacity-75'; ?>" style="--c: <?php echo $m['color']; ?>; <?php echo $fCat === $cat ? 'box-shadow: inset 0 0 0 1px ' . $m['color'] : ''; ?>"><i class="fas <?php echo $m['icon']; ?>"></i><?php echo $m['label']; ?></a>
+        <a href="<?php echo e($qs(['cat' => $cat, 'p' => ''])); ?>" class="ms-chip ms-chip--filter text-decoration-none <?php echo $fCat === $cat ? 'is-on' : ''; ?>" style="--c: <?php echo $m['color']; ?>; <?php echo $fCat === $cat ? 'box-shadow: inset 0 0 0 1px ' . $m['color'] : ''; ?>"><i class="fas <?php echo $m['icon']; ?>"></i><?php echo $m['label']; ?></a>
         <?php endforeach; ?>
     </div>
     <div class="table-responsive">
@@ -385,7 +406,7 @@ $methodLabel = ['rule' => 'pravidlo', 'crm' => 'klient CRM', 'heuristic' => 'aut
                 <li><b>AI</b> (volitelně u schránky) rozhodne jen nejasné zprávy. Používá klíč z Nastavení → Integrace → AI<?php echo $aiKeySet ? '' : ' — <span class="text-warning">zatím není vyplněný</span>'; ?>.</li>
             </ol>
             <div class="p-2 rounded" style="background:rgba(48,209,88,.08);border:1px solid rgba(48,209,88,.25)">
-                <i class="fas fa-shield-heart me-1" style="color:#30d158"></i>
+                <i class="fas fa-shield-heart me-1 ms-shield"></i>
                 Když si třídič není jistý, nechá zprávu v Doručené poště. Přečtené/nepřečtené se tříděním nemění.
             </div>
             <div class="text-white-50 mt-3">

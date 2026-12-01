@@ -119,6 +119,15 @@ $qs = static function (array $over) use ($period, $branchId, $payFilter, $q, $sh
 };
 ?>
 
+<style>
+.up-val { font-size: 1.25rem; font-weight: 700; overflow-wrap: anywhere; }
+.up-val--ok { color: #7ce39a; }
+.up-val--info { color: #8cc8ff; }
+.up-val--warn { color: #ffc46b; }
+html[data-lg-theme="light"] .up-val--ok { color: #176b2e; }
+html[data-lg-theme="light"] .up-val--info { color: #0055cc; }
+html[data-lg-theme="light"] .up-val--warn { color: #874600; }
+</style>
 <div class="container-fluid">
     <h4 class="mb-3 text-white"><i class="fas fa-cash-register me-2 text-info"></i>Prodej</h4>
     <?php require __DIR__ . '/includes/accounting_tabs.php'; ?>
@@ -173,18 +182,20 @@ $qs = static function (array $over) use ($period, $branchId, $payFilter, $q, $sh
 
     <div class="row g-2 mb-3">
         <?php
+        // barva čísla podle vzhledu (třídy up-val--*): pastelové odstíny jsou čitelné jen na tmavém
+        // podkladu, na světlém měly 1,6 : 1 (QA 12/2026)
         $tiles = [
-            ['Tržba za období', formatMoney($sums['celkem']), 'fa-coins', '#7ce39a'],
-            ['Dokladů', (string)$sums['doklady'], 'fa-receipt', '#8cc8ff'],
-            ['Hotově', formatMoney($sums['cash']), 'fa-money-bill-wave', '#8cc8ff'],
-            ['Kartou', formatMoney($sums['card']), 'fa-credit-card', '#8cc8ff'],
-            ['Na fakturu', formatMoney($sums['invoice'] + $sums['invoice_ico']), 'fa-file-invoice', '#ffc46b'],
+            ['Tržba za období', formatMoney($sums['celkem']), 'fa-coins', 'ok'],
+            ['Dokladů', (string)$sums['doklady'], 'fa-receipt', 'info'],
+            ['Hotově', formatMoney($sums['cash']), 'fa-money-bill-wave', 'info'],
+            ['Kartou', formatMoney($sums['card']), 'fa-credit-card', 'info'],
+            ['Na fakturu', formatMoney($sums['invoice'] + $sums['invoice_ico']), 'fa-file-invoice', 'warn'],
         ];
         foreach ($tiles as $t): ?>
         <div class="col-6 col-md">
             <div class="glass-panel p-3 border-secondary h-100">
                 <div class="small text-white-50 mb-1"><i class="fas <?php echo $t[2]; ?> me-1"></i><?php echo e($t[0]); ?></div>
-                <div style="font-size:1.25rem;font-weight:700;color:<?php echo $t[3]; ?>;"><?php echo e($t[1]); ?></div>
+                <div class="up-val up-val--<?php echo $t[3]; ?>"><?php echo e($t[1]); ?></div>
             </div>
         </div>
         <?php endforeach; ?>

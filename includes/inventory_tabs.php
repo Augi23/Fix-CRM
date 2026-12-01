@@ -12,7 +12,7 @@ $__invTab = $__invTab === 'products.php' ? 'products'
     : ($__invTab === 'procurement.php' ? 'procurement'
     : ($__invTab === 'model_photos.php' ? 'modelphotos'
     : ($__invTab === 'sklad_presuny.php' ? 'presuny'
-    : ($__invTab === 'sklad_umisteni.php' ? 'locations' : 'service'))));
+    : (($__invTab === 'sklad_umisteni.php' || $__invTab === 'sklad_mapa.php') ? 'locations' : 'service'))));
 $__invCat = (string)($_GET['cat'] ?? '');
 $__isAccessory = ($__invTab === 'products' && $__invCat === 'prislusenstvi');
 $__isVykup     = ($__invTab === 'products' && $__invCat === 'vykupy');

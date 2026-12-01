@@ -181,7 +181,7 @@ try {
                 $saved++;
             }
         }
-        finfo_close($finfo);
+        unset($finfo); // finfo_close() je od PHP 8.5 zastaralé — jeho hláška před JSON rozbila odpověď (QA 12/2026)
     }
 
     $pdo->commit();

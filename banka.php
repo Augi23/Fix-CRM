@@ -98,7 +98,7 @@ try {
 
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
     <h2 class="mb-0"><i class="fas fa-file-invoice-dollar me-2"></i> <?php echo __('accounting'); ?> <span class="fs-6 text-white-50">Komerční banka<?php echo $env === 'sandbox' ? ' · SANDBOX' : ''; ?></span></h2>
-    <div class="d-flex gap-2 align-items-center">
+    <div class="d-flex flex-wrap gap-2 align-items-center">
         <a href="navody.php?tab=banka" class="btn btn-sm btn-outline-info" title="Návod: jak funguje párování plateb a co dělat, když platba nesedí"><i class="fas fa-circle-question me-1"></i>Jak fungují platby</a>
         <?php if ($gpcMode): $__gl = (string)get_setting('bank_gpc_last_import_at', ''); ?>
         <span class="text-white-50 small">Poslední výpis: <?php echo $__gl !== '' ? date('d.m.Y H:i', strtotime($__gl)) : 'nikdy'; ?></span>
@@ -191,7 +191,7 @@ try {
             <label class="form-label small mb-1">Do</label>
             <input type="date" name="to" value="<?php echo htmlspecialchars($fTo); ?>" class="form-control form-control-sm">
         </div>
-        <div class="col-md-3 col-12 d-flex gap-2">
+        <div class="col-md-3 col-12 d-flex flex-wrap gap-2">
             <button class="btn btn-sm btn-primary flex-grow-1"><i class="fas fa-filter me-1"></i>Filtrovat</button>
             <a href="banka.php" class="btn btn-sm btn-outline-secondary">Zrušit</a>
         </div>
@@ -336,7 +336,10 @@ try {
                 showAlert('Síťová chyba.');
             });
     }
-    document.getElementById('kbSyncBtn').addEventListener('click', function () { doSync(false); });
+    // v režimu GPC výpisů tlačítko Synchronizovat na stránce není — bez téhle kontroly
+    // spadl celý skript a nefungovalo ani párování, rušení párování a nahrání výpisu (QA 12/2026)
+    var kbSyncBtn = document.getElementById('kbSyncBtn');
+    if (kbSyncBtn) { kbSyncBtn.addEventListener('click', function () { doSync(false); }); }
 
     var matchModal = null;
     // seznam faktur se filtruje v prohlížeči — u stovek otevřených faktur by jinak

@@ -101,7 +101,7 @@ $date = !empty($doc['doc_date']) ? date('d.m.Y', strtotime((string)$doc['doc_dat
 $sheet = crmRenderDocumentSheet('vykup', $doc['fields'] ?? [], $lang, 'form', (string)$doc['doc_number'], $date, $docId);
 // zamčená pole jen ke čtení (vizuálně ztlumená) — hodnoty stejně vždy vládne DB
 foreach ($locked as $n) {
-    $sheet = str_replace('name="' . $n . '"', 'name="' . $n . '" readonly style="background:#f3f4f6;color:#6b7280;pointer-events:none;"', $sheet);
+    $sheet = str_replace('name="' . $n . '"', 'name="' . $n . '" readonly style="background:#f3f4f6;color:#4b5563;pointer-events:none;"', $sheet);
 }
 ?>
 <!DOCTYPE html>
@@ -124,7 +124,7 @@ foreach ($locked as $n) {
         .vo-submit button { width: 100%; padding: 15px; border: 0; border-radius: 14px;
                             background: #0b57d0; color: #fff; font-size: 16.5px; font-weight: 700; cursor: pointer; }
         .vo-submit button:active { filter: brightness(.92); }
-        .vo-note { max-width: 794px; margin: 10px auto 0; color: #6b7280; font-size: 12px; text-align: center; }
+        .vo-note { max-width: 794px; margin: 10px auto 0; color: #4b5563; font-size: 12px; text-align: center; }
         /* služební prvky (sken dokladu, mazání fotek) na veřejné stránce nefungují → skrýt */
         .idscan-add, .photo-del { display: none !important; }
         /* na telefonu se A4 arch zmenší, ať jde pohodlně vyplňovat */

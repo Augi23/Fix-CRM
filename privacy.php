@@ -22,6 +22,10 @@
     p, li { color: #c9c9cf; }
     a { color: #4da3ff; }
     .box { background: #17171b; border: 1px solid #26262c; border-radius: 12px; padding: 16px 20px; margin-top: 40px; }
+    /* telefon / dotyk: kontaktní odkaz s klikací plochou 40 px */
+    @media (max-width: 575.98px), (pointer: coarse) {
+        .box a[href^="mailto:"], .box a[href^="https://www."] { display: inline-flex; align-items: center; min-height: 40px; }   /* bez záporného okraje — jinak plocha e-mailu přesahovala přes „www“ o řádek výš */
+    }
 </style>
 </head>
 <body>

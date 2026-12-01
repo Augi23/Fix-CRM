@@ -935,7 +935,7 @@ html[data-lg-theme="light"] .badge.bg-info {
 }
 html[data-lg-theme="light"] .badge.bg-warning {
   background: rgba(255,149,0,0.18) !important;
-  color: #B25000 !important;
+  color: #8a3d00 !important;   /* #B25000 = 4,4 : 1 na tónovaném řádku / 3,7 v záložce (QA 12/2026) */
 }
 html[data-lg-theme="light"] .badge.bg-success {
   background: rgba(52,199,89,0.18) !important;

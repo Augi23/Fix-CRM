@@ -102,7 +102,7 @@ function slRenderItem(array $r, bool $can_manage, bool $can_request = false, str
                             <i class="fas fa-tools"></i> <?php echo e($orderCode !== '' ? $orderCode : (__('order_ref_prefix') . $orderId)); ?><?php if ($device !== ''): ?> · <?php echo e($device); ?><?php endif; ?>
                         </a>
                     <?php endif; ?>
-                    <?php if ($created !== ''): ?><span class="sl-chip sl-chip-soft"><i class="far fa-calendar"></i> <?php echo e($created); ?><?php if ($createdTm !== ''): ?> <small style="opacity:.6;"><?php echo e($createdTm); ?></small><?php endif; ?></span><?php endif; ?>
+                    <?php if ($created !== ''): ?><span class="sl-chip sl-chip-soft"><i class="far fa-calendar"></i> <?php echo e($created); ?><?php if ($createdTm !== ''): ?> <small class="sl-time"><?php echo e($createdTm); ?></small><?php endif; ?></span><?php endif; ?>
                     <?php if ($reqBy !== ''): ?><span class="sl-chip sl-chip-soft"><i class="far fa-user"></i> <?php echo e($reqBy); ?></span><?php endif; ?>
                 </div>
                 <?php if ($notes !== ''): ?><div class="sl-item-notes"><i class="far fa-comment-dots me-1"></i><?php echo nl2br(e($notes)); ?></div><?php endif; ?>
@@ -332,6 +332,50 @@ html[data-lg-theme="light"] .sl-page,
 html[data-bs-theme="light"] .sl-page { color: #1d2530; }
 html[data-lg-theme="light"] .sl-item-name,
 html[data-lg-theme="light"] .sl-item-qty { color: #10151d; }
+
+/* ── QA 12/2026 (kolo 6): čitelnost a dotyk ────────────────────────────────
+   • Plná tlačítka: bílé písmo na #3b82f6 = 3,7 : 1 a na #22c55e = 2,3 : 1 (oba
+     vzhledy) → tmavší odstíny téže barvy (≥ 5 : 1).
+   • Zamítnuté/přijaté položky byly tlumené přes opacity (.6/.92) → texty 1,4–3,4 : 1;
+     tlumí se jen rámeček/pozadí, písmo drží kontrast. Čas u data měl opacity .6.
+   • Světlý vzhled: čísla ve statistikách (crm-shell.css je barví neonově
+     #ffb03d/#55d4ff/#3be8a8 = 1,3–1,5 : 1 na světlé kartě), počet v záhlaví
+     sekce, poznámky, „Dnes", nadpis „Zamítnuté" → tmavší odstíny (≥ 4,5 : 1).
+   • Dotyk (telefon / pointer:coarse): tlačítka a klikací čipy (SKU, zakázka,
+     u dodavatele) ≥ 40 px; počítač s myší beze změny. */
+.sl-btn-primary { background: linear-gradient(135deg, #2563eb, #1d4ed8); }
+.sl-btn-success { background: linear-gradient(135deg, #15803d, #166534); }
+.sl-sec-received .sl-item { opacity: 1; }
+.sl-sec-cancelled .sl-item { opacity: 1; border-style: dashed; background: transparent; }
+.sl-sec-cancelled .sl-item-name { color: #c3c9d2; text-decoration: line-through; text-decoration-color: rgba(195,201,210,.55); }
+.sl-sec-cancelled .sl-item-qty { color: #c3c9d2; }
+.sl-time { opacity: .85; }
+.sl-item-notes { color: #b9c1cc; }
+html[data-lg-theme="light"] .sl-page .sl-stat-pending  .sl-stat-num { color: #9a4f00 !important; text-shadow: none; }
+html[data-lg-theme="light"] .sl-page .sl-stat-ordered  .sl-stat-num { color: #0058d0 !important; text-shadow: none; }
+html[data-lg-theme="light"] .sl-page .sl-stat-received .sl-stat-num { color: #13692d !important; text-shadow: none; }
+html[data-lg-theme="light"] .sl-page .sl-stat-label { color: #434d5e; }
+html[data-lg-theme="light"] .sl-section-count { color: #2a3342; background: rgba(10,20,40,.08); }
+html[data-lg-theme="light"] .sl-sec-cancelled .sl-section-head,
+html[data-lg-theme="light"] .sl-sec-cancelled .sl-section-head i { color: #4f5969; }
+html[data-lg-theme="light"] .sl-item-notes { color: #465062; }
+html[data-lg-theme="light"] .sl-time { opacity: 1; }
+html[data-lg-theme="light"] .sl-page .sl-badge-danger { color: #a3191f; }
+html[data-lg-theme="light"] .sl-sec-cancelled .sl-item { border-color: rgba(10,20,40,.18); }
+html[data-lg-theme="light"] .sl-sec-cancelled .sl-item-name,
+html[data-lg-theme="light"] .sl-sec-cancelled .sl-item-qty { color: #4f5969; text-decoration-color: rgba(79,89,105,.55); }
+/* světlý vzhled — ikony (≥ 3 : 1): neonová zelená/oranžová/modrá 1,9–2,3 : 1, koš 1,4 : 1 */
+html[data-lg-theme="light"] .sl-title i,
+html[data-lg-theme="light"] .sl-sec-received .sl-section-head i { color: #15803d; }
+html[data-lg-theme="light"] .sl-sec-pending .sl-section-head i { color: #b45309; }
+html[data-lg-theme="light"] .sl-sec-ordered .sl-section-head i { color: #0058d0; }
+html[data-lg-theme="light"] .sl-btn-danger { color: #b42318; }
+html[data-lg-theme="light"] .sl-btn-danger:hover { color: #fff; background: #c4321f; }
+html[data-lg-theme="light"] .sl-chip i { opacity: 1; }
+@media (max-width: 575.98px), (pointer: coarse) {
+    .sl-btn { min-height: 40px; min-width: 40px; }
+    .sl-chip-copy, .sl-chip-link { min-height: 40px; }
+}
 </style>
 
 <script>

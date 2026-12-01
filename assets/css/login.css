@@ -254,7 +254,7 @@ html[data-lg-theme="light"] body::after {
 }
 
 .login-form .form-control::placeholder {
-    color: rgba(255, 255, 255, 0.42);
+    color: rgba(255, 255, 255, 0.62);   /* QA 12/2026: .42 = 3,5 : 1 */
     font-size: 1.02rem;
 }
 
@@ -378,4 +378,34 @@ html[data-lg-theme="light"] body::after {
 /* Hide hero bullet points on the unified login screen */
 .login-points {
     display: none !important;
+}
+
+/* ------------------------------------------------------------
+   QA 12/2026 — čitelnost a dotyk na přihlášení
+   • „Přihlásit se": liquid-glass.css dává .btn-primary azurové pozadí
+     (!important) a style.css tmavý text #111318 (!important) → 3,7 : 1.
+     Login nenačítá crm-shell.css (tam je .login-form výslovně vyjmutý),
+     proto vlastní sytě modrá pilulka s bílým textem (4,9–6,7 : 1)
+     v obou vzhledech — vyšší specificita než pravidla v liquid-glass.css.
+   • Přepínač jazyka / vzhledu vpravo nahoře: 40 px na telefonu a dotyku.
+   ------------------------------------------------------------ */
+html[data-lg-theme] body .login-form .btn-primary {
+    background: linear-gradient(180deg, #0a6fd6 0%, #0058bd 100%) !important;
+    color: #fff !important;
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
+}
+html[data-lg-theme] body .login-form .btn-primary:hover,
+html[data-lg-theme] body .login-form .btn-primary:focus-visible,
+html[data-lg-theme] body .login-form .btn-primary:active {
+    background: linear-gradient(180deg, #0a5fb8 0%, #004a9f 100%) !important;
+    color: #fff !important;
+}
+@media (max-width: 575.98px), (pointer: coarse) {
+    .login-lang-switcher .btn {
+        min-height: 40px;
+        min-width: 40px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
 }

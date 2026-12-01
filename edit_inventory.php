@@ -174,7 +174,7 @@ try {
             <div class="row g-3">
                 <div class="col-12">
                     <label class="form-label"><?php echo __('part_name'); ?></label>
-                    <input type="text" name="part_name" class="form-control" value="<?php echo htmlspecialchars($item['part_name']); ?>" required>
+                    <input type="text" name="part_name" class="form-control" value="<?php echo htmlspecialchars((string)$item['part_name']); ?>" required>
                 </div>
                 <div class="col-12">
                     <label class="form-label">Součástky uvnitř dílu <span class="text-white-75 small fw-normal">— u zařízení-dárce vypiš, co použitelného v něm je; najde se pak i hledáním („displej" najde tenhle iPhone)</span></label>
@@ -197,7 +197,7 @@ try {
                 </div>
                 <div class="col-md-6">
                     <label class="form-label"><?php echo __('sku'); ?></label>
-                    <input type="text" name="sku" class="form-control" value="<?php echo htmlspecialchars($item['sku']); ?>">
+                    <input type="text" name="sku" class="form-control" value="<?php echo htmlspecialchars((string)($item['sku'] ?? '')); ?>">
                 </div>
                 <div class="col-md-6">
                     <label class="form-label"><?php echo __('stock_quantity'); ?></label>

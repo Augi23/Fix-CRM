@@ -487,7 +487,7 @@ html[data-lg-theme="light"] .crm-bgfx { display: none !important; }
 .afx-row-legend { gap: 14px; font-size: 12px; font-weight: 500; color: rgba(255,255,255,.55); }
 .afx-row-legend > span { white-space: nowrap; }
 .afx-row-legend i { margin-right: 5px; font-size: 11.5px; }
-html[data-lg-theme="light"] .afx-row-legend { color: rgba(0,0,0,.5); }
+html[data-lg-theme="light"] .afx-row-legend { color: rgba(0,0,0,.66); }   /* .5 = 3,9 : 1 */
 
 /* Užší sloupec Priorita — zabírá jen tolik, kolik potřebuje jeho odznak */
 th.col-priority, td.col-priority { width: 1%; white-space: nowrap; }
@@ -809,7 +809,7 @@ html[data-lg-theme="light"] .afx-booked-chip {
   position: absolute; left: 8%; right: 8%; bottom: 18%; height: 0;
   border-bottom: 1.5px solid #d4dbd8; pointer-events: none;
 }
-.afx-signpad-terms { font-size: 11.5px; color: #6a7480; line-height: 1.5; }
+.afx-signpad-terms { font-size: 11.5px; color: #5b6470; line-height: 1.5; }   /* #6a7480 = 4,45 : 1 */
 .afx-signpad-actions { display: flex; gap: 10px; align-items: center; }
 
 /* ── Stavová tlačítka („Přesunout do práce" / „Označit jako hotové" / „Označit
@@ -1374,3 +1374,29 @@ html[data-lg-theme="light"] a.afx-glassbtn:not(#_):hover { color: #003f86 !impor
    tlačítku 4,2 : 1 → světlejší červená */
 .afx-sheet .btn-outline-danger { color: #ff8fa1 !important; }
 .afx-sheet .btn-outline-danger:hover { color: #fff !important; }
+
+/* ============================================================
+   QA 12/2026 (kolo 6) — globální příčiny z auditu zbývajících stránek
+   ============================================================ */
+/* dlouhá tlačítka přes celou šířku: v2 .btn { white-space: nowrap !important } → přetékala z karty */
+.d-grid > .btn, .btn.w-100 { white-space: normal !important; }
+/* dotyk: ikonová tlačítka .btn-sm.btn-link měla 30 px (globální 40 px .btn-link vynechává kvůli textovým odkazům) */
+@media (max-width: 575.98px), (pointer: coarse) {
+  .btn-sm.btn-link { min-height: 40px !important; min-width: 40px; display: inline-flex; align-items: center; justify-content: center; }
+}
+/* statistiky nákupního seznamu (.sl-stat-num): neonové barvy neměly světlou variantu (1,3–1,5 : 1) */
+html[data-lg-theme="light"] .sl-stat-pending  .sl-stat-num { color: #874600 !important; text-shadow: none; }
+html[data-lg-theme="light"] .sl-stat-ordered  .sl-stat-num { color: #0055b3 !important; text-shadow: none; }
+html[data-lg-theme="light"] .sl-stat-received .sl-stat-num { color: #136a2d !important; text-shadow: none; }
+/* tmavý: .btn-outline-dark (oko/tisk u faktur, klienti, pokladna) měl ikonu #212529 na tmavé 1,1 : 1 */
+html:not([data-lg-theme="light"]) .btn-outline-dark {
+  color: rgba(255,255,255,.72) !important; border-color: rgba(255,255,255,.28) !important; background: transparent !important;
+}
+html:not([data-lg-theme="light"]) .btn-outline-dark:hover { color: #fff !important; background: rgba(255,255,255,.10) !important; }
+/* světlý: <code> (VS v Bance…) Bootstrap #d63384 na tónovaném řádku 4,3 : 1 */
+html[data-lg-theme="light"] { --bs-code-color: #b5246a; }
+html[data-lg-theme="light"] code:not(.afx-on-dark *) { color: #b5246a; }
+/* dotyk: ikonová tlačítka v akčním sloupci tabulek (.afx-row-actions — sklad, produkty) měla 34 px na šířku */
+@media (max-width: 575.98px), (pointer: coarse) {
+  .afx-row-actions .btn { min-width: 40px; display: inline-flex !important; align-items: center; justify-content: center; }
+}

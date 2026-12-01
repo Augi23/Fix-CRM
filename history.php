@@ -195,7 +195,7 @@ require_once 'includes/header.php';
             <label class="form-label small mb-1">Do</label>
             <input type="date" name="to" value="<?php echo htmlspecialchars($kTo); ?>" class="form-control form-control-sm">
         </div>
-        <div class="col-md-3 col-6 d-flex gap-2">
+        <div class="col-md-3 col-6 d-flex flex-wrap gap-2">
             <button class="btn btn-sm btn-primary flex-grow-1"><i class="fas fa-filter me-1"></i>Filtrovat</button>
             <a href="history.php?tab=kasa" class="btn btn-sm btn-outline-secondary">Zrušit</a>
         </div>

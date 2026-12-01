@@ -63,8 +63,8 @@ foreach (['cs', 'en', 'ru'] as $__l) {
         html, body { height: 100%; background: #070a09 !important; }
         body { font-family: 'SF Pro Display', -apple-system, sans-serif; margin: 0; overflow: hidden;
                display: flex; align-items: center; justify-content: center; color: #eef2f8; }
-        .station-idle { text-align: center; padding: 24px; }
-        .station-idle img { height: 54px; filter: invert(1); opacity: .9; }
+        .station-idle { text-align: center; padding: 24px; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+        .station-idle img { height: auto; max-height: 54px; max-width: 100%; filter: invert(1); opacity: .9; }
         .station-idle h1 { font-size: 26px; font-weight: 800; letter-spacing: -.02em; margin: 26px 0 6px; }
         .station-idle .sub { color: rgba(255,255,255,.45); font-size: 14px; font-weight: 300; }
         .station-idle .pulse {
@@ -76,7 +76,8 @@ foreach (['cs', 'en', 'ru'] as $__l) {
             55%      { box-shadow: 0 0 0 16px rgba(59,232,168,0); }
         }
         .station-branch { position: fixed; bottom: 18px; left: 0; right: 0; text-align: center;
-                          color: rgba(255,255,255,.3); font-size: 12px; font-weight: 300; }
+                          color: rgba(255,255,255,.55); font-size: 12px; font-weight: 300; padding: 0 16px; }
+        /* QA 12/2026: patička .3 měla 2,6 : 1 → .55 (≈ 6 : 1), stanice zůstává tmavá */
     </style>
 </head>
 <body>

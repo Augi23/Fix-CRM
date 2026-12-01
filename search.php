@@ -71,25 +71,41 @@ $hl = function (string $text) use ($tokensF): string {
 ?>
 <style>
   .gsr-wrap { max-width: 980px; margin: 0 auto; }
-  .gsr-head { display: flex; align-items: baseline; gap: 12px; margin: 6px 0 18px; }
-  .gsr-head h2 { margin: 0; font-size: 22px; font-weight: 600; }
-  .gsr-head .n { color: rgba(255,255,255,.5); font-size: 14px; }
+  .gsr-head { display: flex; align-items: baseline; gap: 6px 12px; margin: 6px 0 18px; flex-wrap: wrap; }
+  .gsr-head h2 { margin: 0; font-size: 22px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+  .gsr-head .n { color: rgba(255,255,255,.68); font-size: 14px; min-width: 0; overflow-wrap: anywhere; }
   .gsr-dym { margin-bottom: 14px; padding: 10px 14px; border-radius: 12px; background: rgba(10,132,255,.12); color: #cfe4ff; font-size: 13.5px; }
   .gsr-dym a { color: #5ab0ff; font-weight: 600; }
   .gsr-group { margin-bottom: 16px; }
-  .gsr-gh { display: flex; align-items: center; gap: 8px; padding: 14px 18px 8px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: rgba(255,255,255,.5); }
+  /* QA 12/2026: šedé texty .5/.45 (a počet s opacity .7) měly 3,2–4,3 : 1 → .68 */
+  .gsr-gh { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 14px 18px 8px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: rgba(255,255,255,.68); }
+  .gsr-gh .gsr-cnt { font-weight: 500; }
   .gsr-gh a { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; color: #5ab0ff; text-decoration: none; }
-  .gsr-item { display: flex; align-items: center; gap: 12px; padding: 9px 18px; color: inherit; text-decoration: none; border-top: 1px solid rgba(255,255,255,.05); }
+  .gsr-item { display: flex; align-items: center; gap: 12px; padding: 9px 18px; color: inherit; text-decoration: none; border-top: 1px solid rgba(255,255,255,.05); min-width: 0; }
   .gsr-item:hover { background: rgba(10,132,255,.14); color: inherit; }
+  .gsr-item > span:nth-child(2) { flex: 1 1 0%; overflow-wrap: anywhere; }
+  /* ikona: bílá na SYTÉ barvě oblasti (světlé barvy — azurová, zelená, žlutá — měly 1,6–2,6 : 1) */
   .gsr-ic { flex: 0 0 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: #fff; font-size: 13px;
-            background: linear-gradient(180deg, color-mix(in srgb, var(--c) 85%, #fff), var(--c)); }
+            background: linear-gradient(180deg, color-mix(in srgb, var(--c) 62%, #000), color-mix(in srgb, var(--c) 50%, #000)); }
   .gsr-t { font-weight: 500; }
-  .gsr-s { font-size: 12.5px; color: rgba(255,255,255,.5); }
-  .gsr-m { margin-left: auto; font-size: 12px; color: rgba(255,255,255,.45); white-space: nowrap; }
-  .gsr-wrap mark { background: rgba(255,214,10,.28); color: inherit; padding: 0 1px; border-radius: 3px; }
-  html[data-lg-theme="light"] .gsr-head .n, html[data-lg-theme="light"] .gsr-gh, html[data-lg-theme="light"] .gsr-s, html[data-lg-theme="light"] .gsr-m { color: rgba(0,0,0,.5); }
+  .gsr-s { font-size: 12.5px; color: rgba(255,255,255,.68); }
+  .gsr-m { margin-left: auto; font-size: 12px; color: rgba(255,255,255,.68); white-space: nowrap; }
+  .gsr-wrap mark { background: rgba(255,214,10,.28); color: #fff; padding: 0 1px; border-radius: 3px; }
+  html[data-lg-theme="light"] .gsr-head .n, html[data-lg-theme="light"] .gsr-gh, html[data-lg-theme="light"] .gsr-s, html[data-lg-theme="light"] .gsr-m { color: rgba(0,0,0,.64); }
+  html[data-lg-theme="light"] .gsr-wrap mark { background: rgba(255,204,0,.38); color: #1d1d1f; }
   html[data-lg-theme="light"] .gsr-item { border-color: rgba(0,0,0,.05); }
   html[data-lg-theme="light"] .gsr-dym { background: rgba(0,122,255,.08); color: #0b3a6e; }
+  html[data-lg-theme="light"] .gsr-dym a, html[data-lg-theme="light"] .gsr-gh a { color: #0058bd; }
+  /* telefon: meta (stav · datum) pod textem místo přetékání do strany; odkazy skupiny 40 px */
+  @media (max-width: 575.98px) {
+    .gsr-item { flex-wrap: wrap; padding: 10px 14px; }
+    .gsr-m { margin-left: 42px; white-space: normal; flex-basis: 100%; }
+    .gsr-gh { padding: 12px 14px 6px; }
+  }
+  @media (max-width: 575.98px), (pointer: coarse) {
+    .gsr-gh a, .gsr-head > a { display: inline-flex; align-items: center; min-height: 40px; }
+    .gsr-item { min-height: 48px; }
+  }
 </style>
 <div class="container-fluid">
   <div class="gsr-wrap">
@@ -110,13 +126,13 @@ $hl = function (string $text) use ($tokensF): string {
     <?php if ($q === ''): ?>
       <div class="glass-panel p-4 text-center text-white-50">Napište, co hledáte, do pole nahoře.</div>
     <?php elseif (!$res['groups']): ?>
-      <div class="glass-panel p-4 text-center text-white-50"><i class="fas fa-magnifying-glass d-block mb-2" style="font-size:22px;opacity:.6"></i>Nic nenalezeno pro „<?php echo e($q); ?>".</div>
+      <div class="glass-panel p-4 text-center text-white-50"><i class="fas fa-magnifying-glass d-block mb-2" style="font-size:22px"></i>Nic nenalezeno pro „<?php echo e($q); ?>".</div>
     <?php endif; ?>
 
     <?php foreach ($res['groups'] as $g): ?>
       <div class="glass-panel gsr-group p-0" style="overflow:hidden">
         <div class="gsr-gh"><i class="fas <?php echo e($g['icon']); ?>"></i><?php echo e($g['label']); ?>
-          <span style="font-weight:500;opacity:.7"><?php echo (int)$g['total']; ?></span>
+          <span class="gsr-cnt"><?php echo (int)$g['total']; ?></span>
           <?php if ($only === '' && !empty($g['more_url']) && $g['total'] > count($g['items'])): ?><a href="<?php echo e($g['more_url']); ?>">Zobrazit vše (<?php echo (int)$g['total']; ?>)</a>
           <?php elseif ($only !== '' && !empty($g['list_url'])): ?><a href="<?php echo e($g['list_url']); ?>">Otevřít v sekci</a><?php endif; ?></div>
         <?php foreach ($g['items'] as $it): ?>
