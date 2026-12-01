@@ -27,6 +27,16 @@ if (!$doc) {
         if (trim((string)($values[$__k] ?? '')) === '') { $values[$__k] = $__v; }
     }
 }
+// nový výkupní list z cenové nabídky z webu (vykup_nabidky.php, v4.7.7): předvyplnit klienta a zařízení
+if (!$doc && $type === 'vykup' && (int)($_GET['nabidka'] ?? 0) > 0) {
+    require_once 'includes/vykup_nabidky.php';
+    $__n = crmVykupNabidkaGet($pdo, (int)$_GET['nabidka']);
+    if ($__n) {
+        foreach (crmVykupNabidkaDocValues($__n) as $__k => $__v) {
+            if (trim((string)($values[$__k] ?? '')) === '') { $values[$__k] = $__v; }
+        }
+    }
+}
 $docNumber = (string)($doc['doc_number'] ?? '');
 $docDate = !empty($doc['doc_date']) ? date('d.m.Y', strtotime((string)$doc['doc_date'])) : date('d.m.Y');
 $docId = (int)($doc['id'] ?? 0);

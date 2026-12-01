@@ -11,6 +11,19 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.7.7',
+        'date' => '2026-12-01',
+        'time' => '18:30',
+        'title' => 'Cenové nabídky výkupu z webu jako vlastní seznam (ne zakázka), štítek „Přijato z rezervačního systému applefix.cz“',
+        'items' => [
+            '<b>Poptávka výkupu z webu už nezakládá zakázku na servis.</b> Když si zákazník na applefix.cz → Výkup spočítá cenu a klikne „Zavolejte mi“ (nebo pošle zařízení k individuálnímu ocenění), vznikne <b>Cenová nabídka výkupu</b> — bez zakázky a bez zákazníka v servisu. Dřív z ní webhook rezervací založil zakázku „Výkup – poptávka z webu“, kterou pak někdo musel mazat.',
+            '<b>Kde nabídky najdete:</b> nová stránka <b>Cenové nabídky výkupu</b> (Dokumenty → záložka vpravo, v mobilním menu „Nabídky výkupu“). Čekající nabídky ukazuje oranžový odznak u Dokumentů v doku (klik vede rovnou na ně) a karta na nástěnce. Přijde i push „Cenová nabídka výkupu“ se zařízením a orientační cenou (bez jména zákazníka).',
+            '<b>U každé nabídky</b> je zákazník (telefon na jeden klik), zařízení, stav, krabička a doklad, orientační cena a pobočka. Tlačítko <b>Výkupní list</b> otevře nový výkupní list předvyplněný z nabídky (klient, značka, model, cena, stav). Po zavolání ji označte <b>Vyřízeno</b> nebo <b>Zamítnout</b>; zapíše se kdo a kdy, „Vrátit“ ji vrátí mezi čekající.',
+            'Web posílá nabídky na nový endpoint <code>api/vykup_nabidka.php</code> (stejný klíč jako rezervace). Dokud tahle verze CRM není nainstalovaná, web pozná starou verzi a pošle poptávku postaru, takže se žádná neztratí.',
+            '<b>Štítek stavu „Přijato z RepairPluginu“ se jmenuje „Přijato z rezervačního systému applefix.cz“</b> (v seznamu zakázek, detailu, filtrech i na nástěnce; anglicky a rusky obdobně). Hodnota v databázi zůstává stejná, takže barvy, filtry a zakládání webových zakázek fungují beze změny.',
+        ],
+    ],
+    [
         'version' => '4.7.6',
         'date' => '2026-12-01',
         'time' => '08:45',

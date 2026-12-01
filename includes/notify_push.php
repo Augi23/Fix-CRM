@@ -10,6 +10,7 @@
  *  - crmPushChat()      ← api/chat.php
  *  - crmPushComplaint() ← klient/api/create_complaint.php
  *  - crmPushEshopOrder()← api/eshop_sale.php
+ *  - crmPushVykupNabidka() ← api/vykup_nabidka.php
  */
 require_once __DIR__ . '/push.php';
 
@@ -99,5 +100,15 @@ function crmPushEshopOrder(PDO $pdo, int $orderId, string $orderRef, $total, str
     try {
         pushToAll($pdo, 'Nová e-shop objednávka', $body !== '' ? $body : ('Objednávka ' . $orderRef),
             ['sound' => 'order.caf', 'data' => ['url' => 'orders.php'], 'collapse' => 'eshop']);
+    } catch (Throwable $e) {}
+}
+
+/** Nová cenová nabídka výkupu z webu (api/vykup_nabidka.php, v4.7.7) — push všem. */
+function crmPushVykupNabidka(PDO $pdo, int $id, string $device, ?int $price): void {
+    if (!apnsConfigured()) return;
+    $body = trim($device . ($price ? ' · ' . number_format($price, 0, ',', ' ') . ' Kč' : ''));
+    try {
+        pushToAll($pdo, 'Cenová nabídka výkupu', ($body !== '' ? $body : 'Zákazník chce nabídku výkupu.') . ' — zavolejte zákazníkovi',
+            ['data' => ['url' => 'vykup_nabidky.php'], 'collapse' => 'vykup-nabidka']);
     } catch (Throwable $e) {}
 }

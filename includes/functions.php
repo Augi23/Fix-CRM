@@ -1016,7 +1016,7 @@ function getOrderStatusTranslations(): array {
     return [
         'en' => [
             'Přijato' => 'Received',
-            'Přijato z RepairPluginu' => 'Received from RepairPlugin',
+            'Přijato z RepairPluginu' => 'Received from the applefix.cz booking system',
             'Čeká na technika' => 'Waiting for technician',
             'V opravě' => 'In Repair',
             'V opravě - v externím servisu' => 'In Repair — External Service',
@@ -1037,7 +1037,7 @@ function getOrderStatusTranslations(): array {
         ],
         'ru' => [
             'Přijato' => 'Принято',
-            'Přijato z RepairPluginu' => 'Принято из RepairPlugin',
+            'Přijato z RepairPluginu' => 'Принято из системы бронирования applefix.cz',
             'Čeká na technika' => 'Ожидает техника',
             'V opravě' => 'В ремонте',
             'V opravě - v externím servisu' => 'В ремонте — внешний сервис',
@@ -1066,6 +1066,10 @@ function getOrderStatusLabel(string $status): string {
             $map = getOrderStatusTranslations();
             return $map[$lang][$status] ?? $status;
         }
+        // Hodnota v databázi zůstává „Přijato z RepairPluginu“ (je na ni navázané zakládání
+        // webových zakázek, barvy i filtry); RepairPlugin už ale nejede, rezervace jdou
+        // z vlastního rezervačního systému webu — proto jiný popisek (v4.7.7).
+        if ($status === 'Přijato z RepairPluginu') return 'Přijato z rezervačního systému applefix.cz';
         return $status;
     }
     $legacyLabels = [

@@ -318,6 +318,27 @@ function crmDashboardBuild(PDO $pdo, int $pick = 0): array {
         }
     } catch (Throwable $e) {}
 
+    // cenové nabídky výkupu z webu čekající na zavolání (v4.7.7, vykup_nabidky.php)
+    try {
+        require_once __DIR__ . '/vykup_nabidky.php';
+        if (ensureVykupNabidkySchema($pdo)) {
+            $vn = $pdo->query("SELECT * FROM vykup_nabidky WHERE status = 'new' ORDER BY created_at ASC LIMIT 30")->fetchAll(PDO::FETCH_ASSOC);
+            if ($vn) {
+                $rows = [];
+                foreach ($vn as $v) {
+                    $rows[] = ['href' => 'vykup_nabidky.php', 'id' => 0, 'code' => '',
+                        'client' => (string)$v['customer_name'], 'phone' => (string)$v['phone'],
+                        'device' => crmVykupNabidkaDevice($v), 'status' => '',
+                        'info' => !empty($v['price']) ? number_format((int)$v['price'], 0, ',', ' ') . ' Kč' : 'cena individuálně',
+                        'age' => crmDashAge((string)$v['created_at']), 'high' => strtotime((string)$v['created_at']) < time() - 86400, 'branch' => 0];
+                }
+                $tasks[] = ['key' => 'vykup_nabidky', 'tone' => 'green', 'icon' => 'fa-hand-holding-dollar',
+                    'title' => 'Cenové nabídky výkupu z webu', 'count' => count($rows),
+                    'hint' => 'zavolej zákazníkovi a domluv výkup', 'rows' => $rows, 'link' => 'vykup_nabidky.php'];
+            }
+        }
+    } catch (Throwable $e) {}
+
     // nákupní seznam — požadavky čekající na objednání (jen kdo smí objednávat)
     if (crmCanManageProcurement()) {
         try {

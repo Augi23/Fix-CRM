@@ -451,7 +451,7 @@ $guides['crm'] = [
         'title' => 'Objednávky z webu (applefix.cz)',
         'intro' => 'Rezervace z webu se v CRM objevují samy jako zakázky — nic se nezakládá ručně.',
         'steps' => [
-            'Nová webová objednávka = zakázka s fialovým stavem <b>Přijato z RepairPluginu</b> a čipem s objednaným termínem (📅). Dnešní termíny visí i ve „Frontě dnes" na nástěnce.',
+            'Nová webová objednávka = zakázka s fialovým stavem <b>Přijato z rezervačního systému applefix.cz</b> a čipem s objednaným termínem (📅). Dnešní termíny visí i ve „Frontě dnes" na nástěnce.',
             'Zakázka přichází <b>bez technika</b> — někdo si ji vezme, nebo se přiřadí.',
             'Když klient objednávku na webu zruší, zakázka se v CRM automaticky stornuje.',
         ],

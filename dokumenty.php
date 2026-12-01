@@ -202,6 +202,13 @@ if (isset($types[$tab])) {
         </a>
     </li>
     <?php endforeach; ?>
+    <?php /* v4.7.7: poptávky výkupu z webu („Zavolejte mi“) — vlastní seznam se stavy */ ?>
+    <?php $__vkn = function_exists('crmVykupNabidkyNewCount') ? crmVykupNabidkyNewCount($pdo) : 0; ?>
+    <li class="nav-item">
+        <a class="nav-link" href="vykup_nabidky.php">
+            <i class="fas fa-hand-holding-dollar me-1"></i>Cenové nabídky výkupu<?php if ($__vkn > 0): ?> <span class="badge bg-warning text-dark ms-1"><?php echo (int)$__vkn; ?></span><?php endif; ?>
+        </a>
+    </li>
 </ul>
 
 <form method="GET" class="mb-3 d-flex gap-2" style="max-width: 460px;">

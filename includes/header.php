@@ -118,6 +118,7 @@ $pageTitleMap = [
     'view_order.php' => __('orders'),
     'dokumenty.php' => 'Dokumenty',
     'dokument.php' => 'Dokumenty',
+    'vykup_nabidky.php' => 'Cenové nabídky výkupu',
     'ukoly.php' => 'Úkoly',
 ];
 $topbarTitle = $pageTitleMap[$current_page] ?? get_setting('company_name', 'Repair CRM');
@@ -147,6 +148,15 @@ try {
     $complaintsBadgeCount = (int)($pdo->query("SELECT COUNT(*) FROM complaints WHERE complaint_status NOT IN ('Vyřízeno','Zamítnuto')")->fetchColumn() ?: 0);
 } catch (Throwable $e) {
     $complaintsBadgeCount = 0;
+}
+
+// Cenové nabídky výkupu z webu čekající na zavolání (v4.7.7) — odznak u Dokumentů
+$vykupNabidkyBadgeCount = 0;
+try {
+    require_once __DIR__ . '/vykup_nabidky.php';
+    $vykupNabidkyBadgeCount = crmVykupNabidkyNewCount($pdo);
+} catch (Throwable $e) {
+    $vykupNabidkyBadgeCount = 0;
 }
 
 // Počet aktivních položek nákupů (badge v menu) — čeká na objednání nebo doručení
@@ -470,7 +480,7 @@ $afxBgPages = [
     'chat.php' => 'chat',
     'ukoly.php' => 'tasks',
     'rozpis.php' => 'roster',
-    'dokumenty.php' => 'docs', 'dokument.php' => 'docs', 'doklady-totoznosti.php' => 'docs',
+    'dokumenty.php' => 'docs', 'dokument.php' => 'docs', 'vykup_nabidky.php' => 'docs', 'doklady-totoznosti.php' => 'docs',
     'navody.php' => 'guides',
     'settings.php' => 'settings', 'trideni-posty.php' => 'settings',
     'nakupni-seznam.php' => 'shopping',
@@ -609,7 +619,8 @@ $afxBgTone = $afxBgTones[$afxBgKey];
         <a class="afx-cell <?php echo $current_page == 'rozpis.php' ? 'active' : ''; ?>" href="rozpis.php">
             <i class="fas fa-calendar-days"></i><small>Rozpis</small>
         </a>
-        <a class="afx-cell <?php echo in_array($current_page, ['dokumenty.php', 'dokument.php'], true) ? 'active' : ''; ?>" href="dokumenty.php">
+        <a class="afx-cell <?php echo in_array($current_page, ['dokumenty.php', 'dokument.php', 'vykup_nabidky.php'], true) ? 'active' : ''; ?>" href="<?php echo $vykupNabidkyBadgeCount > 0 ? 'vykup_nabidky.php' : 'dokumenty.php'; ?>"<?php echo $vykupNabidkyBadgeCount > 0 ? ' title="Cenové nabídky výkupu čekající na zavolání"' : ''; ?>>
+            <?php if ($vykupNabidkyBadgeCount > 0): ?><span class="afx-badge afx-badge--warn"><?php echo $vykupNabidkyBadgeCount; ?></span><?php endif; ?>
             <i class="fas fa-file-signature"></i><small>Dokumenty</small>
         </a>
         <a class="afx-cell <?php echo $current_page == 'navody.php' ? 'active' : ''; ?>" href="navody.php">
@@ -689,6 +700,7 @@ $afxBgTone = $afxBgTones[$afxBgKey];
             <a class="afx-sheet-link <?php echo $current_page == 'ukoly.php' ? 'active' : ''; ?>" href="ukoly.php"><i class="fas fa-list-check"></i>Úkoly<span class="afx-task-n" id="afxTaskSheetN"<?php echo $tasksBadge['count'] > 0 ? '' : ' hidden'; ?>><?php echo (int)$tasksBadge['count']; ?></span></a>
             <a class="afx-sheet-link <?php echo $current_page == 'rozpis.php' ? 'active' : ''; ?>" href="rozpis.php"><i class="fas fa-calendar-days"></i>Rozpis</a>
             <a class="afx-sheet-link <?php echo in_array($current_page, ['dokumenty.php', 'dokument.php'], true) ? 'active' : ''; ?>" href="dokumenty.php"><i class="fas fa-file-signature"></i>Dokumenty</a>
+            <a class="afx-sheet-link <?php echo $current_page == 'vykup_nabidky.php' ? 'active' : ''; ?>" href="vykup_nabidky.php"><i class="fas fa-hand-holding-dollar"></i>Nabídky výkupu<?php if ($vykupNabidkyBadgeCount > 0): ?><span class="afx-task-n"><?php echo (int)$vykupNabidkyBadgeCount; ?></span><?php endif; ?></a>
             <a class="afx-sheet-link <?php echo $current_page == 'navody.php' ? 'active' : ''; ?>" href="navody.php"><i class="fas fa-graduation-cap"></i>Návody</a>
             <a class="afx-sheet-link <?php echo $current_page == 'settings.php' ? 'active' : ''; ?>" href="settings.php"><i class="fas <?php echo $afxIsManager ? 'fa-cog' : 'fa-user-circle'; ?>"></i><?php echo __('settings'); ?></a>
         </div>
