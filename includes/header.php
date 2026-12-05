@@ -150,7 +150,7 @@ try {
     $complaintsBadgeCount = 0;
 }
 
-// Cenové nabídky výkupu z webu čekající na zavolání (v4.7.7) — odznak u Dokumentů
+// Cenové nabídky výkupu z webu čekající na zavolání (v4.7.7) — odznak u dlaždice Nabídky (v4.9.1)
 $vykupNabidkyBadgeCount = 0;
 try {
     require_once __DIR__ . '/vykup_nabidky.php';
@@ -462,6 +462,7 @@ $afxBgTones = [
     'tasks'     => ['110,190,60',  '165,226,103'],  // Úkoly — limetková
     'roster'    => ['240,70,70',   '255,127,120'],  // Rozpis — červená
     'docs'      => ['140,156,182', '182,194,210'],  // Dokumenty — papír
+    'offers'    => ['214,58,130',  '245,128,182'],  // Nabídky výkupu — malinová
     'guides'    => ['175,90,235',  '212,141,255'],  // Návody — fialová
     'settings'  => ['125,135,152', '163,171,184'],  // Nastavení — grafit
     'shopping'  => ['30,200,140',  '82,240,182'],   // Nákupní seznam — smaragdová
@@ -480,7 +481,8 @@ $afxBgPages = [
     'chat.php' => 'chat',
     'ukoly.php' => 'tasks',
     'rozpis.php' => 'roster',
-    'dokumenty.php' => 'docs', 'dokument.php' => 'docs', 'vykup_nabidky.php' => 'docs', 'doklady-totoznosti.php' => 'docs',
+    'dokumenty.php' => 'docs', 'dokument.php' => 'docs', 'doklady-totoznosti.php' => 'docs',
+    'vykup_nabidky.php' => 'offers',
     'navody.php' => 'guides',
     'settings.php' => 'settings', 'trideni-posty.php' => 'settings',
     'nakupni-seznam.php' => 'shopping',
@@ -619,9 +621,14 @@ $afxBgTone = $afxBgTones[$afxBgKey];
         <a class="afx-cell <?php echo $current_page == 'rozpis.php' ? 'active' : ''; ?>" href="rozpis.php">
             <i class="fas fa-calendar-days"></i><small>Rozpis</small>
         </a>
-        <a class="afx-cell <?php echo in_array($current_page, ['dokumenty.php', 'dokument.php', 'vykup_nabidky.php'], true) ? 'active' : ''; ?>" href="<?php echo $vykupNabidkyBadgeCount > 0 ? 'vykup_nabidky.php' : 'dokumenty.php'; ?>"<?php echo $vykupNabidkyBadgeCount > 0 ? ' title="Cenové nabídky výkupu čekající na zavolání"' : ''; ?>>
-            <?php if ($vykupNabidkyBadgeCount > 0): ?><span class="afx-badge afx-badge--warn"><?php echo $vykupNabidkyBadgeCount; ?></span><?php endif; ?>
+        <a class="afx-cell <?php echo in_array($current_page, ['dokumenty.php', 'dokument.php'], true) ? 'active' : ''; ?>" href="dokumenty.php">
             <i class="fas fa-file-signature"></i><small>Dokumenty</small>
+        </a>
+        <?php /* Nabídky = cenové nabídky výkupu z webu (v4.9.1: samostatná dlaždice, dřív schované
+                 pod Dokumenty); odznak = nabídky čekající na zavolání */ ?>
+        <a class="afx-cell <?php echo $current_page == 'vykup_nabidky.php' ? 'active' : ''; ?>" href="vykup_nabidky.php" title="Cenové nabídky výkupu z webu">
+            <?php if ($vykupNabidkyBadgeCount > 0): ?><span class="afx-badge afx-badge--warn"><?php echo $vykupNabidkyBadgeCount; ?></span><?php endif; ?>
+            <i class="fas fa-hand-holding-dollar"></i><small>Nabídky</small>
         </a>
         <a class="afx-cell <?php echo $current_page == 'navody.php' ? 'active' : ''; ?>" href="navody.php">
             <i class="fas fa-graduation-cap"></i><small>Návody</small>
@@ -700,7 +707,7 @@ $afxBgTone = $afxBgTones[$afxBgKey];
             <a class="afx-sheet-link <?php echo $current_page == 'ukoly.php' ? 'active' : ''; ?>" href="ukoly.php"><i class="fas fa-list-check"></i>Úkoly<span class="afx-task-n" id="afxTaskSheetN"<?php echo $tasksBadge['count'] > 0 ? '' : ' hidden'; ?>><?php echo (int)$tasksBadge['count']; ?></span></a>
             <a class="afx-sheet-link <?php echo $current_page == 'rozpis.php' ? 'active' : ''; ?>" href="rozpis.php"><i class="fas fa-calendar-days"></i>Rozpis</a>
             <a class="afx-sheet-link <?php echo in_array($current_page, ['dokumenty.php', 'dokument.php'], true) ? 'active' : ''; ?>" href="dokumenty.php"><i class="fas fa-file-signature"></i>Dokumenty</a>
-            <a class="afx-sheet-link <?php echo $current_page == 'vykup_nabidky.php' ? 'active' : ''; ?>" href="vykup_nabidky.php"><i class="fas fa-hand-holding-dollar"></i>Nabídky výkupu<?php if ($vykupNabidkyBadgeCount > 0): ?><span class="afx-task-n"><?php echo (int)$vykupNabidkyBadgeCount; ?></span><?php endif; ?></a>
+            <a class="afx-sheet-link <?php echo $current_page == 'vykup_nabidky.php' ? 'active' : ''; ?>" href="vykup_nabidky.php"><i class="fas fa-hand-holding-dollar"></i>Nabídky<?php if ($vykupNabidkyBadgeCount > 0): ?><span class="afx-task-n"><?php echo (int)$vykupNabidkyBadgeCount; ?></span><?php endif; ?></a>
             <a class="afx-sheet-link <?php echo $current_page == 'navody.php' ? 'active' : ''; ?>" href="navody.php"><i class="fas fa-graduation-cap"></i>Návody</a>
             <a class="afx-sheet-link <?php echo $current_page == 'settings.php' ? 'active' : ''; ?>" href="settings.php"><i class="fas <?php echo $afxIsManager ? 'fa-cog' : 'fa-user-circle'; ?>"></i><?php echo __('settings'); ?></a>
         </div>

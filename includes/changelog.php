@@ -15,6 +15,16 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.9.1',
+        'date' => '2026-12-05',
+        'time' => '12:17',
+        'title' => 'Nabídky výkupu mají vlastní dlaždici v menu, Dokumenty zase jen dokumenty',
+        'items' => [
+            '<b>Nová dlaždice „Nabídky“</b> v horním menu (malinová, hned za Dokumenty) otevírá cenové nabídky výkupu z webu. Oranžový odznak ukazuje, kolik nabídek čeká na zavolání. V mobilním menu je položka „Nabídky“ s počtem.',
+            '<b>Dokumenty</b> mají zase jen původní záložky — Výkupní listy, Zástavní formuláře, Zakázkové listy, Reklamační protokoly. Dlaždice Dokumenty vede vždy na dokumenty a už nenese odznak nabídek (dřív při čekající nabídce přeskočila rovnou na nabídky).',
+        ],
+    ],
+    [
         'version' => '4.9.0',
         'date' => '2026-12-05',
         'time' => '10:59',

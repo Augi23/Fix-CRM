@@ -6,7 +6,7 @@
  * „Zavolejte mi“. Dřív z toho CRM přes webhook rezervací založilo SERVISNÍ ZAKÁZKU
  * (a zákazníka) — výkup ale není oprava. Teď web posílá poptávku na vlastní endpoint
  * (api/vykup_nabidka.php) a vznikne jen záznam „Cenová nabídka výkupu“: seznam
- * vykup_nabidky.php, karta na nástěnce, odznak u Dokumentů a push upozornění.
+ * vykup_nabidky.php, karta na nástěnce, odznak u dlaždice Nabídky v menu a push upozornění.
  * Z nabídky jde jedním klikem otevřít předvyplněný výkupní list (dokument.php).
  *
  * Stavy: new = čeká na zavolání, done = vyřízeno, rejected = zamítnuto / nemá zájem.
