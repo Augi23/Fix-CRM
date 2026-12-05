@@ -15,6 +15,17 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.9.0',
+        'date' => '2026-12-05',
+        'time' => '10:59',
+        'title' => 'Web applefix.cz: kontrola IMEI jen pro klienty z CRM',
+        'items' => [
+            '<b>Kontrolu IMEI na webu applefix.cz teď mohou použít jen klienti AppleFix</b>. Přihlásí se stejně jako do klientské zóny: telefonem, e-mailem nebo číslem zakázky a PINem ze zakázkového listu. Zakázka s neověřeným PINem (rezervace z webu) nepustí. Web si nepamatuje PIN ani heslo, jen kdo je přihlášený (14 dní).',
+            'Proti hádání PINu: nejvýš 5 chybných pokusů na jeden telefon, e-mail nebo číslo zakázky a 10 z jedné adresy za 15 minut.',
+            '<b>Kdo a kdy IMEI kontroloval</b> je v administraci webu → <b>Kontroly IMEI</b>: čas, klient s odkazem na jeho kartu v CRM, zadané IMEI nebo sériové číslo a výsledek z databáze Policie ČR.',
+        ],
+    ],
+    [
         'version' => '4.8.4',
         'date' => '2026-12-05',
         'time' => '10:39',
