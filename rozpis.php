@@ -1,6 +1,6 @@
 <?php
 /**
- * ROZPIS SLUŽEB NA PRODEJNĚ — přehled dvou týdnů, do kterého se zaměstnanci
+ * ROZPIS SLUŽEB NA PRODEJNĚ — přehled tří týdnů (aktuální + dva dopředu), do kterého se zaměstnanci
  * zapisují sami (dva týdny dopředu, uzávěrka týdne v sobotu před ním).
  * Pravidla a oprávnění drží rozpis/lib.php.
  */
@@ -26,11 +26,16 @@ if (!$branches) {
 $branchId = (int)($_GET['b'] ?? 0);
 if (!$branchId || !afxShiftCanSeeBranch($branchId)) { $branchId = (int)$branches[0]['id']; }
 
-// Bez výběru se ukážou dva nejbližší týdny, na které se ještě dá zapsat.
-$monday   = afxShiftMonday((string)($_GET['t'] ?? afxShiftFirstOpenMonday()));
-$monday2  = (new DateTimeImmutable($monday))->modify('+7 day')->format('Y-m-d');
-$weeks    = [afxShiftWeekDays($monday), afxShiftWeekDays($monday2)];
-$entries  = afxShiftEntries($branchId, $weeks[0][0], $weeks[1][6]);
+// Bez výběru začíná rozpis AKTUÁLNÍM týdnem (v4.9.4, přání majitele): zapisovat se do něj
+// už nedá, ale musí být vidět, kdo má dnes a tento týden službu. Za ním dva další týdny,
+// na které se zapisuje. Šipky posouvají o týden, tlačítko „Tento týden“ vrací sem.
+$monday   = afxShiftMonday((string)($_GET['t'] ?? date('Y-m-d')));
+$weeks    = [];
+for ($w = 0; $w < 3; $w++) {
+    $weeks[] = afxShiftWeekDays((new DateTimeImmutable($monday))->modify('+' . (7 * $w) . ' day')->format('Y-m-d'));
+}
+$lastDay  = $weeks[count($weeks) - 1][6];
+$entries  = afxShiftEntries($branchId, $weeks[0][0], $lastDay);
 $staff    = afxShiftStaff($branchId);
 $hours    = afxShiftOpeningHours($branchId);
 $meTech   = afxShiftCurrentTechId();
@@ -87,7 +92,7 @@ $weekMinutesOf = static function (array $days) use ($entries): array {
                 <a class="btn btn-sm btn-outline-light" href="<?php echo e($link(['b' => $branchId, 't' => $prev])); ?>"
                    aria-label="Předchozí týden"><i class="fas fa-chevron-left"></i></a>
                 <a class="btn btn-sm btn-outline-light" href="<?php echo e($link(['b' => $branchId, 't' => date('Y-m-d')])); ?>">Tento týden</a>
-                <a class="btn btn-sm btn-outline-info" href="<?php echo e($link(['b' => $branchId])); ?>" title="Dva nejbližší týdny, na které se ještě dá zapsat">K zápisu</a>
+                <a class="btn btn-sm btn-outline-info" href="<?php echo e($link(['b' => $branchId, 't' => afxShiftFirstOpenMonday()])); ?>" title="Od prvního týdne, na který se ještě dá zapsat">K zápisu</a>
                 <a class="btn btn-sm btn-outline-light" href="<?php echo e($link(['b' => $branchId, 't' => $next])); ?>"
                    aria-label="Další týden"><i class="fas fa-chevron-right"></i></a>
             </div>
@@ -95,7 +100,7 @@ $weekMinutesOf = static function (array $days) use ($entries): array {
 
         <div class="small text-white-50 mt-3 d-flex flex-wrap gap-3">
             <span><i class="fas fa-calendar me-1"></i>
-                <?php echo date('j. n.', strtotime($weeks[0][0])) . ' – ' . date('j. n. Y', strtotime($weeks[1][6])); ?></span>
+                <?php echo date('j. n.', strtotime($weeks[0][0])) . ' – ' . date('j. n. Y', strtotime($lastDay)); ?></span>
             <span><i class="fas fa-lock me-1"></i>Na týden se zapisuj nejpozději do <b>soboty předchozího týdne</b>. Zapsat se jde až dva týdny dopředu.</span>
             <?php if ($canOther): ?><span class="text-info"><i class="fas fa-user-shield me-1"></i>Jako vedení můžeš zapisovat i za ostatní a po uzávěrce.</span><?php endif; ?>
         </div>

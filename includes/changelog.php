@@ -15,6 +15,18 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.9.4',
+        'date' => '2026-12-05',
+        'time' => '12:53',
+        'title' => 'Web applefix.cz: kontrola IMEI i sériového čísla přes iFreeiCloud',
+        'items' => [
+            'Nový <b>api/web_device_info.php</b>: web applefix.cz si u přihlášeného klienta vyžádá údaje o zařízení z iFreeiCloud (model, kapacita, barva, Najít iPhone, režim ztráty, SIM lock, záruka) podle <b>IMEI i sériového čísla Apple</b>. Přístup jen s tokenem webu (stejný jako přihlášení klienta).',
+            'Používá <b>stejnou paměť dotazů</b> jako naskladnění: každé zařízení se platí jen jednou, opakovaná kontrola je zdarma.',
+            '<b>Brzda kreditu</b>: placený dotaz z webu nejvýš 5× za 24 h na jednoho klienta a 40× za 24 h celkem (tabulka web_device_lookups). Odpověď z paměti se nepočítá.',
+            'Doplnění údajů při naskladnění zůstává beze změny; k údajům přibylo IMEI (hodí se u dotazu podle sériového čísla).',
+        ],
+    ],
+    [
         'version' => '4.9.3',
         'date' => '2026-12-05',
         'time' => '12:24',
