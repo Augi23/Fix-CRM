@@ -15,6 +15,17 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.9.11',
+        'date' => '2026-12-05',
+        'time' => '18:02',
+        'title' => 'Ceník oprav se přebírá z nového webu applefix.cz',
+        'items' => [
+            '<b>Ceník oprav v CRM (wizard zakázky) se teď bere z webu applefix.cz</b>, kde se upravuje v administraci webu → Ceník oprav. Dřív se stahoval ze starého WordPressu, ten už na applefix.cz neběží, a ceník v CRM tak zůstal ze 4. 8. 2026.',
+            'Načítá se <b>sám, když je starší než 6 hodin</b> (na pozadí po otevření wizardu, nikdo na to nečeká), nebo hned tlačítkem v Nastavení → Integrace → „Načíst ceník oprav z webu“. Přebírají se všechny značky, nejen Apple, a stejné ceny jako na webu (diagnostika mobil 490 Kč, ostatní 990 Kč).',
+            'Když web neodpoví, v CRM zůstane předchozí ceník beze změny a další pokus proběhne nejdřív za hodinu.',
+        ],
+    ],
+    [
         'version' => '4.9.10',
         'date' => '2026-12-05',
         'time' => '16:15',

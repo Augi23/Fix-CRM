@@ -6279,10 +6279,13 @@ function ensureCustomerLanguageColumn(): void {
     } catch (Throwable $e) { /* best-effort */ }
 }
 
-/** ── Ceník oprav z applefix.cz (RepairPlugin) ─────────────────────────────
- *  Sync přes veřejné AJAX endpointy objednávkového formuláře (rp_fe_get_models /
- *  rp_fe_get_repairs). Ceny jsou u variant oprav (Originál / Repas…); oprava bez
- *  varianty s cenou 0 = „na dotaz" (price NULL). Sync: Nastavení → Integrace. */
+/** ── Ceník oprav z webu applefix.cz ──────────────────────────────────────
+ *  Jediný zdroj ceníku oprav je web (applefix.cz, administrace webu → Ceník oprav). CRM si ho
+ *  stahuje z https://applefix.cz/api/opravy/cenik-crm (TSV, klíč v hlavičce X-Crm-Key = nastavení
+ *  'web_booking_key', stejný klíč, kterým web posílá rezervace) a nahradí jím celou tabulku.
+ *  Řádek = model + oprava + varianta; cena NULL = „po diagnostice". Načtení: Nastavení → Integrace
+ *  a samo na pozadí, když je ceník starší než 6 h (po odpovědi wizardu, api/pricelist.php).
+ *  Do v4.9.11 se ceník bral z RepairPluginu na starém WordPressu, ten už na applefix.cz neběží. */
 function ensureRepairPricelistTable(): void {
     global $pdo;
     static $done = false;
@@ -6306,77 +6309,138 @@ function ensureRepairPricelistTable(): void {
     } catch (Throwable $e) { /* best-effort */ }
 }
 
-/** POST na admin-ajax.php applefix.cz; vrací dekódované JSON pole nebo null. */
-function crmPricelistFetch(array $post): ?array {
-    $ch = curl_init('https://applefix.cz/wp-admin/admin-ajax.php');
-    curl_setopt_array($ch, [
-        CURLOPT_POST => true,
-        CURLOPT_POSTFIELDS => http_build_query($post),
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 20,
-        CURLOPT_CONNECTTIMEOUT => 8,
-        CURLOPT_USERAGENT => 'Fix-CRM pricelist sync (admin.applefix.cloud)',
-    ]);
-    $body = curl_exec($ch);
-    if (!is_string($body) || $body === '') { return null; }
-    $j = json_decode($body, true);
-    return is_array($j) ? $j : null;
+/** Adresa exportu ceníku oprav na webu (jde přepsat nastavením 'web_pricelist_url'). */
+function crmPricelistUrl(): string {
+    $u = trim((string)get_setting('web_pricelist_url', ''));
+    return $u !== '' ? $u : 'https://applefix.cz/api/opravy/cenik-crm';
 }
 
-/** Stáhne ceník jedné kategorie+značky (všechny modely) a nahradí ji v tabulce.
- *  Vrací ['models' => n, 'rows' => m] nebo vyhazuje výjimku s popisem. */
-function crmSyncRepairPricelist(string $category, string $brand): array {
+/** Typ zařízení z webu → kategorie v CRM (stejné názvy jako dřív z RepairPluginu). */
+function crmPricelistCategory(string $typ): string {
+    static $map = ['Mobil' => 'Smartphone', 'Počítač' => 'Stolní počítač', 'Hodinky' => 'SmartWatch'];
+    return $map[$typ] ?? $typ;
+}
+
+/** Text zkrácený na délku sloupce; seznam kódů modelu se zkracuje po celých kódech. */
+function crmPricelistCut(string $s, int $max, bool $codes = false): string {
+    if (mb_strlen($s) <= $max) { return $s; }
+    $cut = mb_substr($s, 0, $max);
+    if ($codes && ($i = mb_strrpos($cut, ',')) !== false) { $cut = mb_substr($cut, 0, $i); }
+    return rtrim($cut, " ,");
+}
+
+/** Čas posledního úspěšného načtení ceníku (unix), čtený přímo z DB (get_setting si hodnoty pamatuje). */
+function crmPricelistLastSyncTs(): int {
+    global $pdo;
+    try {
+        $st = $pdo->prepare("SELECT setting_value FROM system_settings WHERE setting_key = 'pricelist_last_sync_ts'");
+        $st->execute();
+        return (int)$st->fetchColumn();
+    } catch (Throwable $e) { return 0; }
+}
+
+/** Stáhne ceník oprav z webu a nahradí jím celou tabulku repair_pricelist.
+ *  Vrací ['models' => n, 'rows' => m]. Při chybě vyhodí výjimku a v CRM zůstane předchozí ceník. */
+function crmSyncRepairPricelist(): array {
     global $pdo;
     ensureRepairPricelistTable();
+    $key = (string)get_setting('web_booking_key', '');
+    if ($key === '') { throw new RuntimeException('Chybí klíč pro web (Nastavení → Integrace → Rezervace z webu).'); }
 
-    $models = crmPricelistFetch(['action' => 'rp_fe_get_models', 'c_name' => $category, 'b_name' => $brand]);
-    $list = $models['results'] ?? null;
-    if (!is_array($list)) { throw new RuntimeException('Nepodařilo se načíst modely (' . $category . ' / ' . $brand . ').'); }
-
-    $rows = [];
-    foreach ($list as $m) {
-        // klíče odpovědi: A=id, B=název modelu, D=kódy modelu (A-čísla)
-        $mName = trim((string)($m['B'] ?? $m['m_name'] ?? ''));
-        $mCode = trim((string)($m['D'] ?? $m['m_code'] ?? ''));
-        if ($mName === '') { continue; }
-
-        $rep = crmPricelistFetch(['action' => 'rp_fe_get_repairs', 'b_name' => $brand, 'm_name' => $mName]);
-        if (!is_array($rep)) { continue; }
-        $repairs = array_merge((array)($rep['limited_repairs'] ?? []), (array)($rep['remaining_repairs'] ?? []));
-        $attrs = (array)($rep['repair_attrs_from_db'] ?? []);
-
-        foreach ($repairs as $r) {
-            $rName = trim((string)($r['r_name'] ?? ''));
-            if ($rName === '' || (string)($r['is_active'] ?? '1') !== '1') { continue; }
-            $rId = (string)($r['r_id'] ?? '');
-            $variants = (isset($attrs[$rId]) && is_array($attrs[$rId])) ? $attrs[$rId] : null;
-            if ($variants) {
-                foreach ($variants as $v) {
-                    // klíče: B=název varianty, D=cena, E=aktivní, H=doba trvání
-                    if ((string)($v['E'] ?? '1') !== '1') { continue; }
-                    $price = (float)preg_replace('/[^0-9.]/', '', str_replace(',', '.', (string)($v['D'] ?? '')));
-                    $rows[] = [$category, $brand, $mName, $mCode, $rName, trim((string)($v['B'] ?? '')), $price > 0 ? $price : null, (int)($v['H'] ?? 0) ?: null];
-                }
-            } else {
-                $price = (float)($r['r_price'] ?? 0);
-                $rows[] = [$category, $brand, $mName, $mCode, $rName, null, $price > 0 ? $price : null, (int)($r['r_duration'] ?? 0) ?: null];
-            }
-        }
-        usleep(120000);   // šetrné tempo vůči webu
+    // ceník má přes 100 000 řádků: stáhne se do dočasného souboru a čte po řádcích, ne celý do paměti
+    $tmp = fopen('php://temp/maxmemory:2097152', 'w+b');
+    $ch = curl_init(crmPricelistUrl());
+    curl_setopt_array($ch, [
+        CURLOPT_FILE => $tmp,
+        CURLOPT_HTTPHEADER => ['X-Crm-Key: ' . $key],
+        CURLOPT_TIMEOUT => 120,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_USERAGENT => 'Fix-CRM pricelist sync (admin.applefix.cloud)',
+    ]);
+    $ok = curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $err = curl_error($ch);
+    if ($ok === false || $code !== 200) {
+        fclose($tmp);
+        throw new RuntimeException('Web ceník nevydal (' . ($code ? 'HTTP ' . $code : $err) . ').');
+    }
+    rewind($tmp);
+    $head = fgets($tmp);
+    if ($head === false || rtrim($head, "\r\n") !== "typ\tznacka\tmodel\tkody\toprava\tvarianta\tcena\tdoba") {
+        fclose($tmp);
+        throw new RuntimeException('Web poslal ceník v neznámém tvaru.');
     }
 
+    $rows = 0;
+    $models = [];
+    $batch = [];
+    $flush = static function () use (&$batch, $pdo): void {
+        if (!$batch) { return; }
+        $sql = "INSERT INTO repair_pricelist (category, brand, model, model_code, repair_name, variant, price, duration_min) VALUES "
+             . implode(',', array_fill(0, count($batch), '(?,?,?,?,?,?,?,?)'));
+        $pdo->prepare($sql)->execute(array_merge(...$batch));
+        $batch = [];
+    };
     $pdo->beginTransaction();
     try {
-        $pdo->prepare("DELETE FROM repair_pricelist WHERE category = ? AND brand = ?")->execute([$category, $brand]);
-        $ins = $pdo->prepare("INSERT INTO repair_pricelist (category, brand, model, model_code, repair_name, variant, price, duration_min) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-        foreach ($rows as $row) { $ins->execute($row); }
+        $pdo->exec("DELETE FROM repair_pricelist");
+        while (($line = fgets($tmp)) !== false) {
+            $c = explode("\t", rtrim($line, "\r\n"));
+            if (count($c) !== 8 || $c[1] === '' || $c[2] === '' || $c[4] === '') { continue; }
+            [$typ, $brand, $model, $codes, $repair, $variant, $price, $dur] = $c;
+            $batch[] = [
+                crmPricelistCut(crmPricelistCategory($typ), 60),
+                crmPricelistCut($brand, 60),
+                crmPricelistCut($model, 120),
+                $codes === '' ? null : crmPricelistCut($codes, 190, true),
+                crmPricelistCut($repair, 150),
+                $variant === '' ? null : crmPricelistCut($variant, 150),
+                (is_numeric($price) && (float)$price > 0) ? (float)$price : null,
+                (ctype_digit($dur) && (int)$dur > 0) ? (int)$dur : null,
+            ];
+            $models[$brand . '|' . $model] = true;
+            $rows++;
+            if (count($batch) >= 500) { $flush(); }
+        }
+        $flush();
+        if ($rows === 0) { throw new RuntimeException('Web poslal prázdný ceník, v CRM zůstává ten předchozí.'); }
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) { $pdo->rollBack(); }
+        fclose($tmp);
         throw $e;
     }
-    set_setting('pricelist_last_sync', date('Y-m-d H:i') . ' — ' . $category . ' / ' . $brand);
-    return ['models' => count($list), 'rows' => count($rows)];
+    fclose($tmp);
+    set_setting('pricelist_last_sync', date('Y-m-d H:i') . ' — z webu applefix.cz');
+    set_setting('pricelist_last_sync_ts', (string)time());
+    return ['models' => count($models), 'rows' => $rows];
+}
+
+/** Když je ceník z webu starší než 6 h, načte ho znovu až po odeslání odpovědi (uživatel na to nečeká).
+ *  Volá ho api/pricelist.php (wizard zakázky). Souběžné načítání hlídá zámek v MySQL. */
+function crmAutoSyncRepairPricelistLater(): void {
+    static $registered = false;
+    if ($registered || crmPricelistLastSyncTs() > time() - 6 * 3600) { return; }
+    $registered = true;
+    register_shutdown_function(static function (): void {
+        global $pdo;
+        if (session_status() === PHP_SESSION_ACTIVE) { session_write_close(); }
+        if (function_exists('fastcgi_finish_request')) { fastcgi_finish_request(); }
+        $locked = false;
+        try {
+            $locked = (int)$pdo->query("SELECT GET_LOCK('crm_pricelist_sync', 0)")->fetchColumn() === 1;
+            if (!$locked || crmPricelistLastSyncTs() > time() - 6 * 3600) { return; }
+            @set_time_limit(300);
+            crmSyncRepairPricelist();
+        } catch (Throwable $e) {
+            // další pokus nejdřív za hodinu, ať se při výpadku webu nestahuje při každém otevření wizardu
+            try { set_setting('pricelist_last_sync_ts', (string)(time() - 5 * 3600)); } catch (Throwable $e2) {}
+            error_log('Ceník oprav z webu: ' . $e->getMessage());
+        } finally {
+            if ($locked) { try { $pdo->query("SELECT RELEASE_LOCK('crm_pricelist_sync')"); } catch (Throwable $e) {} }
+        }
+    });
 }
 
 /** ── Podpisy klienta (iPad/tablet) ────────────────────────────────────────

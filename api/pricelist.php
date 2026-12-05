@@ -1,6 +1,6 @@
 <?php
 /* Ceník oprav pro wizard zakázky: op=models (hledání modelu),
-   op=repairs (opravy+varianty s cenami pro model). */
+   op=repairs (opravy+varianty s cenami pro model). Ceník pochází z webu applefix.cz. */
 header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../includes/config.php';
 require_once __DIR__ . '/../includes/functions.php';
@@ -10,6 +10,8 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 ensureRepairPricelistTable();
+// ceník starší než 6 h se po odeslání odpovědi načte z webu znovu
+crmAutoSyncRepairPricelistLater();
 $op = trim((string)($_GET['op'] ?? 'models'));
 
 try {

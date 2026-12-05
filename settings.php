@@ -970,7 +970,7 @@ require_once 'includes/header.php';
                     </div>
 
                     <div class="col-12 border-top border-secondary pt-3">
-                        <h5 class="mb-3 text-info"><i class="fas fa-tags me-2"></i>Ceník oprav z applefix.cz</h5>
+                        <h5 class="mb-3 text-info"><i class="fas fa-tags me-2"></i>Ceník oprav z webu applefix.cz</h5>
                         <?php
                             ensureRepairPricelistTable();
                             $plCount = 0; $plModels = 0;
@@ -981,11 +981,11 @@ require_once 'includes/header.php';
                             $plLast = get_setting('pricelist_last_sync', '');
                         ?>
                         <div class="small text-white-75 mb-2">
-                            Ceny oprav se stahují z objednávkového formuláře na applefix.cz (RepairPlugin) a nabízejí se při zakládání zakázky.
+                            Ceník oprav (všechny značky) se přebírá z webu applefix.cz, kde se upravuje v administraci webu → Ceník oprav. CRM ho nabízí při zakládání zakázky a načítá ho samo, když je starší než 6 hodin; tlačítkem ho načtete hned.
                             Aktuálně v ceníku: <b class="text-white"><?php echo $plCount; ?></b> položek pro <b class="text-white"><?php echo $plModels; ?></b> modelů<?php echo $plLast !== '' ? ' · poslední načtení: ' . e($plLast) : ''; ?>.
                         </div>
                         <button type="button" class="btn btn-outline-info" id="afxSyncPricelistBtn">
-                            <i class="fas fa-rotate me-1"></i> Načíst ceník Apple z webu
+                            <i class="fas fa-rotate me-1"></i> Načíst ceník oprav z webu
                         </button>
                         <span class="small text-white-75 ms-2" id="afxSyncPricelistStatus"></span>
                         <script>
@@ -994,22 +994,17 @@ require_once 'includes/header.php';
                             if (!btn) return;
                             btn.addEventListener('click', async function () {
                                 var st = document.getElementById('afxSyncPricelistStatus');
-                                var cats = ['Smartphone', 'Tablet', 'Notebook', 'Stolní počítač'];
                                 btn.disabled = true;
-                                var total = 0;
-                                for (var i = 0; i < cats.length; i++) {
-                                    st.textContent = 'Načítám ' + cats[i] + '… (' + (i + 1) + '/' + cats.length + ')';
-                                    try {
-                                        var fd = new FormData();
-                                        fd.append('category', cats[i]);
-                                        fd.append('brand', 'Apple');
-                                        fd.append('csrf_token', document.querySelector('meta[name="csrf-token"]').content);
-                                        var r = await fetch('api/sync_pricelist.php', { method: 'POST', body: fd });
-                                        var j = await r.json();
-                                        if (j.ok) { total += j.rows; } else { st.textContent = 'Chyba (' + cats[i] + '): ' + j.error; }
-                                    } catch (e) { st.textContent = 'Chyba spojení (' + cats[i] + ')'; }
-                                }
-                                st.textContent = 'Hotovo — načteno ' + total + ' cenových položek. Obnov stránku pro souhrn.';
+                                st.textContent = 'Načítám ceník z webu…';
+                                try {
+                                    var fd = new FormData();
+                                    fd.append('csrf_token', document.querySelector('meta[name="csrf-token"]').content);
+                                    var r = await fetch('api/sync_pricelist.php', { method: 'POST', body: fd });
+                                    var j = await r.json();
+                                    st.textContent = j.ok
+                                        ? 'Hotovo — načteno ' + j.rows + ' položek pro ' + j.models + ' modelů. Obnovte stránku pro souhrn.'
+                                        : 'Chyba: ' + j.error;
+                                } catch (e) { st.textContent = 'Chyba spojení, zkuste to znovu.'; }
                                 btn.disabled = false;
                             });
                         })();
