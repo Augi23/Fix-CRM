@@ -15,6 +15,17 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.8.4',
+        'date' => '2026-12-05',
+        'time' => '10:39',
+        'title' => 'Nástěnka: návštěvnost webů se obnovuje sama, přehled za 7–60 dní',
+        'items' => [
+            '<b>Čísla návštěvnosti webů na Nástěnce jsou vždy aktuální</b> — obnovují se samy každou minutu a hned po návratu do okna, bez znovunačtení stránky (u nadpisu je čas poslední aktualizace). Dřív ukazovala stav z doby, kdy se Nástěnka otevřela.',
+            '<b>Přehled po dnech</b> (klik na web) má volbu období <b>7, 14, 30 nebo 60 dní</b>. U applefix.cz je odkaz na <b>podrobné statistiky v administraci webu</b>: odkud lidé přicházejí (Google, Seznam, ChatGPT…), které stránky čtou, z jakých zařízení a kolikrát klikli na telefon nebo poslali rezervaci.',
+            'Návštěvy z testovací adresy test.applefix.cz a od přihlášených správců webu se do applefix.cz už nepočítají.',
+        ],
+    ],
+    [
         'version' => '4.8.3',
         'date' => '2026-12-01',
         'time' => '22:05',

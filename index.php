@@ -198,8 +198,19 @@ $dshMineRow = function (array $r) use ($dshOrderRow, $dshComplaintRow, $dshTaskR
                 <h5 class="modal-title"><i class="fas fa-chart-line me-2 text-info"></i>Návštěvnost webů <span id="webVisitsWhich" class="text-white-50 fs-6"></span></h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <div class="modal-body" id="webVisitsBody">
-                <div class="text-white-50 small">Načítám…</div>
+            <div class="modal-body">
+                <div class="wv-tools">
+                    <div class="wv-seg" role="group" aria-label="Období">
+                        <button type="button" data-wv-days="7">7 dní</button>
+                        <button type="button" data-wv-days="14" class="is-on">14 dní</button>
+                        <button type="button" data-wv-days="30">30 dní</button>
+                        <button type="button" data-wv-days="60">60 dní</button>
+                    </div>
+                    <a id="webVisitsDetail" class="wv-detail" href="https://applefix.cz/admin/navstevnost" target="_blank" rel="noopener" hidden>
+                        Podrobně: odkud lidé přicházejí, stránky, zařízení <i class="fas fa-arrow-up-right-from-square ms-1"></i>
+                    </a>
+                </div>
+                <div id="webVisitsBody"><div class="text-white-50 small">Načítám…</div></div>
             </div>
         </div>
     </div>
@@ -214,6 +225,14 @@ $dshMineRow = function (array $r) use ($dshOrderRow, $dshComplaintRow, $dshTaskR
 .wv-table td:first-child { text-align: left; color: rgba(233,238,247,.75); }
 .wv-bar { height: 8px; border-radius: 4px; background: linear-gradient(90deg,#0A84FF,#5AC8FA); min-width: 2px; }
 .wv-sum { margin-top: 10px; font-size: 13px; color: rgba(233,238,247,.6); }
+.wv-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 12px; }
+.wv-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 11px; background: rgba(255,255,255,.07); }
+.wv-seg button { border: 0; background: transparent; color: rgba(233,238,247,.7); font-size: 13px; font-weight: 600; padding: 5px 11px; border-radius: 8px; cursor: pointer; }
+.wv-seg button.is-on { background: rgba(255,255,255,.16); color: #fff; }
+.wv-detail { font-size: 13px; font-weight: 600; color: #5AC8FA; text-decoration: none; }
+.wv-detail:hover { text-decoration: underline; color: #8ad8fb; }
+@media (pointer: coarse) { .wv-seg button { min-height: 40px; padding: 0 13px; } .wv-detail { display: inline-flex; align-items: center; min-height: 40px; } }
+.dsh-web-cas { font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; opacity: .55; margin-left: 6px; }
 </style>
 <script>
 (function () {
@@ -221,12 +240,21 @@ $dshMineRow = function (array $r) use ($dshOrderRow, $dshComplaintRow, $dshTaskR
     // querySelectorAll by v tu chvíli nic nenašel — posluchač musí být delegovaný.
     function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) {
         return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    var wvSite = null, wvDays = 14;
     function open(site) {
+        wvSite = site;
         var m = bootstrap.Modal.getOrCreateInstance(document.getElementById('webVisitsModal'));
+        var det = document.getElementById('webVisitsDetail');
+        if (det) { det.hidden = site !== 'cz'; }
+        m.show();
+        load();
+    }
+    function load() {
+        var site = wvSite;
         var body = document.getElementById('webVisitsBody');
         body.innerHTML = '<div class="text-white-50 small">Načítám…</div>';
-        m.show();
-        fetch('api/web_visits.php?days=14', { credentials: 'same-origin', cache: 'no-store' })
+        document.querySelectorAll('[data-wv-days]').forEach(function (b) { b.classList.toggle('is-on', +b.dataset.wvDays === wvDays); });
+        fetch('api/web_visits.php?days=' + wvDays, { credentials: 'same-origin', cache: 'no-store' })
             .then(function (r) { return r.json(); })
             .then(function (d) {
                 if (!d || !d.ok || !d.sites || !d.sites[site]) {
@@ -258,6 +286,32 @@ $dshMineRow = function (array $r) use ($dshOrderRow, $dshComplaintRow, $dshTaskR
         var t = e.target.closest ? e.target.closest('.crm-stat-web') : null;
         if (t && t.dataset.webSite) { e.preventDefault(); open(t.dataset.webSite); }
     });
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest ? e.target.closest('[data-wv-days]') : null;
+        if (b && wvSite) { wvDays = +b.dataset.wvDays || 14; load(); }
+    });
+
+    // Dnešní čísla na Nástěnce se obnovují samy (stránka bývá otevřená celý den na prodejně).
+    function refreshToday() {
+        if (document.hidden || !document.querySelector('[data-wv-today]')) return;
+        fetch('api/web_visits.php?days=2', { credentials: 'same-origin', cache: 'no-store' })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (!d || !d.ok || !d.sites) return;
+                Object.keys(d.sites).forEach(function (k) {
+                    var s = d.sites[k];
+                    document.querySelectorAll('[data-wv-today="' + k + '"]').forEach(function (el) { el.textContent = s.today.visitors; });
+                    document.querySelectorAll('[data-wv-yday="' + k + '"]').forEach(function (el) { el.textContent = s.yesterday.visitors; });
+                });
+                var c = document.getElementById('dshWebCas');
+                if (c) { var n = new Date(); c.textContent = '· ' + n.getHours() + ':' + String(n.getMinutes()).padStart(2, '0'); }
+            })
+            .catch(function () {});
+    }
+    setInterval(refreshToday, 60000);
+    document.addEventListener('visibilitychange', refreshToday);
+    window.addEventListener('pageshow', function (e) { if (e.persisted) refreshToday(); });
+    document.addEventListener('DOMContentLoaded', refreshToday);
 })();
 </script>
 
@@ -644,12 +698,12 @@ $__plural = fn(int $n, string $one, string $few, string $many) => $n === 1 ? $on
 
             <?php if ($__web): ?>
             <section class="dsh-card">
-                <h2 class="dsh-h">Návštěvnost webů dnes</h2>
+                <h2 class="dsh-h">Návštěvnost webů dnes <small class="dsh-web-cas" id="dshWebCas" title="Čísla se obnovují samy každou minutu"></small></h2>
                 <?php foreach ($__web as $__wk => $__w): ?>
-                <div class="dsh-web crm-stat-web" role="button" tabindex="0" data-web-site="<?php echo e($__wk); ?>" title="Klikni pro posledních 14 dní">
+                <div class="dsh-web crm-stat-web" role="button" tabindex="0" data-web-site="<?php echo e($__wk); ?>" title="Dnešní návštěvníci (obnovuje se samo každou minutu). Klikni pro přehled po dnech.">
                     <em><?php echo e($__w['label']); ?></em>
-                    <b><?php echo (int)$__w['today']; ?></b>
-                    <small>včera <?php echo (int)$__w['yday']; ?></small>
+                    <b data-wv-today="<?php echo e($__wk); ?>"><?php echo (int)$__w['today']; ?></b>
+                    <small>včera <span data-wv-yday="<?php echo e($__wk); ?>"><?php echo (int)$__w['yday']; ?></span></small>
                 </div>
                 <?php endforeach; ?>
             </section>
