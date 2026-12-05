@@ -8,8 +8,12 @@ if (!isset($_GET['id']) && !isset($_GET['order_id']) && isset($_GET['scan'])) {
     $scanVal = trim((string)$_GET['scan']);
     if ($scanVal !== '') {
         $resolvedId = function_exists('resolveScannedOrderId') ? resolveScannedOrderId($pdo, $scanVal) : null;
+        // není-li to zakázka, může to být čárový kód z cenovky kusu ze skladu (v4.9.10)
+        $productUrl = !$resolvedId && function_exists('crmScannedProductUrl') ? crmScannedProductUrl($pdo, $scanVal) : null;
         if ($resolvedId) {
             header('Location: view_order.php?id=' . (int)$resolvedId);
+        } elseif ($productUrl) {
+            header('Location: ' . $productUrl);
         } else {
             header('Location: orders.php?search=' . urlencode($scanVal));
         }

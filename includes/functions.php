@@ -5986,6 +5986,33 @@ function resolveScannedOrderId(PDO $pdo, string $raw): ?int
     return null;
 }
 
+/**
+ * Naskenovaný kód KUSU ZE SKLADU (v4.9.10) — čárový kód na cenovce nese product_code
+ * (SN / IMEI / AFX-…). Přesná shoda bez ohledu na velikost písmen, i pro přepis české
+ * klávesnice (scanNormalizeCandidates). Přednost má kus skladem, pak nejnovější.
+ * Vrací URL Skladu → Produkty s otevřeným detailem kusu, nebo null.
+ */
+function crmScannedProductUrl(PDO $pdo, string $raw): ?string
+{
+    $cands = array_values(array_unique(array_filter(array_map(
+        static fn($c) => strtoupper(trim((string)$c)), scanNormalizeCandidates($raw)),
+        static fn($c) => strlen($c) >= 4)));
+    if (!$cands) { return null; }
+    try {
+        $in = implode(',', array_fill(0, count($cands), '?'));
+        $st = $pdo->prepare("SELECT id, product_code, branch_id, COALESCE(is_vykup, 0) AS is_vykup, catalog_kind
+                             FROM products WHERE UPPER(product_code) IN ($in)
+                             ORDER BY (stock_qty > 0) DESC, id DESC LIMIT 1");
+        $st->execute($cands);
+        $p = $st->fetch(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) { return null; }
+    if (!$p) { return null; }
+    $q = ['branch' => (int)($p['branch_id'] ?? 0) ?: null, 'search' => (string)$p['product_code'], 'open' => (int)$p['id']];
+    if ((int)$p['is_vykup'] === 1) { $q['cat'] = 'vykupy'; }
+    elseif ((string)($p['catalog_kind'] ?? '') === 'component') { $q['cat'] = 'komponenty'; }
+    return 'products.php?' . http_build_query(array_filter($q, static fn($v) => $v !== null));
+}
+
 /** Doplní sloupce pro notifikaci „připraveno k vyzvednutí" (idempotentně, bez migrace):
  *  orders.pickup_notified_at (guard proti opakovanému odeslání) + branches.opening_hours. */
 function ensurePickupReadyColumns(PDO $pdo): void

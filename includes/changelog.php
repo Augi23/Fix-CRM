@@ -15,6 +15,16 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.9.10',
+        'date' => '2026-12-05',
+        'time' => '16:15',
+        'title' => 'Čtečka v CRM: čárový kód z cenovky otevře detail kusu',
+        'items' => [
+            '<b>Pípnutí cenovky kusu čtečkou kdekoli v CRM</b> (mimo Pokladnu — tam se kus přidává do košíku jako dřív) teď otevře <b>Sklad → Produkty s detailem toho kusu</b>. Dřív CRM hledalo jen zakázky a hlásilo „Nebyly nalezeny žádné zakázky“.',
+            'Funguje pro sériové číslo, IMEI i interní kód AFX-…, i když čtečka píše na české klávesnici (ěščř… místo číslic). Kód zakázky dál otevírá zakázku, běžné hledání jmen se nemění.',
+        ],
+    ],
+    [
         'version' => '4.9.9',
         'date' => '2026-12-05',
         'time' => '14:54',

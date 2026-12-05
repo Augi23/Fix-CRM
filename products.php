@@ -3402,6 +3402,17 @@ html[data-lg-theme="light"] .pd-list li { border-top-color: rgba(16,22,34,.08); 
         load(id);
     });
 
+    // ?open=ID (sken čárového kódu z cenovky, v4.9.10) → rovnou detail kusu
+    (function () {
+        var openId = String(+(new URLSearchParams(location.search).get('open') || 0) || '');
+        if (!openId || !modal) { return; }
+        ppId = openId;
+        var editRowBtn = document.querySelector('.product-edit-btn[data-id="' + openId + '"]');
+        document.getElementById('ppEdit').style.display = editRowBtn ? '' : 'none';
+        modal.show();
+        load(openId);
+    }());
+
     // ruční kontrola PČR → nový řádek časové osy (kdy, kdo, jak dopadla)
     $(document).on('click', '#ppPcrBtn', function () {
         var btn = this, box = document.getElementById('ppPcrBox'), pcr = modalEl._pcr || {};

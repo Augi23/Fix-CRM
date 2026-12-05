@@ -59,6 +59,12 @@ if (isset($pdo) && ($_scan = trim($_GET['search'] ?? '')) !== '' && function_exi
             header("Location: view_order.php?id=" . (int)$_oid);
             exit;
         }
+        // čárový kód z cenovky kusu ze skladu (SN / IMEI / AFX-…) → detail kusu (v4.9.10)
+        if (!empty($_SESSION['user_id']) && function_exists('crmScannedProductUrl')
+            && ($_purl = crmScannedProductUrl($pdo, $_scan)) !== null) {
+            header("Location: " . $_purl);
+            exit;
+        }
         // Kód nenalezen. Přepis hledaného výrazu na demanglovanou variantu (Y↔Z,
         // háčky→číslice) děláme JEN u vstupu, který OPRAVDU vypadá jako naskenovaný
         // KÓD ZAKÁZKY přepsaný českou klávesnicí, tj. SOUČASNĚ:
