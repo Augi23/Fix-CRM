@@ -15,6 +15,17 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.9.9',
+        'date' => '2026-12-05',
+        'time' => '14:54',
+        'title' => 'Cenovka mobilů a dalších zařízení s čárovým kódem',
+        'items' => [
+            '<b>Na malé cenovce</b> (telefony, tablety, hodinky, sluchátka…) je pod cenou nízký <b>čárový kód kusu</b> (5 mm) přes celou šířku — v Pokladně stačí pípnout čtečkou a kus se přidá. Kód nese sériové číslo / IMEI, u kusů bez SN interní kód AFX-…, přesně podle čeho pokladna hledá.',
+            'Štítek je kvůli tomu o 6 mm delší (cca 46 mm místo 40 mm). Velký štítek notebooků zůstává beze změny.',
+            '<b>Prodejna, kde tiskne Mac u pultu (můstek)</b>, si nový vzhled stáhne znovu spuštěním instalačního příkazu z Nastavení → Tisk štítků. Kde tiskne server, platí hned po aktualizaci.',
+        ],
+    ],
+    [
         'version' => '4.9.8',
         'date' => '2026-12-05',
         'time' => '13:34',

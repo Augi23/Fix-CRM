@@ -210,6 +210,9 @@ function afxProductLabelData(PDO $pdo, int $pid): array {
         'procesor' => function_exists('afxLabelProcessorShort') ? afxLabelProcessorShort((string)$processor) : $processor,
         'cpu' => $cpu, 'gpu' => $gpu,
         'sn' => $sn, 'cena' => $cena,
+        // čárový kód na cenovce (v4.9.9): CELÝ kód kusu včetně interních AFX-… — přesně
+        // podle něj kusy najde pokladna (api/pos_search.php páruje product_code)
+        'kod' => trim((string)$p['product_code']),
         // 'mac' = VELKÝ štítek na šířku. Klíč se jmenuje historicky (čtou ho i můstky na
         // pokladních Macích), od v4.6.2 ale platí pro KAŽDÝ notebook, nejen MacBook —
         // rozhoduje uložený typ zařízení, případně název/model (afxProductIsLaptop).

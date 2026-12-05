@@ -131,11 +131,68 @@ def render_label_big(data):
     return img
 
 
+# ── čárový kód pod cenou (v4.9.9) ────────────────────────────────────────────
+# Nízký Code128 (5 mm) přes celou šířku štítku: pokladna kus načte čtečkou podle
+# kódu produktu (SN / IMEI / AFX-…). Moduly se kreslí přesně po celých bodech
+# tiskárny (300 dpi, bez převzorkování), čáry běží po směru posuvu pásky.
+BARCODE_H = 59          # 5 mm při 300 dpi (11,8 bodu na mm)
+BARCODE_GAP = 6         # mezera mezi cenou a kódem
+BARCODE_BOTTOM = 12     # spodní okraj (rezerva pro střih)
+
+
+def _code128_modules(code):
+    """'1101…' moduly Code128 (python-barcode volí sadu B/C sám), nebo '' když nejde."""
+    code = "".join(ch for ch in (code or "").strip() if 32 <= ord(ch) < 127)
+    if len(code) < 2:
+        return ""
+    try:
+        import barcode
+        return barcode.get("code128", code).build()[0]
+    except Exception:
+        return ""
+
+
+def _with_barcode(img, code):
+    """Štítek + pruh s čárovým kódem dole. Bez kódu / bez knihovny vrátí štítek beze změny."""
+    mods = _code128_modules(code)
+    if not mods:
+        return img
+    W = img.width
+    quiet = 24                                   # klidová zóna u okrajů (≥ 10 modulů)
+    room = W - 2 * quiet
+    mw = 3 if len(mods) * 3 <= room else (2 if len(mods) * 2 <= room else 0)
+    if not mw:
+        return img                               # extrémně dlouhý kód se nevejde čitelně
+    H2 = img.height + BARCODE_GAP + BARCODE_H + BARCODE_BOTTOM
+    out = Image.new("RGB", (W, H2), "white")
+    out.paste(img, (0, 0))
+    d = ImageDraw.Draw(out)
+    x = (W - len(mods) * mw) // 2
+    y0 = img.height + BARCODE_GAP
+    y1 = y0 + BARCODE_H - 1
+    i = 0
+    while i < len(mods):                         # souvislé tmavé moduly = jedna čára
+        if mods[i] == "1":
+            j = i
+            while j < len(mods) and mods[j] == "1":
+                j += 1
+            d.rectangle([x + i * mw, y0, x + j * mw - 1, y1], fill=(0, 0, 0))
+            i = j
+        else:
+            i += 1
+    return out
+
+
 def render_product_label(data):
-    """Malý štítek 696×470; MacBook = velký na šířku, vrací se UŽ otočený (696×1031)."""
+    """Malý štítek 696×470 (+ pruh s čárovým kódem kusu, v4.9.9); MacBook = velký
+    na šířku, vrací se UŽ otočený (696×1031)."""
     if data.get("mac"):
         big = render_label_big(data)
         return big.transpose(Image.Transpose.ROTATE_90)
+    return _with_barcode(_render_small(data), data.get("kod") or data.get("sn") or "")
+
+
+def _render_small(data):
     W, H, BAR = 696, 470, ((255, 0, 0) if data.get("akce") else (0, 0, 0))
     logo = _label_logo()
     img = Image.new("RGB", (W, H), "white")
