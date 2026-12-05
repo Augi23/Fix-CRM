@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AppleFix — Návrh firemního oblečení</title>
+<meta name="theme-color" content="#000000">
+<style>
+:root{
+  --bg:#000;--surface:#0e0e0e;--surface2:#161617;--text:#f5f5f7;--muted:#86868b;--dim:#6e6e73;
+  --border:rgba(255,255,255,.10);--border2:rgba(255,255,255,.18);
+  --leaf:#8fd66b;--forest:#4a6741;--radius:22px;
+  --font:"SF Pro Display","SF-Pro",-apple-system,BlinkMacSystemFont,Inter,"Helvetica Neue",Arial,sans-serif;
+  --ease:cubic-bezier(.16,1,.3,1);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);-webkit-font-smoothing:antialiased;line-height:1.45}
+a{color:inherit}
+.wrap{max-width:1240px;margin:0 auto;padding:0 24px}
+
+/* ---------- hero ---------- */
+.hero{position:relative;overflow:hidden;padding:72px 0 56px;border-bottom:1px solid var(--border)}
+.hero::before{content:"";position:absolute;inset:-40% -10% auto auto;width:900px;height:900px;border-radius:50%;
+  background:radial-gradient(closest-side,rgba(143,214,107,.20),rgba(74,103,65,.08) 55%,transparent 70%);filter:blur(10px);pointer-events:none;animation:drift 18s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translate(-120px,80px) scale(1.08)}}
+.hero-top{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap}
+.hero-logo{width:210px;height:auto;color:#fff}
+.tag{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);border:1px solid var(--border2);border-radius:999px;padding:7px 14px;background:rgba(255,255,255,.03);backdrop-filter:blur(8px)}
+.tag i{width:8px;height:8px;border-radius:50%;background:var(--leaf);box-shadow:0 0 12px var(--leaf)}
+h1{font-size:clamp(40px,6.4vw,84px);line-height:1.02;letter-spacing:-.035em;margin:56px 0 18px;font-weight:700;max-width:14ch}
+h1 em{font-style:normal;background:linear-gradient(100deg,#d9f7c6,var(--leaf) 45%,#5f8f4b);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{font-size:clamp(17px,1.7vw,21px);color:var(--muted);max-width:60ch;margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:28px}
+.chip{font-size:13px;padding:8px 14px;border-radius:999px;background:var(--surface2);border:1px solid var(--border)}
+.persona{margin-top:36px;display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;padding:18px;border:1px solid var(--border);border-radius:18px;background:rgba(22,22,23,.7);backdrop-filter:blur(14px);max-width:720px}
+.persona label{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;flex:1 1 180px}
+.persona input{font:inherit;font-size:16px;color:var(--text);background:#000;border:1px solid var(--border2);border-radius:12px;padding:11px 14px;outline:none;transition:border-color .2s}
+.persona input:focus{border-color:var(--leaf)}
+.persona p{margin:0;flex-basis:100%;font-size:13px;color:var(--dim)}
+
+/* ---------- section heads ---------- */
+.sec{padding:72px 0 8px}
+.eyebrow{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--leaf);margin:0 0 10px}
+h2{font-size:clamp(30px,3.6vw,46px);letter-spacing:-.025em;line-height:1.08;margin:0 0 12px}
+.sec > .wrap > p.sub{color:var(--muted);max-width:62ch;margin:0 0 36px;font-size:17px}
+
+/* ---------- cards ---------- */
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+.card{position:relative;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;display:flex;flex-direction:column;
+  opacity:0;transform:translateY(28px);transition:opacity .9s var(--ease),transform .9s var(--ease),border-color .3s}
+.card.in{opacity:1;transform:none}
+.card:hover{border-color:var(--border2)}
+.card.wide{grid-column:1/-1}
+.stage{position:relative;aspect-ratio:1/1;background:radial-gradient(70% 60% at 50% 42%,#1f1f22 0%,#0f0f10 60%,#090909 100%);perspective:1400px;overflow:hidden}
+.card.wide .stage{aspect-ratio:auto;height:min(620px,62vw);display:grid;grid-template-columns:1fr 1fr}
+.stage::after{content:"";position:absolute;left:18%;right:18%;bottom:6%;height:24px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.75),transparent);filter:blur(6px);pointer-events:none}
+.card.wide .stage::after{display:none}
+.num{position:absolute;top:18px;left:20px;font-size:12px;letter-spacing:.14em;color:var(--dim);z-index:3}
+.badge{position:absolute;top:16px;right:18px;font-size:11px;letter-spacing:.06em;padding:5px 10px;border-radius:999px;background:rgba(143,214,107,.12);color:var(--leaf);border:1px solid rgba(143,214,107,.25);z-index:3}
+.flipper{position:absolute;inset:0;transform-style:preserve-3d;transition:transform 1s var(--ease)}
+.flipper.back{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;display:grid;place-items:center;backface-visibility:hidden;-webkit-backface-visibility:hidden;padding:7% 8% 9%}
+.face.b{transform:rotateY(180deg)}
+.face svg,.dual svg{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 30px 40px rgba(0,0,0,.55))}
+.dual{position:relative;display:grid;place-items:center;padding:6% 8% 7%}
+.dual .cap{position:absolute;bottom:14px;left:0;right:0;text-align:center;font-size:12px;color:var(--dim);letter-spacing:.12em;text-transform:uppercase}
+.stage svg *{transition:fill .6s var(--ease),stroke .6s var(--ease),color .6s var(--ease)}
+
+.body{padding:22px 24px 26px;display:flex;flex-direction:column;gap:14px;flex:1}
+.title-row{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.card h3{margin:0;font-size:24px;letter-spacing:-.02em}
+.card h3 small{display:block;font-size:14px;font-weight:400;color:var(--muted);letter-spacing:0;margin-top:3px}
+.ctrls{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.sw{display:flex;gap:8px}
+.sw button{width:26px;height:26px;border-radius:50%;border:2px solid transparent;background:var(--c);cursor:pointer;padding:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);transition:transform .25s var(--ease),border-color .25s}
+.sw button:hover{transform:scale(1.12)}
+.sw button[aria-pressed=true]{border-color:var(--leaf);transform:scale(1.12)}
+.seg{display:inline-flex;background:#000;border:1px solid var(--border2);border-radius:999px;padding:3px}
+.seg button{font:inherit;font-size:13px;color:var(--muted);background:none;border:0;padding:6px 13px;border-radius:999px;cursor:pointer;transition:background .25s,color .25s}
+.seg button[aria-pressed=true]{background:var(--text);color:#000}
+.colorname{font-size:13px;color:var(--muted);min-width:80px}
+.specs{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:auto 1fr;gap:7px 16px;font-size:14px}
+.specs dt{color:var(--dim)}
+.specs dd{margin:0;color:#d6d6da}
+.card.wide .body{display:grid;grid-template-columns:1.1fr 1fr;gap:20px 40px;align-items:start}
+
+/* ---------- guide ---------- */
+.palette{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+.pal{border-radius:18px;overflow:hidden;border:1px solid var(--border)}
+.pal div{height:110px;background:var(--c)}
+.pal p{margin:0;padding:12px 14px;font-size:13px;background:var(--surface)}
+.pal b{display:block;font-size:15px}
+.pal span{color:var(--muted);font-family:"SF Mono",Menlo,monospace;font-size:12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:22px}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:26px}
+.panel h3{margin:0 0 14px;font-size:20px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--border);vertical-align:top}
+th{color:var(--dim);font-weight:500;font-size:12px;text-transform:uppercase;letter-spacing:.08em}
+td b{color:var(--leaf);font-weight:600}
+.panel ul{margin:0;padding-left:18px;color:#d6d6da;font-size:14px}
+.panel li{margin:6px 0}
+.eco{margin-top:22px;border-radius:var(--radius);padding:36px;background:linear-gradient(120deg,#0f1a0c,#16260f 45%,#0b0b0b);border:1px solid rgba(143,214,107,.22);display:grid;grid-template-columns:auto 1fr;gap:30px;align-items:center}
+.eco .big{font-size:clamp(48px,7vw,92px);font-weight:800;letter-spacing:-.04em;line-height:.9;color:var(--leaf)}
+.eco .big small{display:block;font-size:15px;font-weight:500;letter-spacing:.12em;color:#cfe9c2;margin-top:10px;text-transform:uppercase}
+.eco p{margin:0;color:#cfd8cb;font-size:16px;max-width:60ch}
+footer{padding:56px 0 64px;color:var(--dim);font-size:13px;border-top:1px solid var(--border);margin-top:72px}
+footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;align-items:center}
+footer svg{width:120px;color:#fff;opacity:.8}
+
+@media (max-width:900px){
+  .grid,.two{grid-template-columns:1fr}
+  .card.wide .stage{grid-template-columns:1fr;height:auto}
+  .card.wide .dual{aspect-ratio:1/1}
+  .card.wide .body{grid-template-columns:1fr}
+  .palette{grid-template-columns:repeat(2,1fr)}
+  .eco{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.card{opacity:1;transform:none}}
+@media print{.card{opacity:1;transform:none}.hero::before{display:none}}
+</style>
+</head>
+<body>
+
+<!-- global symbols, gradients, filters -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="af-logo" viewBox="45 87 905 146"><g fill="currentColor"><path d="M324,101h35c-.2,5.2-.7,10.5-.7,15.7,0,3.5-1.5,4.8-4.8,5.6-9.2,2.1-18.3,4.6-27.5,6.9.1,2.2.2,3.9.3,5.9,8.2-1.9,15.9-3.6,24.2-5.5-2.3,21.2-4.5,41.4-6.8,62.2h49.7c-1.5,11.8-3,22.9-4.4,34.1h-85c1.9-17.2,3.8-34.4,5.8-52.8-14,10.3-29.1,8.3-43.6,8.7-1.8,15-3.5,29.5-5.2,44.1h-36c2-17.3,3.9-34.6,6-53.1-13.8,10.9-29.2,8.6-43.9,9.1-1.8,15.1-3.4,29.6-5.1,44.1h-65c-.5-3.9-.8-7.9-1.4-11.9-.5-2.7.4-3.8,3.1-4.4,8.7-2,17.4-4.5,26.1-6.5,3.7-.8,5.2-2.4,3.8-6.5-3.4.9-6.7,1.8-10,2.7-14.3,3.6-28.4,8.6-43.5,7.2-3.5-.3-6.5-.2-7.5,4.2s-2,2.4-3.3,2.7c-11.6,2.8-22.9,7.1-35.2,5.5v-3c.5-.6,1.2-1.1,1.5-1.8,6.8-15.9,13.4-31.8,20.2-47.6,9.4-21.9,18.9-43.8,28.3-65.6h37c1,4.4,2.1,8.7,3.1,13.1,4.1,19.3,8.1,38.5,12.1,57.8,1.3-4.8,1.9-9.6,2.4-14.4,2.1-18.8,4.2-37.7,6.4-56.5h55c7.7,1.8,15.4,3.7,23.3,5.6.1-1.1.4-3.3.7-5.6h56c10.3,1.9,21.2,2.7,27.7,13.6.4-4.5.9-9,1.3-13.6ZM190.1,153.5c5.9-1.1,11-1.5,15.7-3,4.4-1.4,6.6-7.2,5.7-12.1-.9-5.1-4.3-7.3-9.1-7.5-3.1-.2-6.3,0-9.8,0-.8,7.2-1.6,14-2.6,22.7ZM272,130.8c-1,7.4-1.8,14.4-2.9,22.6,5.5-.8,10.5-1,15-2.5,5.4-1.7,7.6-7.2,6.4-13-1-4.6-4-6.8-10-7.1-2.8-.1-5.6,0-8.6,0ZM113,144.9c-.3,0-.6-.1-.8-.1-3.8,10.2-7.5,20.4-11.4,30.8h16.5c-1.5-10.4-2.9-20.6-4.3-30.7Z"/><path d="M483,226h-90c.3-2.5.7-4.9.9-7.4,3.7-33.2,7.3-66.5,11.1-99.8.2-1.4,2-3.4,3.4-3.8,8-2.2,16.2-4,24.2-6,10.8-2.7,21.5-5.3,32.3-8h30c-.8,10.2-1.6,20.5-2.4,31.2h-53.2c-.7,4.8-1.3,9-2,14h49.6c-1.1,9.3-2,17.9-3.3,26.4-.2,1.1-2.7,2.6-4.1,2.7-11.8.2-23.6.1-35.5.1h-9.6c-.7,6.5-1.3,12.4-2,18.9h55c-1.6,11.1-3,21.4-4.5,31.7Z"/><path d="M426,101c-6.3,2-12.7,4-20.1,6.3.5-3,.8-4.7,1.1-6.3h19Z"/><path d="M818,226c4.8-7.5,9.4-15.2,14.3-22.6,8.7-13.2,17.6-26.2,26.2-39.5,1-1.5,1.1-4.2.4-5.8-7-16-14.2-31.9-21.3-47.8-1.3-3-2.5-6.2-3.7-9.2h39c4.5,11.3,9,22.5,14,34.8,7-12.2,13.5-23.5,20-34.8h39c-1.2,2.3-2.3,4.8-3.8,7-9.4,14.3-18.8,28.6-28.3,42.9-7.7,11.6-7.5,11.5-1.4,24.1,4.8,9.9,9.1,20.2,13.8,30.7-10.4,2.6-20.3,4.7-30.1,7.5-4.8,1.4-6.9.1-8.5-4.3-2.2-6.1-4.9-12.1-7.8-19-4.2,6.8-7.8,12.5-11.3,18.3-5,8.5-9.9,17.1-21.5,17.4-.1,0-.2.2-.3.4h-29Z"/><path d="M772,101c-.8,10.2-1.7,20.4-2.5,31h-46.6c-.7,5.4-1.4,10.4-2.1,16.1h39.9c-1,9.5-1.9,18.3-3.1,27.1-.1.8-2.9,1.7-4.4,1.7-11.5.1-22.9,0-35.2,0-1,8.4-1.9,16.6-2.9,24.8,0,.8-.2,1.7-.2,2.5,0,5.3-2.6,7.7-7.9,8.7-9.8,1.9-19.4,4.6-29.7,7.1.7-7.4,1.3-14.2,2.1-21.1,3.5-31.4,7.1-62.8,10.7-94.2.2-1.3.6-2.6.9-3.8,27,0,54,0,81,0Z"/><path d="M775,226c1-11.4,2-22.9,3.2-34.3.1-1.2,1.4-3,2.4-3.2,11.2-2.8,22.5-5.4,34.5-8.2-1.8,15.7-3.5,30.7-5.2,45.7h-35Z"/><path d="M895,226c-.8-2.1-1.6-4.3-2.7-7.2,12-2.9,23.7-5.8,36.3-8.9,2.1,5.4,4.2,10.7,6.3,16.1h-40Z"/><path d="M681,226c1.3-.7,2.5-1.8,3.8-2.1,10.9-2.7,21.8-5.3,33.7-8.2-.6,4-1,7.1-1.5,10.3h-36Z"/><path d="M772,185.3c1.1-9.9,2.1-18.7,3.1-27.6,1.9-16.9,3.8-33.7,5.9-50.6.2-1.3,1.8-3.5,2.8-3.5,10.8-.3,21.6-.2,33.1-.2-1.1,9.1-2.1,17.6-3.1,26.1-1.5,14.1-3.1,28.1-4.5,42.2-.3,3.3-1.7,4.8-5,5.6-10.5,2.4-21,5.1-32.4,8Z"/><path d="M518.4,192.1c-4.5-20.2-7.2-39.8,1.5-58.9,8.9-19.6,31.8-31.3,51-26.1,3.8,1,7.1,4,10.5,6.3,1.7,1.2,3.1,2.8,4.7,4.3.6-.2,1.2-.3,1.7-.5-.9-8.2-1.7-16.4-2.6-24.7,8.7-2.3,9.6-1.4,11.8,13.1,8.7-11.9,19.8-12.5,32.1-8.1-3.6,13.4-13.4,18.4-32.8,16.9-.3,1.9-.6,3.8-1,6.5,22.4-4.2,33.9,8,41.8,27.2-6.6,2.4-12.8,4.7-19.2,7.1-.9-1.4-1.6-2.6-2.5-4.1-7.2,2.5-14.2,5-21.8,7.7-2.7-7.3-5.3-14.4-8.1-22.1-5.2,1.9-10.1,3.6-15.4,5.5,2.7,7.6,5.2,14.7,7.9,22.4-7.3,2.6-14.3,5.2-21.6,7.9.2,1.7.4,3.3.7,5.3-12.6,4.7-25.2,9.3-38.7,14.3Z"/><path d="M591.8,202.4c5.4-2,10.2-3.7,15.4-5.6-2.7-7.5-5.1-14.5-7.8-22.2,7.3-2.7,14.4-5.3,21.7-8-.3-1.8-.6-3.3-.9-5.3,12.1-4.5,24.1-8.9,36.5-13.5,3.1,7.2,3,14.5,2.4,21.7-.9,12.3-7.7,21.8-14.9,31.1-8.3,10.7-18,19.7-30.6,25.1-10.9,4.7-21.6,4.4-32.2-1.3-3.7-2-7.9-3.4-12.1-4.1-14.9-2.8-26.6-13.7-30.1-29.2,6.6-2.4,13.2-4.9,20-7.4.9,1.5,1.7,2.7,2.6,4.1,7.2-2.5,14.2-5,21.8-7.7,2.7,7.4,5.4,14.5,8.2,22.2Z"/></g></symbol>
+    <symbol id="af-icon" viewBox="513.2 90.5 147.2 139.4"><g fill="currentColor"><path d="M518.4,192.1c-4.5-20.2-7.2-39.8,1.5-58.9,8.9-19.6,31.8-31.3,51-26.1,3.8,1,7.1,4,10.5,6.3,1.7,1.2,3.1,2.8,4.7,4.3.6-.2,1.2-.3,1.7-.5-.9-8.2-1.7-16.4-2.6-24.7,8.7-2.3,9.6-1.4,11.8,13.1,8.7-11.9,19.8-12.5,32.1-8.1-3.6,13.4-13.4,18.4-32.8,16.9-.3,1.9-.6,3.8-1,6.5,22.4-4.2,33.9,8,41.8,27.2-6.6,2.4-12.8,4.7-19.2,7.1-.9-1.4-1.6-2.6-2.5-4.1-7.2,2.5-14.2,5-21.8,7.7-2.7-7.3-5.3-14.4-8.1-22.1-5.2,1.9-10.1,3.6-15.4,5.5,2.7,7.6,5.2,14.7,7.9,22.4-7.3,2.6-14.3,5.2-21.6,7.9.2,1.7.4,3.3.7,5.3-12.6,4.7-25.2,9.3-38.7,14.3Z"/><path d="M591.8,202.4c5.4-2,10.2-3.7,15.4-5.6-2.7-7.5-5.1-14.5-7.8-22.2,7.3-2.7,14.4-5.3,21.7-8-.3-1.8-.6-3.3-.9-5.3,12.1-4.5,24.1-8.9,36.5-13.5,3.1,7.2,3,14.5,2.4,21.7-.9,12.3-7.7,21.8-14.9,31.1-8.3,10.7-18,19.7-30.6,25.1-10.9,4.7-21.6,4.4-32.2-1.3-3.7-2-7.9-3.4-12.1-4.1-14.9-2.8-26.6-13.7-30.1-29.2,6.6-2.4,13.2-4.9,20-7.4.9,1.5,1.7,2.7,2.6,4.1,7.2-2.5,14.2-5,21.8-7.7,2.7,7.4,5.4,14.5,8.2,22.2Z"/></g></symbol>
+    <linearGradient id="shV" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".10"/>
+      <stop offset=".35" stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".8" stop-color="#000" stop-opacity=".10"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".32"/>
+    </linearGradient>
+    <linearGradient id="shH" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#000" stop-opacity=".38"/>
+      <stop offset=".16" stop-color="#000" stop-opacity="0"/>
+      <stop offset=".5" stop-color="#fff" stop-opacity=".05"/>
+      <stop offset=".84" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".38"/>
+    </linearGradient>
+    <linearGradient id="refl" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#9a9aa0"/><stop offset=".45" stop-color="#e8e8ee"/><stop offset=".5" stop-color="#fff"/><stop offset=".55" stop-color="#d8d8de"/><stop offset="1" stop-color="#8a8a90"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f2f2f4"/><stop offset=".5" stop-color="#9c9ca2"/><stop offset="1" stop-color="#505056"/>
+    </linearGradient>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="1.3" numOctaves="2" seed="4" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .55 -.2" result="w"/>
+      <feComposite in="w" in2="SourceAlpha" operator="in"/>
+    </filter>
+    <filter id="emb" x="-10%" y="-20%" width="120%" height="140%">
+      <feTurbulence type="turbulence" baseFrequency="1.6 .25" numOctaves="1" seed="2" result="t"/>
+      <feDisplacementMap in="SourceGraphic" in2="t" scale=".7" xChannelSelector="R" yChannelSelector="G" result="d"/>
+      <feDropShadow in="d" dx="0" dy=".9" stdDeviation=".45" flood-color="#000" flood-opacity=".6"/>
+    </filter>
+    <filter id="embt" x="-10%" y="-30%" width="120%" height="160%"><feDropShadow dx="0" dy=".7" stdDeviation=".35" flood-color="#000" flood-opacity=".65"/></filter>
+    <filter id="prt" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="2.4" numOctaves="1" seed="9" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -.55 1.18" result="a"/>
+      <feComposite in="SourceGraphic" in2="a" operator="in"/>
+    </filter>
+  </defs>
+</svg>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="hero-top">
+      <svg class="hero-logo" viewBox="0 0 905 146" role="img" aria-label="AppleFix"><use href="#af-logo" width="905" height="146"/></svg>
+      <span class="tag"><i></i>Návrh kolekce · prosinec 2026</span>
+    </div>
+    <h1>Firemní oblečení, které <em>drží značku.</em></h1>
+    <p class="lead">Kolekce pro tým AppleFix postavená na vizuálu applefix.cz: čistá černá, off-white typografie a listová zelená ze sekce „S respektem k přírodě“. Každý kus má jasnou roli: dílna, příjem zakázek, výjezdy i den mimo servis.</p>
+    <div class="chips">
+      <span class="chip">7 kusů</span><span class="chip">Bio bavlna &amp; recyklovaný polyester</span><span class="chip">Výšivka + sítotisk</span><span class="chip">Personalizace jménem</span>
+    </div>
+    <div class="persona">
+      <label>Jméno na výšivce<input id="pName" value="Tomáš" maxlength="16" autocomplete="off"></label>
+      <label>Role<input id="pRole" value="Technik" maxlength="22" autocomplete="off"></label>
+      <p>Jméno a roli uvidíte rovnou na polu a ESD zástěře níže.</p>
+    </div>
+  </div>
+</header>
+
+<section class="sec">
+  <div class="wrap">
+    <p class="eyebrow">Kolekce</p>
+    <h2>Sedm kusů, jedna identita.</h2>
+    <p class="sub">U každého kusu přepnete barvu a stranu (předek / záda). Výšivka a tisk jsou v náhledu odlišené texturou.</p>
+    <div class="grid" id="grid"></div>
+  </div>
+</section>
+
+<section class="sec">
+  <div class="wrap">
+    <p class="eyebrow">Brand na textilu</p>
+    <h2>Pravidla pro výrobu</h2>
+    <p class="sub">Podklad pro dodavatele: barvy, umístění loga a technika. Odstíny jsou převzaté z webu applefix.cz, Pantone je orientační: před výrobou nechte dodavatele udělat vzorník.</p>
+
+    <div class="palette">
+      <div class="pal"><div style="--c:#000"></div><p><b>Černá</b><span>#000000 · ≈ Pantone Black 6 C</span></p></div>
+      <div class="pal"><div style="--c:#f5f5f7"></div><p><b>Off-white</b><span>#F5F5F7 · ≈ Pantone 663 C</span></p></div>
+      <div class="pal"><div style="--c:#8fd66b"></div><p><b>Leaf</b><span>#8FD66B · ≈ Pantone 7488 C</span></p></div>
+      <div class="pal"><div style="--c:#4a6741"></div><p><b>Forest</b><span>#4A6741 · ≈ Pantone 7743 C</span></p></div>
+      <div class="pal"><div style="--c:#2c2c2e"></div><p><b>Grafit</b><span>#2C2C2E · ≈ Pantone 433 C</span></p></div>
+    </div>
+
+    <div class="two">
+      <div class="panel">
+        <h3>Umístění a velikost loga</h3>
+        <table>
+          <tr><th>Pozice</th><th>Šířka</th><th>Technika</th></tr>
+          <tr><td>Levá hruď (logo)</td><td><b>8–9 cm</b></td><td>Výšivka / sítotisk</td></tr>
+          <tr><td>Přes hruď (logo)</td><td><b>22–24 cm</b></td><td>Sítotisk</td></tr>
+          <tr><td>Záda (ikona jablka)</td><td><b>10–12 cm</b></td><td>Sítotisk</td></tr>
+          <tr><td>Záda (claim)</td><td><b>26–30 cm</b></td><td>Sítotisk</td></tr>
+          <tr><td>Rukáv (ikona)</td><td><b>4 cm</b></td><td>Výšivka</td></tr>
+          <tr><td>Kšiltovka čelo</td><td><b>6 cm</b></td><td>3D výšivka</td></tr>
+        </table>
+      </div>
+      <div class="panel">
+        <h3>Zásady</h3>
+        <ul>
+          <li>Logo vždy jednobarevné: bílé na tmavé, černé na světlé látce. Nikdy nedeformovat ani nenaklánět víc, než je kurzíva samotného logotypu.</li>
+          <li>Zelená Leaf je jen akcent (šňůrky, lemy, paspule, claim). Na textilu maximálně 10 % plochy.</li>
+          <li>Ochranná zóna kolem loga = výška písmene „A“.</li>
+          <li>Ikona jablka s křížkem samostatně jen tam, kde se celé logo nevejde (rukáv, kšilt, týl).</li>
+          <li>Typografie claimů: SF Pro / Inter, Heavy Italic pro hesla, Medium pro kontakty.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="two">
+      <div class="panel">
+        <h3>Doporučená výbava na osobu</h3>
+        <table>
+          <tr><th>Role</th><th>Balíček</th></tr>
+          <tr><td>Technik / dílna</td><td>3× tričko, 2× ESD zástěra, 1× mikina, 1× kšiltovka</td></tr>
+          <tr><td>Příjem zakázek / prodej</td><td>3× polo, 1× mikina, 1× tričko</td></tr>
+          <tr><td>B2B výjezdy / kurýr</td><td>2× tričko, 1× softshell vesta, 1× mikina, 1× kšiltovka</td></tr>
+          <tr><td>Marketing / zákazníci</td><td>Plátěná taška jako dárek k opravě, tričko na akce</td></tr>
+        </table>
+      </div>
+      <div class="panel">
+        <h3>Materiály</h3>
+        <ul>
+          <li><b style="color:var(--leaf)">Trička:</b> 100% bio bavlna (GOTS), 180–200 g/m², rovný střih unisex + dámský.</li>
+          <li><b style="color:var(--leaf)">Polo:</b> piqué bio bavlna 220 g/m², kontrastní lem límce a rukávů.</li>
+          <li><b style="color:var(--leaf)">Mikina:</b> 320 g/m², 85 % bio bavlna / 15 % recyklovaný polyester, česaný vnitřek.</li>
+          <li><b style="color:var(--leaf)">ESD zástěra:</b> polyester s uhlíkovou mřížkou, certifikace IEC 61340-5-1, zemnicí patentka.</li>
+          <li><b style="color:var(--leaf)">Vesta:</b> softshell z recyklovaného PET, reflexní pruh 3M.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="eco">
+      <div class="big">−70 kg<small>CO₂ ušetří každá oprava</small></div>
+      <p>Hlavní claim kolekce je převzatý z webu: <b style="color:#fff">„Opravujeme místo nakupování.“</b> Proto bio bavlna a recyklované materiály: oblečení tak samo říká totéž co značka. Claim nosí záda trička, mikina i plátěná taška, takže ho zákazníci uvidí v provozovně i na ulici.</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <svg viewBox="0 0 905 146" aria-hidden="true"><use href="#af-logo" width="905" height="146"/></svg>
+    <span>Návrh firemního oblečení · AppleFix s.r.o. · Praha – Karlín &amp; Na Příkopě · applefix.cz</span>
+  </div>
+</footer>
+
+<script>
+/* ---------- helpers ---------- */
+const LR = 905/146;               // logo aspect
+const IR = 1.0560;         // icon aspect (w/h)
+const logo = (x,y,w,ink='var(--ink)',f='emb') => `<use href="#af-logo" x="${x}" y="${y}" width="${w}" height="${(w/LR).toFixed(2)}" style="color:${ink}" filter="url(#${f})"/>`;
+const icon = (x,y,w,ink='var(--ink)',f='emb',extra='') => `<use href="#af-icon" x="${x}" y="${y}" width="${w}" height="${(w/IR).toFixed(2)}" style="color:${ink}" filter="url(#${f})" ${extra}/>`;
+const base = d => `
+  <path d="${d}" style="fill:var(--base)"/>
+  <path d="${d}" fill="url(#shV)"/>
+  <path d="${d}" fill="url(#shH)"/>
+  <path d="${d}" fill="#fff" filter="url(#grain)" opacity=".28"/>
+  <path d="${d}" fill="none" stroke="rgba(0,0,0,.45)" stroke-width="1"/>`;
+const seam = (d,w=1) => `<path d="${d}" fill="none" style="stroke:var(--seam)" stroke-width="${w}" stroke-dasharray="2.4 2.2" stroke-linecap="round"/>`;
+const fold = d => `<path d="${d}" fill="none" stroke="#000" stroke-opacity=".22" stroke-width="5" stroke-linecap="round" style="filter:blur(3px)"/>`;
+const txt = (x,y,s,content,opts={}) => `<text x="${x}" y="${y}" font-size="${s}" text-anchor="${opts.a||'middle'}" font-weight="${opts.w||800}" ${opts.i===false?'':'font-style="italic"'} letter-spacing="${opts.ls||0}" style="fill:${opts.c||'var(--ink)'};font-family:var(--font)" filter="url(#${opts.f||'prt'})" ${opts.cls?`class="${opts.cls}"`:''} ${opts.extra||''}>${content}</text>`;
+
+/* ---------- garments ---------- */
+const TEE = "M140 32 Q200 50 260 32 L322 52 Q340 58 352 76 L394 140 L344 172 L318 140 L320 418 Q200 430 80 418 L82 140 L56 172 L6 140 L48 76 Q60 58 78 52 Z";
+const teeCommon = () =>
+  seam("M318 140 Q311 92 322 54") + seam("M82 140 Q89 92 78 54") +
+  seam("M337 162 L385 131") + seam("M63 162 L15 131") + seam("M82 405 Q200 416 320 405") +
+  fold("M120 230 Q150 300 132 380") + fold("M282 250 Q262 320 276 390");
+
+const G = {
+tee: {
+  vb:"0 0 400 440",
+  front: () => base(TEE) + teeCommon() +
+    `<path d="M140 32 Q200 50 260 32 Q200 80 140 32 Z" fill="#000" fill-opacity=".45"/>
+     <path d="M140 32 Q200 86 260 32 Q200 74 140 32 Z" style="fill:var(--dark)"/>` +
+    seam("M146 36 Q200 82 254 36") +
+    logo(214,104,78,'var(--ink)','prt'),
+  back: () => base(TEE) + teeCommon() +
+    `<path d="M140 32 Q200 50 260 32 Q200 60 140 32 Z" style="fill:var(--dark)"/>` +
+    icon(200-34,92,68,'var(--ink)','prt') +
+    txt(200,214,27,'OPRAVUJEME') + txt(200,243,27,'MÍSTO') + txt(200,272,27,'NAKUPOVÁNÍ.',{c:'var(--acc)'}) +
+    txt(200,312,10,'APPLEFIX.CZ · +420 704 011 939',{w:600,i:false,ls:2.2})
+},
+polo: {
+  vb:"0 0 400 440",
+  front: () => base(TEE) + teeCommon() +
+    `<path d="M142 30 Q200 16 258 30 Q200 42 142 30 Z" style="fill:var(--dark)"/>
+     <rect x="188" y="62" width="24" height="96" rx="3" style="fill:var(--base)"/>
+     <rect x="188" y="62" width="24" height="96" rx="3" fill="url(#shV)" stroke="rgba(0,0,0,.4)"/>` +
+    seam("M191 66 L191 154") + seam("M209 66 L209 154") +
+    `<circle cx="200" cy="96" r="3.4" style="fill:var(--dark)" stroke="rgba(255,255,255,.25)" stroke-width=".6"/>
+     <circle cx="200" cy="128" r="3.4" style="fill:var(--dark)" stroke="rgba(255,255,255,.25)" stroke-width=".6"/>
+     <path d="M142 30 Q172 40 198 86 L168 98 Q148 70 124 46 Z" style="fill:var(--base)" stroke="rgba(0,0,0,.5)"/>
+     <path d="M258 30 Q228 40 202 86 L232 98 Q252 70 276 46 Z" style="fill:var(--base)" stroke="rgba(0,0,0,.5)"/>
+     <path d="M142 30 Q172 40 198 86 L168 98 Q148 70 124 46 Z M258 30 Q228 40 202 86 L232 98 Q252 70 276 46 Z" fill="url(#shV)"/>
+     <path d="M198 86 L168 98 Q148 70 124 46" fill="none" style="stroke:var(--acc)" stroke-width="2.4"/>
+     <path d="M202 86 L232 98 Q252 70 276 46" fill="none" style="stroke:var(--acc)" stroke-width="2.4"/>
+     <path d="M344 166 L390 136" style="stroke:var(--acc)" stroke-width="3"/>
+     <path d="M56 166 L10 136" style="stroke:var(--acc)" stroke-width="3"/>` +
+    logo(222,116,72) +
+    txt(258,146,9.5,'TOMÁŠ',{w:700,i:false,ls:1.4,f:'embt',cls:'pName'}) +
+    txt(258,158,7.5,'Technik',{w:500,i:false,ls:.6,f:'embt',cls:'pRole',c:'var(--acc)'}) +
+    icon(28,104,20,'var(--ink)','emb','transform="rotate(-33 38 114)"'),
+  back: () => base(TEE) + teeCommon() +
+    `<path d="M140 32 Q200 14 260 32 Q200 46 140 32 Z" style="fill:var(--base)" stroke="rgba(0,0,0,.5)"/>
+     <path d="M140 32 Q200 46 260 32" fill="none" style="stroke:var(--acc)" stroke-width="2.4"/>
+     <path d="M344 166 L390 136" style="stroke:var(--acc)" stroke-width="3"/>
+     <path d="M56 166 L10 136" style="stroke:var(--acc)" stroke-width="3"/>` +
+    icon(200-11,58,22,'var(--ink)','emb') +
+    txt(200,96,8.5,'APPLEFIX.CZ',{w:700,i:false,ls:2.4,f:'embt'})
+},
+hoodie: {
+  vb:"0 0 400 460",
+  front: () => {
+    const B="M132 58 L268 58 L318 72 Q352 82 362 120 L394 386 Q396 398 384 400 L354 404 Q344 404 342 394 L320 200 L320 404 Q322 420 310 422 L90 422 Q78 420 80 404 L80 200 L58 394 Q56 404 46 404 L16 400 Q4 398 6 386 L38 120 Q48 82 82 72 Z";
+    return base(B) +
+    seam("M320 200 Q316 130 318 74") + seam("M80 200 Q84 130 82 74") +
+    seam("M343 380 L392 374") + seam("M57 380 L8 374") + seam("M80 398 L320 398") +
+    fold("M110 240 Q130 300 112 380") + fold("M290 240 Q270 300 288 380") +
+    `<path d="M118 300 Q200 294 282 300 L300 388 L100 388 Z" style="fill:var(--base)"/>
+     <path d="M118 300 Q200 294 282 300 L300 388 L100 388 Z" fill="url(#shV)" stroke="rgba(0,0,0,.35)"/>` +
+    seam("M122 304 Q200 298 278 304") + seam("M118 300 Q112 350 100 388",1) + seam("M282 300 Q288 350 300 388",1) +
+    `<path d="M126 66 Q112 6 200 2 Q288 6 274 66 Q246 106 200 110 Q154 106 126 66 Z" style="fill:var(--base)"/>
+     <path d="M126 66 Q112 6 200 2 Q288 6 274 66 Q246 106 200 110 Q154 106 126 66 Z" fill="url(#shH)" stroke="rgba(0,0,0,.45)"/>
+     <path d="M156 66 Q160 36 200 34 Q240 36 244 66 Q230 90 200 94 Q170 90 156 66 Z" style="fill:var(--dark)"/>
+     <path d="M156 66 Q160 36 200 34 Q240 36 244 66 Q230 90 200 94 Q170 90 156 66 Z" fill="#000" fill-opacity=".35"/>
+     <path d="M156 66 Q160 36 200 34 Q240 36 244 66" fill="none" stroke="#000" stroke-opacity=".5" stroke-width="2"/>
+     <path d="M184 104 Q180 140 186 172" fill="none" style="stroke:var(--acc)" stroke-width="3.2" stroke-linecap="round"/>
+     <path d="M216 104 Q220 140 214 172" fill="none" style="stroke:var(--acc)" stroke-width="3.2" stroke-linecap="round"/>
+     <rect x="183" y="170" width="6" height="11" rx="2" fill="url(#metal)"/><rect x="211" y="170" width="6" height="11" rx="2" fill="url(#metal)"/>` +
+    logo(102,202,196,'var(--ink)','prt') +
+    txt(0,0,8.5,'MIKROSKOPICKÉ OPRAVY',{w:700,i:false,ls:2.4,a:'middle',c:'var(--acc)',extra:'transform="translate(36 260) rotate(-84)"'});
+  },
+  back: () => {
+    const B="M132 58 L268 58 L318 72 Q352 82 362 120 L394 386 Q396 398 384 400 L354 404 Q344 404 342 394 L320 200 L320 404 Q322 420 310 422 L90 422 Q78 420 80 404 L80 200 L58 394 Q56 404 46 404 L16 400 Q4 398 6 386 L38 120 Q48 82 82 72 Z";
+    return base(B) +
+    seam("M320 200 Q316 130 318 74") + seam("M80 200 Q84 130 82 74") +
+    seam("M343 380 L392 374") + seam("M57 380 L8 374") + seam("M80 398 L320 398") +
+    `<path d="M140 62 Q138 40 200 36 Q262 40 260 62 Q256 118 200 150 Q144 118 140 62 Z" fill="#000" fill-opacity=".35" transform="translate(0 5)" style="filter:blur(4px)"/>
+     <path d="M140 62 Q138 40 200 36 Q262 40 260 62 Q256 118 200 150 Q144 118 140 62 Z" style="fill:var(--base)"/>
+     <path d="M140 62 Q138 40 200 36 Q262 40 260 62 Q256 118 200 150 Q144 118 140 62 Z" fill="#fff" fill-opacity=".04" stroke="rgba(0,0,0,.45)"/>` +
+    seam("M200 40 L200 146") +
+    txt(200,232,46,'−70 kg CO₂') +
+    txt(200,258,12,'UŠETŘÍ KAŽDÁ OPRAVA',{w:700,i:false,ls:3.4}) +
+    txt(200,290,15,'Opravujeme místo nakupování.',{c:'var(--acc)'}) +
+    icon(200-14,318,28,'var(--ink)','prt');
+  }
+},
+apron: {
+  vb:"0 0 400 460", noBack:true,
+  front: () => {
+    const A="M138 40 L262 40 Q266 100 276 128 Q300 150 332 166 L334 432 Q200 444 66 432 L68 166 Q100 150 124 128 Q134 100 138 40 Z";
+    return `<path d="M141 44 Q148 2 200 2 Q252 2 259 44" fill="none" style="stroke:var(--dark)" stroke-width="9" stroke-linecap="round"/>
+     <path d="M70 172 Q38 180 26 208 Q18 232 34 262" fill="none" style="stroke:var(--dark)" stroke-width="8" stroke-linecap="round"/>
+     <path d="M330 172 Q362 180 374 208 Q382 232 366 262" fill="none" style="stroke:var(--dark)" stroke-width="8" stroke-linecap="round"/>` +
+    base(A) +
+    `<path d="${A}" fill="none" style="stroke:var(--acc)" stroke-width="2.6"/>` +
+    seam("M141 46 Q137 104 128 130 Q104 152 74 168 L72 424") + seam("M259 46 Q263 104 272 130 Q296 152 326 168 L328 424") +
+    logo(146,64,108) +
+    txt(200,112,13,'TOMÁŠ',{w:800,i:true,ls:1.6,f:'embt',cls:'pName'}) +
+    txt(200,126,8.5,'Technik',{w:500,i:false,ls:1,f:'embt',cls:'pRole',c:'var(--acc)'}) +
+    `<rect x="148" y="150" width="104" height="58" rx="6" style="fill:var(--base)"/>
+     <rect x="148" y="150" width="104" height="58" rx="6" fill="url(#shV)" stroke="rgba(0,0,0,.4)"/>
+     <path d="M148 151 L252 151" style="stroke:var(--acc)" stroke-width="2.2"/>` +
+    seam("M174 152 L174 206") + seam("M200 152 L200 206") + seam("M226 152 L226 206") +
+    `<rect x="160" y="136" width="4" height="22" rx="1.5" fill="url(#metal)"/>
+     <rect x="186" y="130" width="5" height="28" rx="2" fill="#151515"/><rect x="186" y="130" width="5" height="6" rx="1.5" style="fill:var(--acc)"/>
+     <rect x="212" y="138" width="6" height="20" rx="2" fill="#e8e8ea"/>
+     <path d="M96 290 Q200 284 304 290 L304 370 Q200 376 96 370 Z" style="fill:var(--base)"/>
+     <path d="M96 290 Q200 284 304 290 L304 370 Q200 376 96 370 Z" fill="url(#shV)" stroke="rgba(0,0,0,.4)"/>
+     <path d="M96 291 Q200 285 304 291" fill="none" style="stroke:var(--acc)" stroke-width="2.2"/>` +
+    seam("M166 290 L166 372") + seam("M234 290 L234 372") +
+    `<circle cx="318" cy="190" r="5" fill="url(#metal)" stroke="#000" stroke-opacity=".5"/>
+     <g transform="translate(276 392)"><rect width="38" height="22" rx="3" fill="#ffd400"/>
+       <path d="M6 17 L13 5 L20 17 Z" fill="none" stroke="#111" stroke-width="1.6"/>
+       <text x="29" y="15" font-size="7.5" font-weight="800" text-anchor="middle" fill="#111" style="font-family:var(--font)">ESD</text></g>`;
+  }
+},
+vest: {
+  vb:"0 0 400 460",
+  front: () => {
+    const V="M140 34 L150 18 L250 18 L260 34 Q292 48 300 64 Q290 120 330 160 L330 424 Q200 436 70 424 L70 160 Q110 120 100 64 Q108 48 140 34 Z";
+    return base(V) +
+    `<path d="M150 18 L250 18 L254 54 Q200 66 146 54 Z" style="fill:var(--dark)" stroke="rgba(0,0,0,.4)"/>
+     <path d="M70 248 L330 248 L330 262 L70 262 Z" fill="url(#refl)" opacity=".92"/>` +
+    seam("M100 66 Q92 120 72 162") + seam("M300 66 Q308 120 328 162") + seam("M74 214 Q200 226 326 214") + seam("M72 412 Q200 424 328 412") +
+    `<path d="M200 18 L200 424" stroke="#0a0a0a" stroke-width="3.4"/><path d="M200 18 L200 424" stroke="#555" stroke-width="1" stroke-dasharray="1.4 1.6"/>
+     <rect x="195" y="58" width="10" height="20" rx="3" fill="url(#metal)"/><rect x="197" y="76" width="6" height="14" rx="2" style="fill:var(--acc)"/>
+     <path d="M98 296 L128 362" stroke="#0a0a0a" stroke-width="2.6"/><path d="M302 296 L272 362" stroke="#0a0a0a" stroke-width="2.6"/>` +
+    logo(214,112,74) + icon(120,108,22,'var(--acc)','emb');
+  },
+  back: () => {
+    const V="M140 34 L150 18 L250 18 L260 34 Q292 48 300 64 Q290 120 330 160 L330 424 Q200 436 70 424 L70 160 Q110 120 100 64 Q108 48 140 34 Z";
+    return base(V) +
+    `<path d="M150 18 L250 18 L252 40 Q200 48 148 40 Z" style="fill:var(--dark)" stroke="rgba(0,0,0,.4)"/>
+     <path d="M70 248 L330 248 L330 262 L70 262 Z" fill="url(#refl)" opacity=".92"/>` +
+    seam("M100 66 Q92 120 72 162") + seam("M300 66 Q308 120 328 162") + seam("M74 214 Q200 226 326 214") + seam("M72 412 Q200 424 328 412") +
+    logo(104,104,192,'var(--ink)','prt') +
+    txt(200,170,10,'B2B SERVIS · FIREMNÍ ZAKÁZKY',{w:700,i:false,ls:3}) +
+    txt(200,395,10,'APPLEFIX.CZ',{w:700,i:false,ls:3.4,c:'var(--acc)'});
+  }
+},
+cap: {
+  vb:"0 0 400 360",
+  front: () => {
+    const C="M70 250 Q66 120 200 96 Q334 120 330 250 Z";
+    const BR="M56 246 Q200 230 344 246 Q356 264 332 280 Q200 324 68 280 Q44 264 56 246 Z";
+    return base(C) +
+    seam("M200 100 L200 250") + seam("M196 100 Q132 140 118 250") + seam("M204 100 Q268 140 282 250") +
+    `<circle cx="146" cy="160" r="2.6" fill="#000" opacity=".5"/><circle cx="254" cy="160" r="2.6" fill="#000" opacity=".5"/>
+     <circle cx="200" cy="98" r="7" style="fill:var(--base)" stroke="rgba(0,0,0,.5)"/>` +
+    icon(200-34,150,68,'var(--ink)','emb') +
+    `<path d="${BR}" style="fill:var(--dark)"/><path d="${BR}" fill="url(#shH)" stroke="rgba(0,0,0,.5)"/>
+     <path d="M64 272 Q200 316 336 272" fill="none" style="stroke:var(--acc)" stroke-width="3"/>` +
+    seam("M70 260 Q200 296 330 260") + seam("M84 252 Q200 276 316 252");
+  },
+  back: () => {
+    const C="M70 250 Q66 120 200 96 Q334 120 330 250 Z";
+    return `<path d="M50 256 Q200 236 350 256 Q200 270 50 256 Z" style="fill:var(--dark)"/>` + base(C) +
+    seam("M200 100 L200 206") + seam("M196 100 Q132 140 118 250") + seam("M204 100 Q268 140 282 250") +
+    `<path d="M160 252 Q160 206 200 204 Q240 206 240 252 Z" fill="#000" fill-opacity=".7"/>
+     <rect x="160" y="226" width="80" height="10" rx="3" style="fill:var(--dark)" stroke="rgba(0,0,0,.5)"/>
+     <rect x="204" y="223" width="14" height="16" rx="2" fill="url(#metal)"/>
+     <circle cx="200" cy="98" r="7" style="fill:var(--base)" stroke="rgba(0,0,0,.5)"/>` +
+    txt(200,190,10,'APPLEFIX.CZ',{w:700,i:false,ls:2.6,f:'embt'}) +
+    logo(316-58,220,40,'var(--acc)','emb','');
+  }
+},
+tote: {
+  vb:"0 0 400 440",
+  front: () => {
+    const T="M68 108 L332 108 L338 410 Q200 418 62 410 Z";
+    return `<path d="M128 114 Q122 28 162 28 Q198 28 194 114" fill="none" style="stroke:var(--dark)" stroke-width="13" stroke-linecap="round"/>
+      <path d="M206 114 Q202 28 238 28 Q278 28 272 114" fill="none" style="stroke:var(--dark)" stroke-width="13" stroke-linecap="round"/>` +
+    base(T) + seam("M70 120 L330 120") + seam("M128 108 L128 140") + seam("M194 108 L194 140") + seam("M206 108 L206 140") + seam("M272 108 L272 140") +
+    txt(94,196,38,'OPRAVUJEME',{a:'start'}) + txt(94,236,38,'MÍSTO',{a:'start'}) + txt(94,276,38,'NAKUPOVÁNÍ.',{a:'start',c:'var(--acc)'}) +
+    icon(94,312,38,'var(--ink)','prt') +
+    logo(186,350,118,'var(--ink)','prt');
+  },
+  back: () => {
+    const T="M68 108 L332 108 L338 410 Q200 418 62 410 Z";
+    return `<path d="M128 114 Q122 28 162 28 Q198 28 194 114" fill="none" style="stroke:var(--dark)" stroke-width="13" stroke-linecap="round"/>
+      <path d="M206 114 Q202 28 238 28 Q278 28 272 114" fill="none" style="stroke:var(--dark)" stroke-width="13" stroke-linecap="round"/>` +
+    base(T) + seam("M70 120 L330 120") +
+    txt(200,230,52,'−70 kg') + txt(200,262,15,'CO₂ S KAŽDOU OPRAVOU',{w:700,i:false,ls:3}) +
+    txt(200,300,12,'+ stovky litrů vody',{w:500,i:false,c:'var(--acc)'}) +
+    logo(140,350,120,'var(--ink)','prt');
+  }
+}
+};
+
+/* ---------- catalogue ---------- */
+const COL = {
+  black:   {n:'Černá',   base:'#0e0e0e', dark:'#050505', ink:'#f5f5f7', acc:'#8fd66b', seam:'rgba(255,255,255,.16)'},
+  graphite:{n:'Grafit',  base:'#2c2c2e', dark:'#1c1c1e', ink:'#f5f5f7', acc:'#8fd66b', seam:'rgba(255,255,255,.16)'},
+  olive:   {n:'Forest',  base:'#4a6741', dark:'#3a5234', ink:'#f5f5f7', acc:'#c9f0b0', seam:'rgba(255,255,255,.2)'},
+  white:   {n:'Off-white',base:'#f2f2f4',dark:'#dcdce0', ink:'#0a0a0a', acc:'#4a6741', seam:'rgba(0,0,0,.2)'},
+  sand:    {n:'Písková', base:'#d8d0c0', dark:'#c2b8a5', ink:'#0a0a0a', acc:'#4a6741', seam:'rgba(0,0,0,.2)'},
+  natur:   {n:'Natur',   base:'#e6dcc6', dark:'#d2c6ab', ink:'#141414', acc:'#4a6741', seam:'rgba(0,0,0,.2)'},
+  esd:     {n:'Grafit ESD',base:'#26272b',dark:'#18191c',ink:'#f5f5f7', acc:'#8fd66b', seam:'rgba(255,255,255,.16)'},
+};
+const ITEMS = [
+  {g:'tee', wide:true, title:'Tričko „Servis“', role:'Celý tým · každodenní nošení', badge:'Hlavní kus', cols:['black','graphite','olive','white'],
+   specs:[['Materiál','100% bio bavlna GOTS, 190 g/m²'],['Předek','Logo levá hruď 9 cm, sítotisk'],['Záda','Ikona 12 cm + claim „Opravujeme místo nakupování.“'],['Detail','Kontakt pod claimem: web a telefon'],['Střih','Unisex rovný + dámský']]},
+  {g:'polo', title:'Polo „Front desk“', role:'Příjem zakázek, prodej, B2B schůzky', badge:'Personalizace', cols:['black','white','olive'],
+   specs:[['Materiál','Piqué bio bavlna 220 g/m²'],['Výšivka','Logo 8 cm + jméno a role pod ním'],['Akcent','Zelený lem límce a rukávů'],['Rukáv','Ikona jablka 4 cm'],['Týl','applefix.cz pod límcem']]},
+  {g:'hoodie', title:'Mikina „Technik“', role:'Dílna, chladnější dny, akce', cols:['black','graphite','olive','sand'],
+   specs:[['Materiál','320 g/m², bio bavlna + rPET'],['Předek','Logo přes hruď 22 cm, sítotisk'],['Detail','Šňůrky v barvě Leaf, kovové koncovky'],['Rukáv','„MIKROSKOPICKÉ OPRAVY“ vertikálně'],['Záda','„−70 kg CO₂ ušetří každá oprava“']]},
+  {g:'apron', title:'ESD zástěra „Dílna“', role:'Technici u pracovního stolu', badge:'Antistatická', cols:['esd','black','olive'],
+   specs:[['Materiál','Polyester s uhlíkovou mřížkou, IEC 61340'],['Kapsy','Hrudní na pinzety a spudgery, spodní 3 přihrádky'],['Výšivka','Logo + jméno + role'],['Akcent','Zelená paspule po obvodu'],['Detail','Zemnicí patentka, ESD štítek']]},
+  {g:'vest', title:'Softshell vesta „Výjezd“', role:'B2B výjezdy, svoz zařízení, přesun mezi pobočkami', cols:['black','graphite'],
+   specs:[['Materiál','Softshell z recyklovaného PET'],['Předek','Výšivka logo 8 cm + ikona v Leaf'],['Záda','Logo 20 cm + „B2B SERVIS“'],['Bezpečnost','Reflexní pruh 3M dokola'],['Zip','Tahák v barvě Leaf']]},
+  {g:'cap', title:'Kšiltovka', role:'Technici, kurýři, merch pro zákazníky', cols:['black','olive','white'],
+   specs:[['Typ','6-panel, zaoblený kšilt'],['Čelo','3D výšivka ikony 6 cm'],['Kšilt','Zelený „sandwich“ lem'],['Zadní strana','applefix.cz + mini logo'],['Zapínání','Kovová spona']]},
+  {g:'tote', title:'Plátěná taška', role:'Dárek k opravě, eventy, e-shop', badge:'Eco', cols:['natur','black','olive'],
+   specs:[['Materiál','Bio bavlněné plátno 280 g/m²'],['Předek','Claim přes celou plochu + logo'],['Zadní strana','„−70 kg CO₂ s každou opravou“'],['Použití','Balení vrácených zařízení'],['Ucha','Dlouhá, přes rameno']]},
+];
+
+const grid = document.getElementById('grid');
+const svgWrap = (vb,inner) => `<svg viewBox="${vb}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
+function applyColor(card,key){
+  const c = COL[key];
+  for(const [k,v] of Object.entries({base:c.base,dark:c.dark,ink:c.ink,acc:c.acc,seam:c.seam})) card.style.setProperty('--'+k,v);
+  card.querySelector('.colorname').textContent = c.n;
+  card.querySelectorAll('.sw button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.k===key));
+}
+ITEMS.forEach((it,i)=>{
+  const g = G[it.g];
+  const card = document.createElement('article');
+  card.className = 'card' + (it.wide?' wide':'');
+  const n = String(i+1).padStart(2,'0');
+  let stage;
+  if(it.wide){
+    stage = `<div class="stage"><span class="num">${n}</span>${it.badge?`<span class="badge">${it.badge}</span>`:''}
+      <div class="dual">${svgWrap(g.vb,g.front())}<span class="cap">Předek</span></div>
+      <div class="dual">${svgWrap(g.vb,g.back())}<span class="cap">Záda</span></div></div>`;
+  } else {
+    stage = `<div class="stage"><span class="num">${n}</span>${it.badge?`<span class="badge">${it.badge}</span>`:''}
+      <div class="flipper"><div class="face">${svgWrap(g.vb,g.front())}</div>${g.noBack?'':`<div class="face b">${svgWrap(g.vb,g.back())}</div>`}</div></div>`;
+  }
+  const seg = (it.wide||g.noBack) ? '' : `<div class="seg"><button aria-pressed="true" data-s="f">Předek</button><button aria-pressed="false" data-s="b">Záda</button></div>`;
+  card.innerHTML = stage + `<div class="body">
+      <div><div class="title-row"><h3>${it.title}<small>${it.role}</small></h3></div>
+      <div class="ctrls" style="margin-top:14px"><div class="sw">${it.cols.map(k=>`<button data-k="${k}" style="--c:${COL[k].base}" title="${COL[k].n}" aria-label="${COL[k].n}"></button>`).join('')}</div><span class="colorname"></span>${seg}</div></div>
+      <dl class="specs">${it.specs.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></div>`;
+  grid.appendChild(card);
+  applyColor(card,it.cols[0]);
+  card.querySelectorAll('.sw button').forEach(b=>b.addEventListener('click',()=>applyColor(card,b.dataset.k)));
+  card.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{
+    card.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+    card.querySelector('.flipper').classList.toggle('back', b.dataset.s==='b');
+  }));
+});
+
+/* personalization */
+const pN=document.getElementById('pName'), pR=document.getElementById('pRole');
+const pers=()=>{
+  document.querySelectorAll('.pName').forEach(t=>t.textContent=(pN.value||' ').toUpperCase());
+  document.querySelectorAll('.pRole').forEach(t=>t.textContent=pR.value||' ');
+};
+pN.addEventListener('input',pers); pR.addEventListener('input',pers); pers();
+
+/* reveal */
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.12});
+document.querySelectorAll('.card').forEach((c,i)=>{c.style.transitionDelay=(i%2)*90+'ms';io.observe(c)});
+</script>
+</body>
+</html>
