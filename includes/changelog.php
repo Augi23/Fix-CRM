@@ -15,6 +15,15 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.9.7',
+        'date' => '2026-12-05',
+        'time' => '13:23',
+        'title' => 'Sklad: pryč tlačítko „CSV pro Upgates“',
+        'items' => [
+            'Ze Skladu → Produkty zmizelo tlačítko <b>„CSV pro Upgates“</b> i export, na který vedlo — e-shop Upgates už neexistuje, applefix.click si produkty bere přímo z CRM. Odstraněná i zmínka v Návodech.',
+        ],
+    ],
+    [
         'version' => '4.9.6',
         'date' => '2026-12-05',
         'time' => '13:10',

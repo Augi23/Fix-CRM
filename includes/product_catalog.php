@@ -4,7 +4,7 @@
  * názvu/popisu. Základ vznikl jako port naskladňovací Mac appky (macapp/app.py),
  * ale po odstranění importu z appky je CRM autorita pro nově přidané parametry.
  * Používá: products.php (JS dostane json_encode), api/product_create.php
- * (server znovu počítá a validuje), api/export_products_csv.php.
+ * (server znovu počítá a validuje).
  */
 
 const AFX_APPLE_COLORS = ['Black', 'White', 'Space Black', 'Space Gray', 'Silver', 'Gold', 'Graphite', 'Sierra Blue', 'Pacific Blue', 'Blue', 'Green', 'Alpine Green', 'Pink', 'Purple', 'Deep Purple', 'Red', 'Midnight', 'Starlight', 'Yellow', 'Coral', 'Natural Titanium', 'Blue Titanium', 'White Titanium', 'Black Titanium', 'Desert Titanium', 'Ultramarine', 'Teal', 'Cosmic Orange', 'Mist Blue'];

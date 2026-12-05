@@ -197,9 +197,6 @@ $stats = $statStmt->fetch();
         <button class="btn btn-success" id="productCreateOpen" data-bs-toggle="modal" data-bs-target="#productCreateModal">
             <i class="fas fa-box-open me-2"></i> <?php echo $isAccessoryTab ? 'Naskladnit příslušenství' : ($isComponentTab ? 'Naskladnit komponentu' : 'Naskladnit produkt'); ?>
         </button>
-        <a class="btn btn-outline-secondary" href="api/export_products_csv.php" title="Kompletní sklad ve formátu souboru appky — pro ruční import do Upgates">
-            <i class="fas fa-file-csv me-2"></i> CSV pro Upgates
-        </a>
         <?php endif; ?>
     </div>
 </div>
