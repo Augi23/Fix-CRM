@@ -580,6 +580,12 @@ $afxBgTone = $afxBgTones[$afxBgKey];
             <?php if ($ordersBadgeCount > 0): ?><span class="afx-badge"><?php echo $ordersBadgeCount; ?></span><?php endif; ?>
             <i class="fas fa-tools"></i><small><?php echo __('orders'); ?></small>
         </a>
+        <?php /* Nabídky = cenové nabídky výkupu z webu (v4.9.1: samostatná dlaždice, dřív schované
+                 pod Dokumenty; v4.9.3 hned za Zakázkami); odznak = nabídky čekající na zavolání */ ?>
+        <a class="afx-cell <?php echo $current_page == 'vykup_nabidky.php' ? 'active' : ''; ?>" href="vykup_nabidky.php" title="Cenové nabídky výkupu z webu">
+            <?php if ($vykupNabidkyBadgeCount > 0): ?><span class="afx-badge afx-badge--warn"><?php echo $vykupNabidkyBadgeCount; ?></span><?php endif; ?>
+            <i class="fas fa-hand-holding-dollar"></i><small>Nabídky</small>
+        </a>
         <a class="afx-cell <?php echo $current_page == 'reklamace.php' ? 'active' : ''; ?>" href="reklamace.php">
             <?php if ($complaintsBadgeCount > 0): ?><span class="afx-badge afx-badge--warn"><?php echo $complaintsBadgeCount; ?></span><?php endif; ?>
             <i class="fas fa-rotate-left"></i><small><?php echo __('complaints'); ?></small>
@@ -623,12 +629,6 @@ $afxBgTone = $afxBgTones[$afxBgKey];
         </a>
         <a class="afx-cell <?php echo in_array($current_page, ['dokumenty.php', 'dokument.php'], true) ? 'active' : ''; ?>" href="dokumenty.php">
             <i class="fas fa-file-signature"></i><small>Dokumenty</small>
-        </a>
-        <?php /* Nabídky = cenové nabídky výkupu z webu (v4.9.1: samostatná dlaždice, dřív schované
-                 pod Dokumenty); odznak = nabídky čekající na zavolání */ ?>
-        <a class="afx-cell <?php echo $current_page == 'vykup_nabidky.php' ? 'active' : ''; ?>" href="vykup_nabidky.php" title="Cenové nabídky výkupu z webu">
-            <?php if ($vykupNabidkyBadgeCount > 0): ?><span class="afx-badge afx-badge--warn"><?php echo $vykupNabidkyBadgeCount; ?></span><?php endif; ?>
-            <i class="fas fa-hand-holding-dollar"></i><small>Nabídky</small>
         </a>
         <a class="afx-cell <?php echo $current_page == 'navody.php' ? 'active' : ''; ?>" href="navody.php">
             <i class="fas fa-graduation-cap"></i><small>Návody</small>
@@ -693,6 +693,7 @@ $afxBgTone = $afxBgTones[$afxBgKey];
         <div class="afx-sheet-grid">
             <a class="afx-sheet-link <?php echo $current_page == 'index.php' ? 'active' : ''; ?>" href="index.php"><i class="fas fa-home"></i><?php echo __('dashboard'); ?></a>
             <a class="afx-sheet-link <?php echo $current_page == 'orders.php' ? 'active' : ''; ?>" href="orders.php"><i class="fas fa-tools"></i><?php echo __('orders'); ?></a>
+            <a class="afx-sheet-link <?php echo $current_page == 'vykup_nabidky.php' ? 'active' : ''; ?>" href="vykup_nabidky.php"><i class="fas fa-hand-holding-dollar"></i>Nabídky<?php if ($vykupNabidkyBadgeCount > 0): ?><span class="afx-task-n"><?php echo (int)$vykupNabidkyBadgeCount; ?></span><?php endif; ?></a>
             <a class="afx-sheet-link <?php echo $current_page == 'reklamace.php' ? 'active' : ''; ?>" href="reklamace.php"><i class="fas fa-rotate-left"></i><?php echo __('complaints'); ?></a>
             <?php if (hasPermission('edit_customers')): ?>
             <a class="afx-sheet-link <?php echo $current_page == 'customers.php' ? 'active' : ''; ?>" href="customers.php"><i class="fas fa-users"></i><?php echo __('customers'); ?></a>
@@ -707,7 +708,6 @@ $afxBgTone = $afxBgTones[$afxBgKey];
             <a class="afx-sheet-link <?php echo $current_page == 'ukoly.php' ? 'active' : ''; ?>" href="ukoly.php"><i class="fas fa-list-check"></i>Úkoly<span class="afx-task-n" id="afxTaskSheetN"<?php echo $tasksBadge['count'] > 0 ? '' : ' hidden'; ?>><?php echo (int)$tasksBadge['count']; ?></span></a>
             <a class="afx-sheet-link <?php echo $current_page == 'rozpis.php' ? 'active' : ''; ?>" href="rozpis.php"><i class="fas fa-calendar-days"></i>Rozpis</a>
             <a class="afx-sheet-link <?php echo in_array($current_page, ['dokumenty.php', 'dokument.php'], true) ? 'active' : ''; ?>" href="dokumenty.php"><i class="fas fa-file-signature"></i>Dokumenty</a>
-            <a class="afx-sheet-link <?php echo $current_page == 'vykup_nabidky.php' ? 'active' : ''; ?>" href="vykup_nabidky.php"><i class="fas fa-hand-holding-dollar"></i>Nabídky<?php if ($vykupNabidkyBadgeCount > 0): ?><span class="afx-task-n"><?php echo (int)$vykupNabidkyBadgeCount; ?></span><?php endif; ?></a>
             <a class="afx-sheet-link <?php echo $current_page == 'navody.php' ? 'active' : ''; ?>" href="navody.php"><i class="fas fa-graduation-cap"></i>Návody</a>
             <a class="afx-sheet-link <?php echo $current_page == 'settings.php' ? 'active' : ''; ?>" href="settings.php"><i class="fas <?php echo $afxIsManager ? 'fa-cog' : 'fa-user-circle'; ?>"></i><?php echo __('settings'); ?></a>
         </div>

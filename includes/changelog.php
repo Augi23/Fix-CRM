@@ -15,6 +15,15 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.9.3',
+        'date' => '2026-12-05',
+        'time' => '12:24',
+        'title' => 'Horní menu: Nabídky hned za Zakázkami',
+        'items' => [
+            '<b>Dlaždice Nabídky</b> je v horním menu i v mobilním menu hned za <b>Zakázkami</b>, před Reklamacemi — nabídky výkupu z webu jsou tak po ruce vedle zakázek.',
+        ],
+    ],
+    [
         'version' => '4.9.2',
         'date' => '2026-12-05',
         'time' => '12:22',
