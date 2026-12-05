@@ -22,10 +22,10 @@
 .afx-dock {
   position: relative;
   align-items: flex-start;
-  gap: 4px;
+  gap: 3px;
   /* nahoře rezerva na zvětšení ikony při najetí (overflow-x doku by ji jinak ořízl) */
-  padding: 14px 16px 7px;
-  border-radius: 26px;
+  padding: 13px 14px 6px;
+  border-radius: 24px;
   background: linear-gradient(180deg, rgba(255,255,255,.13) 0%, rgba(255,255,255,.05) 100%);
   border: 1px solid rgba(255,255,255,.15);
   box-shadow:
@@ -54,8 +54,8 @@
   z-index: 1;
   -webkit-font-smoothing: antialiased;
   justify-content: flex-start;
-  gap: 6px;
-  min-width: 66px;
+  gap: 5px;
+  min-width: 60px;   /* v4.9.2: dřív 66 px — 18 dlaždic se vejde bez posouvání */
   flex-shrink: 0;                        /* při přetečení (velká lupa) se dok posouvá, popisky se nepřekrývají */
   padding: 0 3px 2px;                   /* dole dřív 9px = místo pro tečku aktivní stránky; tečka zrušena (v4.6.1) */
   border-radius: 0;
@@ -68,10 +68,10 @@
 .afx-dock .afx-cell i {
   --t1: #626c7c; --t2: #4b5464;
   position: relative;
-  width: 46px; height: 46px;
+  width: 42px; height: 42px;   /* v4.9.2: dřív 46 px */
   display: grid; place-items: center;
-  border-radius: 13px;
-  font-size: 21px; line-height: 1; opacity: 1;
+  border-radius: 12px;
+  font-size: 19px; line-height: 1; opacity: 1;
   color: #fff;
   /* v4.7.9 čitelnost: bílá ikona musí mít ≥ 3 : 1 na CELÉ ploše dlaždice, i v nejsvětlejším
      místě odlesku. Dřív zářivé pastelové přechody + odlesk až 53 % bílé = 1,3 : 1.
@@ -123,7 +123,7 @@
   height: 13px; line-height: 13px;
   font-family: "SF Pro Text", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
   /* !important: fix-crm-v2.css natvrdo vnucuje všem <small> 12px !important */
-  font-size: 10.5px !important; font-weight: 500; letter-spacing: 0;
+  font-size: 10px !important; font-weight: 500; letter-spacing: 0;
   color: inherit;
 }
 .afx-dock .afx-cell:hover { color: #fff; }
@@ -153,7 +153,7 @@
 .afx-dock .afx-cell:has(.afx-badge) { z-index: 2; }
 .afx-dock .afx-cell:hover { z-index: 3; }
 .afx-dock .afx-cell .afx-badge {
-  top: -6px; left: auto; right: calc(50% - 29px); margin-left: 0;
+  top: -6px; left: auto; right: calc(50% - 27px); margin-left: 0;
   z-index: 3;
   min-width: 20px; height: 20px; padding: 0 6px;
   border: 2px solid rgba(24,28,38,.92); border-radius: 999px;
@@ -175,7 +175,7 @@
 .afx-dock .afx-div {
   align-self: flex-start;
   flex: 0 0 1px; width: 1px;
-  height: 40px; margin: 3px 7px 0;
+  height: 37px; margin: 3px 6px 0;
   background: linear-gradient(180deg, rgba(255,255,255,0), rgba(255,255,255,.26), rgba(255,255,255,0));
 }
 
@@ -260,24 +260,25 @@ html[data-lg-theme="light"] .afx-dock .afx-div {
 /* ── užší obrazovky (1081–1440 px): menší dlaždice, ať se dok vejde ── */
 @media (max-width: 1440px) {
   .afx-dock { padding-left: 12px; padding-right: 12px; gap: 2px; }
-  .afx-dock .afx-cell { min-width: 58px; padding: 0 2px 2px; }
-  .afx-dock .afx-cell i { width: 40px; height: 40px; border-radius: 11px; font-size: 18px; }
+  .afx-dock .afx-cell { min-width: 54px; padding: 0 2px 2px; }
+  .afx-dock .afx-cell i { width: 38px; height: 38px; border-radius: 11px; font-size: 17px; }
   .afx-dock .afx-cell i::after { border-radius: 9px 9px 40% 40% / 9px 9px 12px 12px; }
-  .afx-dock .afx-cell small { font-size: 10px !important; }
-  .afx-dock .afx-div { height: 36px; }
-  .afx-dock .afx-cell .afx-badge { right: calc(50% - 26px); }
+  .afx-dock .afx-cell small { font-size: 9.5px !important; }
+  .afx-dock .afx-div { height: 34px; }
+  .afx-dock .afx-cell .afx-badge { right: calc(50% - 25px); }
 }
 @media (max-width: 1240px) {
-  .afx-dock .afx-cell { min-width: 54px; }
-  .afx-dock .afx-cell small { font-size: 10px !important; }
+  .afx-dock .afx-cell { min-width: 50px; }
+  .afx-dock .afx-cell small { font-size: 9.5px !important; }
 }
 /* 1081–1160 px (v4.9.1, 18 dlaždic vč. Nabídek): ještě o kousek užší, ať se vejde
    i Pokladna na konci — dřív ji tu dok usekl */
 @media (max-width: 1160px) {
   .afx-dock { padding-left: 8px; padding-right: 8px; gap: 0; }
-  .afx-dock .afx-cell { min-width: 50px; padding: 0 1px 2px; }
-  .afx-dock .afx-cell i { width: 38px; height: 38px; font-size: 17px; }
-  .afx-dock .afx-cell small { font-size: 9.5px !important; }
+  .afx-dock .afx-cell { min-width: 47px; padding: 0 1px 2px; }
+  .afx-dock .afx-cell i { width: 36px; height: 36px; border-radius: 10px; font-size: 16px; }
+  .afx-dock .afx-cell small { font-size: 9px !important; }
+  .afx-dock .afx-cell .afx-badge { right: calc(50% - 24px); }
 }
 
 /* ── bez animací (nastavení systému) ── */

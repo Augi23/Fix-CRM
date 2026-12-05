@@ -15,6 +15,15 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.9.2',
+        'date' => '2026-12-05',
+        'time' => '12:22',
+        'title' => 'Horní menu: o kousek menší dlaždice, vejdou se všechny',
+        'items' => [
+            '<b>Dlaždice v horním menu jsou o kousek menší</b> (ikona 42 místo 46 px, užší mezery, popisky 10 px) — všech 18 položek včetně nových Nabídek se vejde bez posouvání na každém monitoru od 1081 px šířky a na 1440 px i se zvětšením CRM na 125 %.',
+        ],
+    ],
+    [
         'version' => '4.9.1',
         'date' => '2026-12-05',
         'time' => '12:17',
