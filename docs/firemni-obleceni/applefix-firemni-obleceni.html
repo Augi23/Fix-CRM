@@ -83,6 +83,14 @@ h2{font-size:clamp(30px,3.6vw,46px);letter-spacing:-.025em;line-height:1.08;marg
 .specs{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:auto 1fr;gap:7px 16px;font-size:14px}
 .specs dt{color:var(--dim)}
 .specs dd{margin:0;color:#d6d6da}
+.stage .face,.stage .dual .art{transition:opacity .26s ease,transform .26s ease}
+.stage.swap .face,.stage.swap .dual .art{opacity:0;transform:scale(.96)}
+.dual .art{width:100%;height:100%;display:grid;place-items:center}
+.ctrls+.ctrls{margin-top:10px}
+.body .ctrls:first-of-type{margin-top:14px}
+.toggles{display:flex;flex-wrap:wrap;gap:22px;margin-top:22px;align-items:center}
+.toggles .lbl{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-right:10px}
+.line-head{display:flex;align-items:baseline;justify-content:space-between;gap:20px;flex-wrap:wrap}
 .card.wide .body{display:grid;grid-template-columns:1.1fr 1fr;gap:20px 40px;align-items:start}
 
 /* ---------- guide ---------- */
@@ -147,6 +155,8 @@ footer svg{width:120px;color:#fff;opacity:.8}
     <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#f2f2f4"/><stop offset=".5" stop-color="#9c9ca2"/><stop offset="1" stop-color="#505056"/>
     </linearGradient>
+    <pattern id="knit" width="4" height="6" patternUnits="userSpaceOnUse"><path d="M0 0 L2 3 L0 6 M4 0 L2 3 L4 6" stroke="#000" stroke-opacity=".16" fill="none" stroke-width=".8"/></pattern>
+    <pattern id="rib" width="3" height="10" patternUnits="userSpaceOnUse"><rect width="1.2" height="10" fill="#000" fill-opacity=".28"/></pattern>
     <filter id="grain" x="0" y="0" width="100%" height="100%">
       <feTurbulence type="fractalNoise" baseFrequency="1.3" numOctaves="2" seed="4" result="n"/>
       <feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .55 -.2" result="w"/>
@@ -172,25 +182,36 @@ footer svg{width:120px;color:#fff;opacity:.8}
       <svg class="hero-logo" viewBox="0 0 905 146" role="img" aria-label="AppleFix"><use href="#af-logo" width="905" height="146"/></svg>
       <span class="tag"><i></i>Návrh kolekce · prosinec 2026</span>
     </div>
-    <h1>Firemní oblečení, které <em>drží značku.</em></h1>
-    <p class="lead">Kolekce pro tým AppleFix postavená na vizuálu applefix.cz: čistá černá, off-white typografie a listová zelená ze sekce „S respektem k přírodě“. Každý kus má jasnou roli: dílna, příjem zakázek, výjezdy i den mimo servis.</p>
+    <h1>Moderní. Elegantní. <em>Pánské i dámské.</em></h1>
+    <p class="lead">Firemní oblečení AppleFix ve dvou liniích. Elegantní linie je pro front desk a schůzky s klienty, pracovní linie pro dílnu a výjezdy. Každý kus má pánský i dámský střih a vychází z vizuálu applefix.cz: čistá černá, off-white a listová zelená.</p>
     <div class="chips">
-      <span class="chip">7 kusů</span><span class="chip">Bio bavlna &amp; recyklovaný polyester</span><span class="chip">Výšivka + sítotisk</span><span class="chip">Personalizace jménem</span>
+      <span class="chip">10 kusů · 2 linie</span><span class="chip">Pánské &amp; dámské střihy</span><span class="chip">Bio bavlna, merino &amp; recyklované materiály</span><span class="chip">Výšivka + sítotisk</span><span class="chip">Personalizace jménem</span>
     </div>
     <div class="persona">
       <label>Jméno na výšivce<input id="pName" value="Tomáš" maxlength="16" autocomplete="off"></label>
       <label>Role<input id="pRole" value="Technik" maxlength="22" autocomplete="off"></label>
       <p>Jméno a roli uvidíte rovnou na polu a ESD zástěře níže.</p>
+      <div class="toggles"><div><span class="lbl">Střih</span><div class="seg" id="gSex"><button aria-pressed="true" data-v="m">Pánské</button><button aria-pressed="false" data-v="w">Dámské</button></div></div>
+      <div><span class="lbl">Logo</span><div class="seg" id="gTone"><button aria-pressed="true" data-v="c">Kontrastní</button><button aria-pressed="false" data-v="t">Ton v tónu</button></div></div></div>
     </div>
   </div>
 </header>
 
 <section class="sec">
   <div class="wrap">
-    <p class="eyebrow">Kolekce</p>
-    <h2>Sedm kusů, jedna identita.</h2>
-    <p class="sub">U každého kusu přepnete barvu a stranu (předek / záda). Výšivka a tisk jsou v náhledu odlišené texturou.</p>
-    <div class="grid" id="grid"></div>
+    <p class="eyebrow">Linie 01 · Elegantní</p>
+    <h2>Pro klienty a schůzky.</h2>
+    <p class="sub">Košile, halenka, merino a bomber. Decentní výšivka, ideálně ton v tónu (přepínač nahoře). Zelená jen v detailech: proužek u výstřihu, žebrování, ikona na kapse.</p>
+    <div class="grid" id="grid-elegant"></div>
+  </div>
+</section>
+
+<section class="sec">
+  <div class="wrap">
+    <p class="eyebrow">Linie 02 · Pracovní</p>
+    <h2>Pro dílnu, příjem a výjezdy.</h2>
+    <p class="sub">U každého kusu přepnete barvu, střih (pánské / dámské) a stranu (předek / záda). Výšivka a tisk jsou v náhledu odlišené texturou.</p>
+    <div class="grid" id="grid-work"></div>
   </div>
 </section>
 
@@ -213,6 +234,7 @@ footer svg{width:120px;color:#fff;opacity:.8}
         <h3>Umístění a velikost loga</h3>
         <table>
           <tr><th>Pozice</th><th>Šířka</th><th>Technika</th></tr>
+          <tr><td>Košile, halenka, svetr, bomber</td><td><b>5,5–6 cm</b></td><td>Výšivka, ton v tónu</td></tr>
           <tr><td>Levá hruď (logo)</td><td><b>8–9 cm</b></td><td>Výšivka / sítotisk</td></tr>
           <tr><td>Přes hruď (logo)</td><td><b>22–24 cm</b></td><td>Sítotisk</td></tr>
           <tr><td>Záda (ikona jablka)</td><td><b>10–12 cm</b></td><td>Sítotisk</td></tr>
@@ -239,7 +261,8 @@ footer svg{width:120px;color:#fff;opacity:.8}
         <table>
           <tr><th>Role</th><th>Balíček</th></tr>
           <tr><td>Technik / dílna</td><td>3× tričko, 2× ESD zástěra, 1× mikina, 1× kšiltovka</td></tr>
-          <tr><td>Příjem zakázek / prodej</td><td>3× polo, 1× mikina, 1× tričko</td></tr>
+          <tr><td>Příjem zakázek / prodej</td><td>2× košile / halenka, 2× polo, 1× merino svetr</td></tr>
+          <tr><td>Vedení / B2B schůzky</td><td>3× košile / halenka, 1× merino svetr, 1× bomber</td></tr>
           <tr><td>B2B výjezdy / kurýr</td><td>2× tričko, 1× softshell vesta, 1× mikina, 1× kšiltovka</td></tr>
           <tr><td>Marketing / zákazníci</td><td>Plátěná taška jako dárek k opravě, tričko na akce</td></tr>
         </table>
@@ -252,8 +275,24 @@ footer svg{width:120px;color:#fff;opacity:.8}
           <li><b style="color:var(--leaf)">Mikina:</b> 320 g/m², 85 % bio bavlna / 15 % recyklovaný polyester, česaný vnitřek.</li>
           <li><b style="color:var(--leaf)">ESD zástěra:</b> polyester s uhlíkovou mřížkou, certifikace IEC 61340-5-1, zemnicí patentka.</li>
           <li><b style="color:var(--leaf)">Vesta:</b> softshell z recyklovaného PET, reflexní pruh 3M.</li>
+          <li><b style="color:var(--leaf)">Košile / halenka:</b> bio bavlna Oxford, easy-care úprava.</li>
+          <li><b style="color:var(--leaf)">Svetr:</b> merino extra fine 17,5 µm.</li>
+          <li><b style="color:var(--leaf)">Bomber:</b> recyklovaný nylon, podšívka Forest.</li>
         </ul>
       </div>
+    </div>
+
+    <div class="panel" style="margin-top:22px">
+      <h3>Pánské a dámské střihy</h3>
+      <table>
+        <tr><th>Kus</th><th>Pánské</th><th>Dámské</th></tr>
+        <tr><td>Tričko</td><td>Rovný střih, kulatý výstřih</td><td>Zúžený pas, kratší rukáv, hlubší výstřih</td></tr>
+        <tr><td>Polo</td><td>Klasická léga se 2 knoflíky</td><td>Kratší léga, tvarované boky</td></tr>
+        <tr><td>Košile</td><td>Oxford, button-down límec</td><td>Halenka s otevřeným límcem, rukáv ¾</td></tr>
+        <tr><td>Svetr</td><td>Kulatý výstřih</td><td>Výstřih do V</td></tr>
+        <tr><td>Mikina, bomber, vesta</td><td>Rovný střih</td><td>Zúžený v pase, užší rukáv, menší logo</td></tr>
+        <tr><td>Velikosti</td><td>S–3XL</td><td>XS–2XL</td></tr>
+      </table>
     </div>
 
     <div class="eco">
@@ -283,118 +322,149 @@ const base = d => `
   <path d="${d}" fill="#fff" filter="url(#grain)" opacity=".28"/>
   <path d="${d}" fill="none" stroke="rgba(0,0,0,.45)" stroke-width="1"/>`;
 const seam = (d,w=1) => `<path d="${d}" fill="none" style="stroke:var(--seam)" stroke-width="${w}" stroke-dasharray="2.4 2.2" stroke-linecap="round"/>`;
-const fold = d => `<path d="${d}" fill="none" stroke="#000" stroke-opacity=".22" stroke-width="5" stroke-linecap="round" style="filter:blur(3px)"/>`;
+const fold = d => `<path d="${d}" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round" style="stroke-opacity:var(--fold);filter:blur(3px)"/>`;
 const txt = (x,y,s,content,opts={}) => `<text x="${x}" y="${y}" font-size="${s}" text-anchor="${opts.a||'middle'}" font-weight="${opts.w||800}" ${opts.i===false?'':'font-style="italic"'} letter-spacing="${opts.ls||0}" style="fill:${opts.c||'var(--ink)'};font-family:var(--font)" filter="url(#${opts.f||'prt'})" ${opts.cls?`class="${opts.cls}"`:''} ${opts.extra||''}>${content}</text>`;
 
-/* ---------- garments ---------- */
-const TEE = "M140 32 Q200 50 260 32 L322 52 Q340 58 352 76 L394 140 L344 172 L318 140 L320 418 Q200 430 80 418 L82 140 L56 172 L6 140 L48 76 Q60 58 78 52 Z";
-const teeCommon = () =>
-  seam("M318 140 Q311 92 322 54") + seam("M82 140 Q89 92 78 54") +
-  seam("M337 162 L385 131") + seam("M63 162 L15 131") + seam("M82 405 Q200 416 320 405") +
-  fold("M120 230 Q150 300 132 380") + fold("M282 250 Q262 320 276 390");
+/* ---------- garments (m = pánské, w = dámské) ---------- */
+let UID = 0;
+const clipOf = d => { const id = 'k' + (UID++); return [id, `<clipPath id="${id}"><path d="${d}"/></clipPath>`]; };
+const mx = d => d.replace(/(-?\d+\.?\d*) (-?\d+\.?\d*)/g, (_, x, y) => `${400 - x} ${y}`); // mirror path horizontally
+
+/* T-shirt / polo body */
+const TEE = {
+  m: "M140 32 Q200 50 260 32 L322 52 Q340 58 352 76 L394 140 L344 172 L318 140 L320 418 Q200 430 80 418 L82 140 L56 172 L6 140 L48 76 Q60 58 78 52 Z",
+  w: "M146 34 Q200 52 254 34 L310 50 Q326 56 336 72 L370 128 L330 152 L310 132 Q300 200 290 240 Q300 330 312 418 Q200 430 88 418 Q100 330 110 240 Q100 200 90 132 L70 152 L30 128 L64 72 Q74 56 90 50 Z"
+};
+const NECK = { m: {l:140, r:260, y:32, d:0}, w: {l:146, r:254, y:34, d:12} };
+const teeCommon = s => s === 'm'
+  ? seam("M318 140 Q311 92 322 54") + seam("M82 140 Q89 92 78 54") + seam("M337 162 L385 131") + seam("M63 162 L15 131") + seam("M82 405 Q200 416 320 405") +
+    fold("M120 230 Q150 300 132 380") + fold("M282 250 Q262 320 276 390")
+  : seam("M310 132 Q303 92 310 52") + seam("M90 132 Q97 92 90 52") + seam("M326 146 L364 122") + seam("M74 146 L36 122") + seam("M92 405 Q200 416 308 405") +
+    fold("M130 260 Q146 320 136 390") + fold("M270 260 Q256 320 264 390");
+
+/* Hoodie / sweater / bomber body */
+const HB = {
+  m: "M132 58 L268 58 L318 72 Q352 82 362 120 L394 386 Q396 398 384 400 L354 404 Q344 404 342 394 L320 200 L320 404 Q322 420 310 422 L90 422 Q78 420 80 404 L80 200 L58 394 Q56 404 46 404 L16 400 Q4 398 6 386 L38 120 Q48 82 82 72 Z",
+  w: "M138 60 L262 60 L306 74 Q338 84 348 120 L380 386 Q382 398 370 400 L342 404 Q332 404 330 394 L308 210 Q300 250 304 300 L310 404 Q312 420 300 422 L100 422 Q88 420 90 404 L96 300 Q100 250 92 210 L70 394 Q68 404 58 404 L30 400 Q18 398 20 386 L52 120 Q62 84 94 74 Z"
+};
+const HBseams = s => s === 'm'
+  ? seam("M320 200 Q316 130 318 74") + seam("M80 200 Q84 130 82 74") + seam("M343 380 L392 374") + seam("M57 380 L8 374") + seam("M80 398 L320 398")
+  : seam("M308 210 Q302 130 306 76") + seam("M92 210 Q98 130 94 76") + seam("M331 380 L378 374") + seam("M69 380 L22 374") + seam("M90 398 L310 398");
+const CUFF = {
+  m: "M343 380 L392 374 L394 386 Q396 398 384 400 L354 404 Q344 404 342 394 Z",
+  w: "M331 380 L378 374 L380 386 Q382 398 370 400 L342 404 Q332 404 330 394 Z"
+};
+const WAIST = {
+  m: "M80 396 L320 396 L320 404 Q322 420 310 422 L90 422 Q78 420 80 404 Z",
+  w: "M90 396 L310 396 L310 404 Q312 420 300 422 L100 422 Q88 420 90 404 Z"
+};
+const ribBand = (d, fill='var(--base)') => `<path d="${d}" style="fill:${fill}"/><path d="${d}" fill="url(#rib)"/><path d="${d}" fill="url(#shV)" stroke="rgba(0,0,0,.4)"/>`;
+
+/* Vest */
+const VEST = {
+  m: "M140 34 L150 18 L250 18 L260 34 Q292 48 300 64 Q290 120 330 160 L330 424 Q200 436 70 424 L70 160 Q110 120 100 64 Q108 48 140 34 Z",
+  w: "M144 34 L154 18 L246 18 L256 34 Q284 48 292 64 Q282 120 316 160 Q306 220 312 280 L318 424 Q200 436 82 424 L88 280 Q94 220 84 160 Q118 120 108 64 Q116 48 144 34 Z"
+};
+const vestSeams = s => s === 'm'
+  ? seam("M100 66 Q92 120 72 162") + seam("M300 66 Q308 120 328 162") + seam("M74 214 Q200 226 326 214") + seam("M72 412 Q200 424 328 412")
+  : seam("M108 66 Q100 120 86 162") + seam("M292 66 Q300 120 314 162") + seam("M88 214 Q200 226 312 214") + seam("M84 412 Q200 424 316 412");
+
+/* Shirt / blouse */
+const SH = {
+  m: "M146 40 L254 40 L320 60 Q342 68 350 96 L386 392 L350 400 L324 190 L324 430 Q300 450 260 440 Q200 452 140 440 Q100 450 76 430 L76 190 L50 400 L14 392 L50 96 Q58 68 80 60 Z",
+  w: "M152 40 L248 40 L304 56 Q324 64 332 90 L362 300 L330 308 L308 170 Q298 230 306 290 L312 420 Q280 438 200 436 Q120 438 88 420 L94 290 Q102 230 92 170 L70 308 L38 300 L68 90 Q76 64 96 56 Z"
+};
+const panel = d => `<path d="${d}" style="fill:var(--base)"/><path d="${d}" fill="url(#shV)" stroke="rgba(0,0,0,.4)"/>`;
+const btn = (x,y,r=2.6) => `<circle cx="${x}" cy="${y}" r="${r}" style="fill:var(--btn)" stroke="rgba(0,0,0,.35)" stroke-width=".6"/>`;
 
 const G = {
 tee: {
   vb:"0 0 400 440",
-  front: () => base(TEE) + teeCommon() +
-    `<path d="M140 32 Q200 50 260 32 Q200 80 140 32 Z" fill="#000" fill-opacity=".45"/>
-     <path d="M140 32 Q200 86 260 32 Q200 74 140 32 Z" style="fill:var(--dark)"/>` +
-    seam("M146 36 Q200 82 254 36") +
-    logo(214,104,78,'var(--ink)','prt'),
-  back: () => base(TEE) + teeCommon() +
-    `<path d="M140 32 Q200 50 260 32 Q200 60 140 32 Z" style="fill:var(--dark)"/>` +
-    icon(200-34,92,68,'var(--ink)','prt') +
-    txt(200,214,27,'OPRAVUJEME') + txt(200,243,27,'MÍSTO') + txt(200,272,27,'NAKUPOVÁNÍ.',{c:'var(--acc)'}) +
-    txt(200,312,10,'APPLEFIX.CZ · +420 704 011 939',{w:600,i:false,ls:2.2})
+  front: s => { const n = NECK[s];
+    return base(TEE[s]) + teeCommon(s) +
+    `<path d="M${n.l} ${n.y} Q200 ${n.y+18} ${n.r} ${n.y} Q200 ${n.y+48+n.d} ${n.l} ${n.y} Z" fill="#000" fill-opacity=".45"/>
+     <path d="M${n.l} ${n.y} Q200 ${n.y+54+n.d} ${n.r} ${n.y} Q200 ${n.y+42+n.d} ${n.l} ${n.y} Z" style="fill:var(--dark)"/>` +
+    seam(`M${n.l+6} ${n.y+4} Q200 ${n.y+50+n.d} ${n.r-6} ${n.y+4}`) +
+    (s==='m' ? logo(214,104,78,'var(--ink)','prt') : logo(206,112,70,'var(--ink)','prt')); },
+  back: s => { const n = NECK[s];
+    return base(TEE[s]) + teeCommon(s) +
+    `<path d="M${n.l} ${n.y} Q200 ${n.y+18} ${n.r} ${n.y} Q200 ${n.y+28} ${n.l} ${n.y} Z" style="fill:var(--dark)"/>` +
+    icon(200-32,94,64,'var(--ink)','prt') +
+    txt(200,212,s==='m'?27:24,'OPRAVUJEME') + txt(200,240,s==='m'?27:24,'MÍSTO') + txt(200,268,s==='m'?27:24,'NAKUPOVÁNÍ.',{c:'var(--acc)'}) +
+    txt(200,306,s==='m'?10:9,'APPLEFIX.CZ · +420 704 011 939',{w:600,i:false,ls:s==='m'?2.2:1.6}); }
 },
 polo: {
   vb:"0 0 400 440",
-  front: () => base(TEE) + teeCommon() +
-    `<path d="M142 30 Q200 16 258 30 Q200 42 142 30 Z" style="fill:var(--dark)"/>
-     <rect x="188" y="62" width="24" height="96" rx="3" style="fill:var(--base)"/>
-     <rect x="188" y="62" width="24" height="96" rx="3" fill="url(#shV)" stroke="rgba(0,0,0,.4)"/>` +
-    seam("M191 66 L191 154") + seam("M209 66 L209 154") +
-    `<circle cx="200" cy="96" r="3.4" style="fill:var(--dark)" stroke="rgba(255,255,255,.25)" stroke-width=".6"/>
-     <circle cx="200" cy="128" r="3.4" style="fill:var(--dark)" stroke="rgba(255,255,255,.25)" stroke-width=".6"/>
-     <path d="M142 30 Q172 40 198 86 L168 98 Q148 70 124 46 Z" style="fill:var(--base)" stroke="rgba(0,0,0,.5)"/>
-     <path d="M258 30 Q228 40 202 86 L232 98 Q252 70 276 46 Z" style="fill:var(--base)" stroke="rgba(0,0,0,.5)"/>
-     <path d="M142 30 Q172 40 198 86 L168 98 Q148 70 124 46 Z M258 30 Q228 40 202 86 L232 98 Q252 70 276 46 Z" fill="url(#shV)"/>
-     <path d="M198 86 L168 98 Q148 70 124 46" fill="none" style="stroke:var(--acc)" stroke-width="2.4"/>
-     <path d="M202 86 L232 98 Q252 70 276 46" fill="none" style="stroke:var(--acc)" stroke-width="2.4"/>
-     <path d="M344 166 L390 136" style="stroke:var(--acc)" stroke-width="3"/>
-     <path d="M56 166 L10 136" style="stroke:var(--acc)" stroke-width="3"/>` +
-    logo(222,116,72) +
-    txt(258,146,9.5,'TOMÁŠ',{w:700,i:false,ls:1.4,f:'embt',cls:'pName'}) +
-    txt(258,158,7.5,'Technik',{w:500,i:false,ls:.6,f:'embt',cls:'pRole',c:'var(--acc)'}) +
-    icon(28,104,20,'var(--ink)','emb','transform="rotate(-33 38 114)"'),
-  back: () => base(TEE) + teeCommon() +
-    `<path d="M140 32 Q200 14 260 32 Q200 46 140 32 Z" style="fill:var(--base)" stroke="rgba(0,0,0,.5)"/>
-     <path d="M140 32 Q200 46 260 32" fill="none" style="stroke:var(--acc)" stroke-width="2.4"/>
-     <path d="M344 166 L390 136" style="stroke:var(--acc)" stroke-width="3"/>
-     <path d="M56 166 L10 136" style="stroke:var(--acc)" stroke-width="3"/>` +
-    icon(200-11,58,22,'var(--ink)','emb') +
-    txt(200,96,8.5,'APPLEFIX.CZ',{w:700,i:false,ls:2.4,f:'embt'})
+  front: s => { const n = s==='m' ? {l:142,r:258,y:30,ph:96} : {l:148,r:252,y:32,ph:78};
+    const fl = `M${n.l} ${n.y} Q${n.l+30} ${n.y+10} 198 ${n.y+56} L${n.l+26} ${n.y+68} Q${n.l+6} ${n.y+40} ${n.l-18} ${n.y+16} Z`;
+    const fr = mx(fl);
+    const tip = s==='m' ? ["M344 166 L390 136","M56 166 L10 136"] : ["M330 152 L368 128","M70 152 L32 128"];
+    return base(TEE[s]) + teeCommon(s) +
+    `<path d="M${n.l} ${n.y} Q200 ${n.y-14} ${n.r} ${n.y} Q200 ${n.y+12} ${n.l} ${n.y} Z" style="fill:var(--dark)"/>` +
+    panel(`M188 ${n.y+32} L212 ${n.y+32} L212 ${n.y+32+n.ph} L188 ${n.y+32+n.ph} Z`) +
+    seam(`M191 ${n.y+36} L191 ${n.y+28+n.ph}`) + seam(`M209 ${n.y+36} L209 ${n.y+28+n.ph}`) +
+    btn(200,n.y+64,3.2) + btn(200,n.y+64+(n.ph-40),3.2) +
+    panel(fl) + panel(fr) +
+    `<path d="M198 ${n.y+56} L${n.l+26} ${n.y+68} Q${n.l+6} ${n.y+40} ${n.l-18} ${n.y+16}" fill="none" style="stroke:var(--acc)" stroke-width="2.4"/>
+     <path d="${mx(`M198 ${n.y+56} L${n.l+26} ${n.y+68} Q${n.l+6} ${n.y+40} ${n.l-18} ${n.y+16}`)}" fill="none" style="stroke:var(--acc)" stroke-width="2.4"/>
+     <path d="${tip[0]}" style="stroke:var(--acc)" stroke-width="3"/><path d="${tip[1]}" style="stroke:var(--acc)" stroke-width="3"/>` +
+    (s==='m'
+      ? logo(222,116,72) + txt(258,146,9.5,'TOMÁŠ',{w:700,i:false,ls:1.4,f:'embt',cls:'pName'}) + txt(258,158,7.5,'Technik',{w:500,i:false,ls:.6,f:'embt',cls:'pRole',c:'var(--acc)'}) + icon(28,104,20,'var(--ink)','emb','transform="rotate(-33 38 114)"')
+      : logo(220,118,60) + txt(250,146,9,'TOMÁŠ',{w:700,i:false,ls:1.4,f:'embt',cls:'pName'}) + txt(250,157,7,'Technik',{w:500,i:false,ls:.6,f:'embt',cls:'pRole',c:'var(--acc)'}) + icon(42,98,18,'var(--ink)','emb','transform="rotate(-30 51 107)"')); },
+  back: s => { const n = s==='m' ? {l:140,r:260,y:32} : {l:146,r:254,y:34};
+    const tip = s==='m' ? ["M344 166 L390 136","M56 166 L10 136"] : ["M330 152 L368 128","M70 152 L32 128"];
+    return base(TEE[s]) + teeCommon(s) +
+    `<path d="M${n.l} ${n.y} Q200 ${n.y-18} ${n.r} ${n.y} Q200 ${n.y+14} ${n.l} ${n.y} Z" style="fill:var(--base)" stroke="rgba(0,0,0,.5)"/>
+     <path d="M${n.l} ${n.y} Q200 ${n.y+14} ${n.r} ${n.y}" fill="none" style="stroke:var(--acc)" stroke-width="2.4"/>
+     <path d="${tip[0]}" style="stroke:var(--acc)" stroke-width="3"/><path d="${tip[1]}" style="stroke:var(--acc)" stroke-width="3"/>` +
+    icon(200-11,60,22,'var(--ink)','emb') + txt(200,98,8.5,'APPLEFIX.CZ',{w:700,i:false,ls:2.4,f:'embt'}); }
 },
 hoodie: {
   vb:"0 0 400 460",
-  front: () => {
-    const B="M132 58 L268 58 L318 72 Q352 82 362 120 L394 386 Q396 398 384 400 L354 404 Q344 404 342 394 L320 200 L320 404 Q322 420 310 422 L90 422 Q78 420 80 404 L80 200 L58 394 Q56 404 46 404 L16 400 Q4 398 6 386 L38 120 Q48 82 82 72 Z";
-    return base(B) +
-    seam("M320 200 Q316 130 318 74") + seam("M80 200 Q84 130 82 74") +
-    seam("M343 380 L392 374") + seam("M57 380 L8 374") + seam("M80 398 L320 398") +
-    fold("M110 240 Q130 300 112 380") + fold("M290 240 Q270 300 288 380") +
-    `<path d="M118 300 Q200 294 282 300 L300 388 L100 388 Z" style="fill:var(--base)"/>
-     <path d="M118 300 Q200 294 282 300 L300 388 L100 388 Z" fill="url(#shV)" stroke="rgba(0,0,0,.35)"/>` +
-    seam("M122 304 Q200 298 278 304") + seam("M118 300 Q112 350 100 388",1) + seam("M282 300 Q288 350 300 388",1) +
+  front: s => {
+    const P = s==='m' ? "M118 300 Q200 294 282 300 L300 388 L100 388 Z" : "M128 300 Q200 294 272 300 L288 388 L112 388 Z";
+    return base(HB[s]) + HBseams(s) +
+    (s==='m' ? fold("M110 240 Q130 300 112 380") + fold("M290 240 Q270 300 288 380") : fold("M120 250 Q134 300 120 380") + fold("M280 250 Q266 300 280 380")) +
+    `<path d="${P}" style="fill:var(--base)"/><path d="${P}" fill="url(#shV)" stroke="rgba(0,0,0,.35)"/>` +
+    (s==='m' ? seam("M122 304 Q200 298 278 304") : seam("M132 304 Q200 298 268 304")) +
     `<path d="M126 66 Q112 6 200 2 Q288 6 274 66 Q246 106 200 110 Q154 106 126 66 Z" style="fill:var(--base)"/>
      <path d="M126 66 Q112 6 200 2 Q288 6 274 66 Q246 106 200 110 Q154 106 126 66 Z" fill="url(#shH)" stroke="rgba(0,0,0,.45)"/>
      <path d="M156 66 Q160 36 200 34 Q240 36 244 66 Q230 90 200 94 Q170 90 156 66 Z" style="fill:var(--dark)"/>
      <path d="M156 66 Q160 36 200 34 Q240 36 244 66 Q230 90 200 94 Q170 90 156 66 Z" fill="#000" fill-opacity=".35"/>
-     <path d="M156 66 Q160 36 200 34 Q240 36 244 66" fill="none" stroke="#000" stroke-opacity=".5" stroke-width="2"/>
      <path d="M184 104 Q180 140 186 172" fill="none" style="stroke:var(--acc)" stroke-width="3.2" stroke-linecap="round"/>
      <path d="M216 104 Q220 140 214 172" fill="none" style="stroke:var(--acc)" stroke-width="3.2" stroke-linecap="round"/>
      <rect x="183" y="170" width="6" height="11" rx="2" fill="url(#metal)"/><rect x="211" y="170" width="6" height="11" rx="2" fill="url(#metal)"/>` +
-    logo(102,202,196,'var(--ink)','prt') +
-    txt(0,0,8.5,'MIKROSKOPICKÉ OPRAVY',{w:700,i:false,ls:2.4,a:'middle',c:'var(--acc)',extra:'transform="translate(36 260) rotate(-84)"'});
+    (s==='m' ? logo(102,202,196,'var(--ink)','prt') : logo(114,206,172,'var(--ink)','prt')) +
+    txt(0,0,8.5,'MIKROSKOPICKÉ OPRAVY',{w:700,i:false,ls:2.4,c:'var(--acc)',extra:`transform="translate(${s==='m'?36:50} 262) rotate(-84)"`});
   },
-  back: () => {
-    const B="M132 58 L268 58 L318 72 Q352 82 362 120 L394 386 Q396 398 384 400 L354 404 Q344 404 342 394 L320 200 L320 404 Q322 420 310 422 L90 422 Q78 420 80 404 L80 200 L58 394 Q56 404 46 404 L16 400 Q4 398 6 386 L38 120 Q48 82 82 72 Z";
-    return base(B) +
-    seam("M320 200 Q316 130 318 74") + seam("M80 200 Q84 130 82 74") +
-    seam("M343 380 L392 374") + seam("M57 380 L8 374") + seam("M80 398 L320 398") +
+  back: s => base(HB[s]) + HBseams(s) +
     `<path d="M140 62 Q138 40 200 36 Q262 40 260 62 Q256 118 200 150 Q144 118 140 62 Z" fill="#000" fill-opacity=".35" transform="translate(0 5)" style="filter:blur(4px)"/>
      <path d="M140 62 Q138 40 200 36 Q262 40 260 62 Q256 118 200 150 Q144 118 140 62 Z" style="fill:var(--base)"/>
      <path d="M140 62 Q138 40 200 36 Q262 40 260 62 Q256 118 200 150 Q144 118 140 62 Z" fill="#fff" fill-opacity=".04" stroke="rgba(0,0,0,.45)"/>` +
     seam("M200 40 L200 146") +
-    txt(200,232,46,'−70 kg CO₂') +
-    txt(200,258,12,'UŠETŘÍ KAŽDÁ OPRAVA',{w:700,i:false,ls:3.4}) +
-    txt(200,290,15,'Opravujeme místo nakupování.',{c:'var(--acc)'}) +
-    icon(200-14,318,28,'var(--ink)','prt');
-  }
+    txt(200,232,s==='m'?46:40,'−70 kg CO₂') + txt(200,258,s==='m'?12:11,'UŠETŘÍ KAŽDÁ OPRAVA',{w:700,i:false,ls:3.2}) +
+    txt(200,290,s==='m'?15:13.5,'Opravujeme místo nakupování.',{c:'var(--acc)'}) + icon(200-14,318,28,'var(--ink)','prt')
 },
 apron: {
-  vb:"0 0 400 460", noBack:true,
+  vb:"0 0 400 460", noBack:true, unisex:true,
   front: () => {
     const A="M138 40 L262 40 Q266 100 276 128 Q300 150 332 166 L334 432 Q200 444 66 432 L68 166 Q100 150 124 128 Q134 100 138 40 Z";
     return `<path d="M141 44 Q148 2 200 2 Q252 2 259 44" fill="none" style="stroke:var(--dark)" stroke-width="9" stroke-linecap="round"/>
      <path d="M70 172 Q38 180 26 208 Q18 232 34 262" fill="none" style="stroke:var(--dark)" stroke-width="8" stroke-linecap="round"/>
      <path d="M330 172 Q362 180 374 208 Q382 232 366 262" fill="none" style="stroke:var(--dark)" stroke-width="8" stroke-linecap="round"/>` +
-    base(A) +
-    `<path d="${A}" fill="none" style="stroke:var(--acc)" stroke-width="2.6"/>` +
+    base(A) + `<path d="${A}" fill="none" style="stroke:var(--acc)" stroke-width="2.6"/>` +
     seam("M141 46 Q137 104 128 130 Q104 152 74 168 L72 424") + seam("M259 46 Q263 104 272 130 Q296 152 326 168 L328 424") +
     logo(146,64,108) +
     txt(200,112,13,'TOMÁŠ',{w:800,i:true,ls:1.6,f:'embt',cls:'pName'}) +
     txt(200,126,8.5,'Technik',{w:500,i:false,ls:1,f:'embt',cls:'pRole',c:'var(--acc)'}) +
-    `<rect x="148" y="150" width="104" height="58" rx="6" style="fill:var(--base)"/>
-     <rect x="148" y="150" width="104" height="58" rx="6" fill="url(#shV)" stroke="rgba(0,0,0,.4)"/>
-     <path d="M148 151 L252 151" style="stroke:var(--acc)" stroke-width="2.2"/>` +
+    panel("M154 150 L246 150 Q252 150 252 156 L252 202 Q252 208 246 208 L154 208 Q148 208 148 202 L148 156 Q148 150 154 150 Z") +
+    `<path d="M148 151 L252 151" style="stroke:var(--acc)" stroke-width="2.2"/>` +
     seam("M174 152 L174 206") + seam("M200 152 L200 206") + seam("M226 152 L226 206") +
     `<rect x="160" y="136" width="4" height="22" rx="1.5" fill="url(#metal)"/>
      <rect x="186" y="130" width="5" height="28" rx="2" fill="#151515"/><rect x="186" y="130" width="5" height="6" rx="1.5" style="fill:var(--acc)"/>
-     <rect x="212" y="138" width="6" height="20" rx="2" fill="#e8e8ea"/>
-     <path d="M96 290 Q200 284 304 290 L304 370 Q200 376 96 370 Z" style="fill:var(--base)"/>
-     <path d="M96 290 Q200 284 304 290 L304 370 Q200 376 96 370 Z" fill="url(#shV)" stroke="rgba(0,0,0,.4)"/>
-     <path d="M96 291 Q200 285 304 291" fill="none" style="stroke:var(--acc)" stroke-width="2.2"/>` +
+     <rect x="212" y="138" width="6" height="20" rx="2" fill="#e8e8ea"/>` +
+    panel("M96 290 Q200 284 304 290 L304 370 Q200 376 96 370 Z") +
+    `<path d="M96 291 Q200 285 304 291" fill="none" style="stroke:var(--acc)" stroke-width="2.2"/>` +
     seam("M166 290 L166 372") + seam("M234 290 L234 372") +
     `<circle cx="318" cy="190" r="5" fill="url(#metal)" stroke="#000" stroke-opacity=".5"/>
      <g transform="translate(276 392)"><rect width="38" height="22" rx="3" fill="#ffd400"/>
@@ -404,35 +474,30 @@ apron: {
 },
 vest: {
   vb:"0 0 400 460",
-  front: () => {
-    const V="M140 34 L150 18 L250 18 L260 34 Q292 48 300 64 Q290 120 330 160 L330 424 Q200 436 70 424 L70 160 Q110 120 100 64 Q108 48 140 34 Z";
-    return base(V) +
+  front: s => { const [id,cp] = clipOf(VEST[s]);
+    return cp + base(VEST[s]) +
     `<path d="M150 18 L250 18 L254 54 Q200 66 146 54 Z" style="fill:var(--dark)" stroke="rgba(0,0,0,.4)"/>
-     <path d="M70 248 L330 248 L330 262 L70 262 Z" fill="url(#refl)" opacity=".92"/>` +
-    seam("M100 66 Q92 120 72 162") + seam("M300 66 Q308 120 328 162") + seam("M74 214 Q200 226 326 214") + seam("M72 412 Q200 424 328 412") +
+     <g clip-path="url(#${id})"><rect x="0" y="248" width="400" height="14" fill="url(#refl)" opacity=".92"/></g>` +
+    vestSeams(s) +
     `<path d="M200 18 L200 424" stroke="#0a0a0a" stroke-width="3.4"/><path d="M200 18 L200 424" stroke="#555" stroke-width="1" stroke-dasharray="1.4 1.6"/>
-     <rect x="195" y="58" width="10" height="20" rx="3" fill="url(#metal)"/><rect x="197" y="76" width="6" height="14" rx="2" style="fill:var(--acc)"/>
-     <path d="M98 296 L128 362" stroke="#0a0a0a" stroke-width="2.6"/><path d="M302 296 L272 362" stroke="#0a0a0a" stroke-width="2.6"/>` +
-    logo(214,112,74) + icon(120,108,22,'var(--acc)','emb');
-  },
-  back: () => {
-    const V="M140 34 L150 18 L250 18 L260 34 Q292 48 300 64 Q290 120 330 160 L330 424 Q200 436 70 424 L70 160 Q110 120 100 64 Q108 48 140 34 Z";
-    return base(V) +
+     <rect x="195" y="58" width="10" height="20" rx="3" fill="url(#metal)"/><rect x="197" y="76" width="6" height="14" rx="2" style="fill:var(--acc)"/>` +
+    (s==='m' ? `<path d="M98 296 L128 362" stroke="#0a0a0a" stroke-width="2.6"/><path d="M302 296 L272 362" stroke="#0a0a0a" stroke-width="2.6"/>` + logo(214,112,74) + icon(120,108,22,'var(--acc)','emb')
+             : `<path d="M106 296 L134 360" stroke="#0a0a0a" stroke-width="2.6"/><path d="M294 296 L266 360" stroke="#0a0a0a" stroke-width="2.6"/>` + logo(210,114,66) + icon(126,110,20,'var(--acc)','emb')); },
+  back: s => { const [id,cp] = clipOf(VEST[s]);
+    return cp + base(VEST[s]) +
     `<path d="M150 18 L250 18 L252 40 Q200 48 148 40 Z" style="fill:var(--dark)" stroke="rgba(0,0,0,.4)"/>
-     <path d="M70 248 L330 248 L330 262 L70 262 Z" fill="url(#refl)" opacity=".92"/>` +
-    seam("M100 66 Q92 120 72 162") + seam("M300 66 Q308 120 328 162") + seam("M74 214 Q200 226 326 214") + seam("M72 412 Q200 424 328 412") +
-    logo(104,104,192,'var(--ink)','prt') +
-    txt(200,170,10,'B2B SERVIS · FIREMNÍ ZAKÁZKY',{w:700,i:false,ls:3}) +
-    txt(200,395,10,'APPLEFIX.CZ',{w:700,i:false,ls:3.4,c:'var(--acc)'});
-  }
+     <g clip-path="url(#${id})"><rect x="0" y="248" width="400" height="14" fill="url(#refl)" opacity=".92"/></g>` +
+    vestSeams(s) +
+    (s==='m' ? logo(104,104,192,'var(--ink)','prt') : logo(114,106,172,'var(--ink)','prt')) +
+    txt(200,170,s==='m'?10:9,'B2B SERVIS · FIREMNÍ ZAKÁZKY',{w:700,i:false,ls:s==='m'?3:2.4}) +
+    txt(200,395,10,'APPLEFIX.CZ',{w:700,i:false,ls:3.4,c:'var(--acc)'}); }
 },
 cap: {
-  vb:"0 0 400 360",
+  vb:"0 0 400 360", unisex:true,
   front: () => {
     const C="M70 250 Q66 120 200 96 Q334 120 330 250 Z";
     const BR="M56 246 Q200 230 344 246 Q356 264 332 280 Q200 324 68 280 Q44 264 56 246 Z";
-    return base(C) +
-    seam("M200 100 L200 250") + seam("M196 100 Q132 140 118 250") + seam("M204 100 Q268 140 282 250") +
+    return base(C) + seam("M200 100 L200 250") + seam("M196 100 Q132 140 118 250") + seam("M204 100 Q268 140 282 250") +
     `<circle cx="146" cy="160" r="2.6" fill="#000" opacity=".5"/><circle cx="254" cy="160" r="2.6" fill="#000" opacity=".5"/>
      <circle cx="200" cy="98" r="7" style="fill:var(--base)" stroke="rgba(0,0,0,.5)"/>` +
     icon(200-34,150,68,'var(--ink)','emb') +
@@ -448,20 +513,18 @@ cap: {
      <rect x="160" y="226" width="80" height="10" rx="3" style="fill:var(--dark)" stroke="rgba(0,0,0,.5)"/>
      <rect x="204" y="223" width="14" height="16" rx="2" fill="url(#metal)"/>
      <circle cx="200" cy="98" r="7" style="fill:var(--base)" stroke="rgba(0,0,0,.5)"/>` +
-    txt(200,190,10,'APPLEFIX.CZ',{w:700,i:false,ls:2.6,f:'embt'}) +
-    logo(316-58,220,40,'var(--acc)','emb','');
+    txt(200,190,10,'APPLEFIX.CZ',{w:700,i:false,ls:2.6,f:'embt'}) + logo(258,220,40,'var(--acc)','emb');
   }
 },
 tote: {
-  vb:"0 0 400 440",
+  vb:"0 0 400 440", unisex:true,
   front: () => {
     const T="M68 108 L332 108 L338 410 Q200 418 62 410 Z";
     return `<path d="M128 114 Q122 28 162 28 Q198 28 194 114" fill="none" style="stroke:var(--dark)" stroke-width="13" stroke-linecap="round"/>
       <path d="M206 114 Q202 28 238 28 Q278 28 272 114" fill="none" style="stroke:var(--dark)" stroke-width="13" stroke-linecap="round"/>` +
     base(T) + seam("M70 120 L330 120") + seam("M128 108 L128 140") + seam("M194 108 L194 140") + seam("M206 108 L206 140") + seam("M272 108 L272 140") +
     txt(94,196,38,'OPRAVUJEME',{a:'start'}) + txt(94,236,38,'MÍSTO',{a:'start'}) + txt(94,276,38,'NAKUPOVÁNÍ.',{a:'start',c:'var(--acc)'}) +
-    icon(94,312,38,'var(--ink)','prt') +
-    logo(186,350,118,'var(--ink)','prt');
+    icon(94,312,38,'var(--ink)','prt') + logo(186,350,118,'var(--ink)','prt');
   },
   back: () => {
     const T="M68 108 L332 108 L338 410 Q200 418 62 410 Z";
@@ -469,81 +532,229 @@ tote: {
       <path d="M206 114 Q202 28 238 28 Q278 28 272 114" fill="none" style="stroke:var(--dark)" stroke-width="13" stroke-linecap="round"/>` +
     base(T) + seam("M70 120 L330 120") +
     txt(200,230,52,'−70 kg') + txt(200,262,15,'CO₂ S KAŽDOU OPRAVOU',{w:700,i:false,ls:3}) +
-    txt(200,300,12,'+ stovky litrů vody',{w:500,i:false,c:'var(--acc)'}) +
-    logo(140,350,120,'var(--ink)','prt');
+    txt(200,300,12,'+ stovky litrů vody',{w:500,i:false,c:'var(--acc)'}) + logo(140,350,120,'var(--ink)','prt');
+  }
+},
+
+/* ---------- elegantní linie ---------- */
+shirt: {
+  vb:"0 0 400 460",
+  front: s => s==='m'
+    ? base(SH.m) +
+      seam("M324 190 Q318 120 320 62") + seam("M76 190 Q82 120 80 62") +
+      fold("M130 250 Q150 330 136 420") + fold("M272 250 Q258 330 268 420") + fold("M44 180 Q50 260 40 330") + fold("M356 180 Q350 260 360 330") +
+      panel("M347 366 L383 358 L386 392 L350 400 Z") + panel("M53 366 L17 358 L14 392 L50 400 Z") +
+      btn(372,380,2.2) + icon(356,372,11,'var(--ink)','embt') +
+      panel("M191 66 L209 66 L209 446 L191 446 Z") + seam("M193 70 L193 442") + seam("M207 70 L207 442") +
+      [96,146,196,246,296,346,396].map(y=>btn(200,y)).join('') +
+      `<path d="M146 40 Q200 26 254 40 Q200 50 146 40 Z" style="fill:var(--dark)"/>` +
+      panel("M146 40 Q172 52 198 70 L178 98 L136 56 Z") + panel("M254 40 Q228 52 202 70 L222 98 L264 56 Z") +
+      seam("M146 46 Q170 56 192 72 L177 92") + seam("M254 46 Q230 56 208 72 L223 92") +
+      logo(224,118,60)
+    : base(SH.w) +
+      seam("M308 170 Q300 110 304 58") + seam("M92 170 Q100 110 96 58") +
+      seam("M128 112 Q142 230 118 430") + seam("M272 112 Q258 230 282 430") +
+      fold("M150 270 Q160 340 150 420") + fold("M250 270 Q240 340 250 420") +
+      panel("M327 288 L358 280 L362 300 L330 308 Z") + panel("M73 288 L42 280 L38 300 L70 308 Z") + btn(346,296,2) +
+      `<path d="M160 42 Q200 52 240 42 L200 106 Z" style="fill:var(--dark)"/><path d="M160 42 Q200 52 240 42 L200 106 Z" fill="#000" fill-opacity=".3"/>` +
+      panel("M152 40 L200 108 L176 104 L132 62 Z") + panel("M248 40 L200 108 L224 104 L268 62 Z") +
+      seam("M200 110 L200 432") + btn(200,150,2.2) + btn(200,200,2.2) + btn(200,250,2.2) + btn(200,300,2.2) +
+      logo(216,128,54),
+  back: s => s==='m'
+    ? base(SH.m) + seam("M324 190 Q318 120 320 62") + seam("M76 190 Q82 120 80 62") +
+      seam("M80 104 Q200 116 320 104") + seam("M192 112 L196 150") + seam("M208 112 L204 150") +
+      fold("M130 250 Q150 330 136 420") + fold("M272 250 Q258 330 268 420") +
+      panel("M347 366 L383 358 L386 392 L350 400 Z") + panel("M53 366 L17 358 L14 392 L50 400 Z") +
+      `<path d="M146 40 Q200 24 254 40 Q200 52 146 40 Z" style="fill:var(--base)" stroke="rgba(0,0,0,.45)"/>` +
+      icon(191,68,18,'var(--ink)','emb') + txt(200,98,7.5,'APPLEFIX.CZ',{w:700,i:false,ls:2.4,f:'embt'})
+    : base(SH.w) + seam("M308 170 Q300 110 304 58") + seam("M92 170 Q100 110 96 58") +
+      seam("M96 96 Q200 108 304 96") + seam("M150 110 Q160 260 140 430") + seam("M250 110 Q240 260 260 430") +
+      panel("M327 288 L358 280 L362 300 L330 308 Z") + panel("M73 288 L42 280 L38 300 L70 308 Z") +
+      `<path d="M152 40 Q200 28 248 40 Q200 50 152 40 Z" style="fill:var(--base)" stroke="rgba(0,0,0,.45)"/>` +
+      icon(192,64,16,'var(--ink)','emb') + txt(200,92,7,'APPLEFIX.CZ',{w:700,i:false,ls:2.2,f:'embt'})
+},
+sweater: {
+  vb:"0 0 400 460",
+  front: s => {
+    const B = HB[s];
+    const neck = s==='m'
+      ? `<path d="M144 58 Q200 70 256 58 Q200 88 144 58 Z" style="fill:var(--dark)"/>` + ribBand("M132 58 Q200 108 268 58 L256 58 Q200 90 144 58 Z") +
+        `<path d="M132 58 Q200 108 268 58" fill="none" style="stroke:var(--acc)" stroke-width="1.6"/>`
+      : `<path d="M150 60 L200 132 L250 60 Q200 72 150 60 Z" style="fill:var(--dark)"/>` + ribBand("M138 60 L200 150 L262 60 L250 60 L200 132 L150 60 Z") +
+        `<path d="M138 60 L200 150 L262 60" fill="none" style="stroke:var(--acc)" stroke-width="1.6"/>`;
+    return base(B) + `<path d="${B}" fill="url(#knit)"/>` + HBseams(s) +
+      (s==='m' ? fold("M110 240 Q130 300 112 380") + fold("M290 240 Q270 300 288 380") : fold("M120 250 Q134 300 120 380") + fold("M280 250 Q266 300 280 380")) +
+      ribBand(CUFF[s]) + ribBand(mx(CUFF[s])) + ribBand(WAIST[s]) + neck +
+      (s==='m' ? logo(222,124,62) : logo(230,164,52));
+  },
+  back: s => {
+    const B = HB[s];
+    return base(B) + `<path d="${B}" fill="url(#knit)"/>` + HBseams(s) +
+      ribBand(CUFF[s]) + ribBand(mx(CUFF[s])) + ribBand(WAIST[s]) +
+      ribBand(s==='m' ? "M132 58 Q200 74 268 58 L256 58 Q200 68 144 58 Z" : "M138 60 Q200 74 262 60 L250 60 Q200 70 150 60 Z") +
+      icon(191,84,18,'var(--ink)','emb') + txt(200,114,7.5,'APPLEFIX.CZ',{w:700,i:false,ls:2.4,f:'embt'});
+  }
+},
+bomber: {
+  vb:"0 0 400 460",
+  front: s => {
+    const B = HB[s];
+    const [ic,cc] = clipOf(CUFF[s]), [ic2,cc2] = clipOf(mx(CUFF[s])), [iw,cw] = clipOf(WAIST[s]);
+    const stripes = (id,y1,y2) => `<g clip-path="url(#${id})"><rect x="0" y="${y1}" width="400" height="2.2" style="fill:var(--acc)"/><rect x="0" y="${y2}" width="400" height="1.4" style="fill:var(--ink)" opacity=".7"/></g>`;
+    const pk = s==='m' ? {x:330,y:158,w:30,r:'rotate(9 345 180)'} : {x:318,y:160,w:27,r:'rotate(8 331 182)'};
+    return cc + cc2 + cw + base(B) + HBseams(s) +
+      (s==='m' ? fold("M110 240 Q130 300 112 380") + fold("M290 240 Q270 300 288 380") : fold("M120 250 Q134 300 120 380") + fold("M280 250 Q266 300 280 380")) +
+      ribBand(CUFF[s],'var(--rib)') + ribBand(mx(CUFF[s]),'var(--rib)') + ribBand(WAIST[s],'var(--rib)') +
+      stripes(ic,384,389) + stripes(ic2,384,389) + stripes(iw,402,407) +
+      ribBand(s==='m' ? "M132 58 Q200 44 268 58 L262 78 Q200 66 138 78 Z" : "M138 60 Q200 46 262 60 L256 78 Q200 68 144 78 Z",'var(--rib)') +
+      `<path d="M200 64 L200 420" stroke="#0a0a0a" stroke-width="3.2"/><path d="M200 64 L200 420" stroke="#6a6a6a" stroke-width=".9" stroke-dasharray="1.4 1.6"/>
+       <rect x="195" y="78" width="10" height="20" rx="3" fill="url(#metal)"/>` +
+      (s==='m' ? `<path d="M104 300 L124 362" style="stroke:var(--dark)" stroke-width="4" stroke-linecap="round"/><path d="M296 300 L276 362" style="stroke:var(--dark)" stroke-width="4" stroke-linecap="round"/>`
+               : `<path d="M112 300 L130 360" style="stroke:var(--dark)" stroke-width="4" stroke-linecap="round"/><path d="M288 300 L270 360" style="stroke:var(--dark)" stroke-width="4" stroke-linecap="round"/>`) +
+      `<g transform="${pk.r}">${panel(`M${pk.x} ${pk.y} L${pk.x+pk.w} ${pk.y} L${pk.x+pk.w} ${pk.y+42} L${pk.x} ${pk.y+42} Z`)}
+        <path d="M${pk.x+4} ${pk.y+6} L${pk.x+pk.w-4} ${pk.y+6}" stroke="#0a0a0a" stroke-width="1.8"/>
+        ${icon(pk.x+pk.w/2-7,pk.y+16,14,'var(--acc)','emb')}</g>` +
+      (s==='m' ? logo(220,120,62) : logo(214,124,56));
+  },
+  back: s => {
+    const B = HB[s];
+    const [ic,cc] = clipOf(CUFF[s]), [ic2,cc2] = clipOf(mx(CUFF[s])), [iw,cw] = clipOf(WAIST[s]);
+    const stripes = (id,y1,y2) => `<g clip-path="url(#${id})"><rect x="0" y="${y1}" width="400" height="2.2" style="fill:var(--acc)"/><rect x="0" y="${y2}" width="400" height="1.4" style="fill:var(--ink)" opacity=".7"/></g>`;
+    return cc + cc2 + cw + base(B) + HBseams(s) + seam("M90 120 Q200 132 310 120") +
+      ribBand(CUFF[s],'var(--rib)') + ribBand(mx(CUFF[s]),'var(--rib)') + ribBand(WAIST[s],'var(--rib)') +
+      stripes(ic,384,389) + stripes(ic2,384,389) + stripes(iw,402,407) +
+      ribBand(s==='m' ? "M132 58 Q200 46 268 58 L264 72 Q200 62 136 72 Z" : "M138 60 Q200 48 262 60 L258 72 Q200 64 142 72 Z",'var(--rib)') +
+      (s==='m' ? logo(118,158,164,'var(--ink)','prt') : logo(128,160,144,'var(--ink)','prt')) +
+      txt(200,s==='m'?208:204,9,'PROFESIONÁLNÍ SERVIS · PRAHA',{w:600,i:false,ls:3,c:'var(--acc)'});
   }
 }
 };
 
-/* ---------- catalogue ---------- */
+/* ---------- barvy ---------- */
 const COL = {
-  black:   {n:'Černá',   base:'#0e0e0e', dark:'#050505', ink:'#f5f5f7', acc:'#8fd66b', seam:'rgba(255,255,255,.16)'},
-  graphite:{n:'Grafit',  base:'#2c2c2e', dark:'#1c1c1e', ink:'#f5f5f7', acc:'#8fd66b', seam:'rgba(255,255,255,.16)'},
-  olive:   {n:'Forest',  base:'#4a6741', dark:'#3a5234', ink:'#f5f5f7', acc:'#c9f0b0', seam:'rgba(255,255,255,.2)'},
-  white:   {n:'Off-white',base:'#f2f2f4',dark:'#dcdce0', ink:'#0a0a0a', acc:'#4a6741', seam:'rgba(0,0,0,.2)'},
-  sand:    {n:'Písková', base:'#d8d0c0', dark:'#c2b8a5', ink:'#0a0a0a', acc:'#4a6741', seam:'rgba(0,0,0,.2)'},
-  natur:   {n:'Natur',   base:'#e6dcc6', dark:'#d2c6ab', ink:'#141414', acc:'#4a6741', seam:'rgba(0,0,0,.2)'},
-  esd:     {n:'Grafit ESD',base:'#26272b',dark:'#18191c',ink:'#f5f5f7', acc:'#8fd66b', seam:'rgba(255,255,255,.16)'},
+  black:   {n:'Černá',     base:'#0e0e0e', dark:'#050505', ink:'#f5f5f7', tone:'#3a3a3d', acc:'#8fd66b', seam:'rgba(255,255,255,.16)', btn:'#2a2a2c', rib:'#0a0a0a'},
+  graphite:{n:'Grafit',    base:'#2c2c2e', dark:'#1c1c1e', ink:'#f5f5f7', tone:'#4c4c50', acc:'#8fd66b', seam:'rgba(255,255,255,.16)', btn:'#1a1a1c', rib:'#141416'},
+  olive:   {n:'Forest',    base:'#4a6741', dark:'#3a5234', ink:'#f5f5f7', tone:'#64845a', acc:'#c9f0b0', seam:'rgba(255,255,255,.2)',  btn:'#d9d4c4', rib:'#2f4429'},
+  white:   {n:'Off-white', base:'#f2f2f4', dark:'#dcdce0', ink:'#0a0a0a', tone:'#cfcfd4', acc:'#4a6741', seam:'rgba(0,0,0,.2)',        btn:'#fafafa', rib:'#0e0e0e'},
+  sand:    {n:'Písková',   base:'#d8d0c0', dark:'#c2b8a5', ink:'#0a0a0a', tone:'#b8ad97', acc:'#4a6741', seam:'rgba(0,0,0,.2)',        btn:'#efe9dc', rib:'#3a5234'},
+  natur:   {n:'Natur',     base:'#e6dcc6', dark:'#d2c6ab', ink:'#141414', tone:'#c8bb9b', acc:'#4a6741', seam:'rgba(0,0,0,.2)',        btn:'#fff',    rib:'#141414'},
+  esd:     {n:'Grafit ESD',base:'#26272b', dark:'#18191c', ink:'#f5f5f7', tone:'#45464b', acc:'#8fd66b', seam:'rgba(255,255,255,.16)', btn:'#111',    rib:'#111'},
+  navy:    {n:'Noční modrá',base:'#1b2130',dark:'#121722', ink:'#f5f5f7', tone:'#343c50', acc:'#8fd66b', seam:'rgba(255,255,255,.16)', btn:'#e8e8ea', rib:'#0e121b'},
 };
-const ITEMS = [
-  {g:'tee', wide:true, title:'Tričko „Servis“', role:'Celý tým · každodenní nošení', badge:'Hlavní kus', cols:['black','graphite','olive','white'],
-   specs:[['Materiál','100% bio bavlna GOTS, 190 g/m²'],['Předek','Logo levá hruď 9 cm, sítotisk'],['Záda','Ikona 12 cm + claim „Opravujeme místo nakupování.“'],['Detail','Kontakt pod claimem: web a telefon'],['Střih','Unisex rovný + dámský']]},
-  {g:'polo', title:'Polo „Front desk“', role:'Příjem zakázek, prodej, B2B schůzky', badge:'Personalizace', cols:['black','white','olive'],
-   specs:[['Materiál','Piqué bio bavlna 220 g/m²'],['Výšivka','Logo 8 cm + jméno a role pod ním'],['Akcent','Zelený lem límce a rukávů'],['Rukáv','Ikona jablka 4 cm'],['Týl','applefix.cz pod límcem']]},
-  {g:'hoodie', title:'Mikina „Technik“', role:'Dílna, chladnější dny, akce', cols:['black','graphite','olive','sand'],
-   specs:[['Materiál','320 g/m², bio bavlna + rPET'],['Předek','Logo přes hruď 22 cm, sítotisk'],['Detail','Šňůrky v barvě Leaf, kovové koncovky'],['Rukáv','„MIKROSKOPICKÉ OPRAVY“ vertikálně'],['Záda','„−70 kg CO₂ ušetří každá oprava“']]},
-  {g:'apron', title:'ESD zástěra „Dílna“', role:'Technici u pracovního stolu', badge:'Antistatická', cols:['esd','black','olive'],
-   specs:[['Materiál','Polyester s uhlíkovou mřížkou, IEC 61340'],['Kapsy','Hrudní na pinzety a spudgery, spodní 3 přihrádky'],['Výšivka','Logo + jméno + role'],['Akcent','Zelená paspule po obvodu'],['Detail','Zemnicí patentka, ESD štítek']]},
-  {g:'vest', title:'Softshell vesta „Výjezd“', role:'B2B výjezdy, svoz zařízení, přesun mezi pobočkami', cols:['black','graphite'],
-   specs:[['Materiál','Softshell z recyklovaného PET'],['Předek','Výšivka logo 8 cm + ikona v Leaf'],['Záda','Logo 20 cm + „B2B SERVIS“'],['Bezpečnost','Reflexní pruh 3M dokola'],['Zip','Tahák v barvě Leaf']]},
-  {g:'cap', title:'Kšiltovka', role:'Technici, kurýři, merch pro zákazníky', cols:['black','olive','white'],
-   specs:[['Typ','6-panel, zaoblený kšilt'],['Čelo','3D výšivka ikony 6 cm'],['Kšilt','Zelený „sandwich“ lem'],['Zadní strana','applefix.cz + mini logo'],['Zapínání','Kovová spona']]},
-  {g:'tote', title:'Plátěná taška', role:'Dárek k opravě, eventy, e-shop', badge:'Eco', cols:['natur','black','olive'],
-   specs:[['Materiál','Bio bavlněné plátno 280 g/m²'],['Předek','Claim přes celou plochu + logo'],['Zadní strana','„−70 kg CO₂ s každou opravou“'],['Použití','Balení vrácených zařízení'],['Ucha','Dlouhá, přes rameno']]},
-];
 
-const grid = document.getElementById('grid');
+const LINES = {
+  elegant: [
+    {g:'shirt', wide:true, title:'Košile & halenka „Konzultace“', role:'Front desk, B2B schůzky, prezentace', badge:'Elegantní linie', cols:['white','black','olive','navy'],
+     specs:[['Pánská','Oxford košile, button-down límec, rovný střih s kulatým zadním dílem'],['Dámská','Halenka s otevřeným límcem, skrytá léga, rukáv ¾, zúžený pas'],['Materiál','Bio bavlna Oxford 140 g/m², snadná údržba (easy-care)'],['Výšivka','Logo 6 cm na hrudi, ikona na manžetě a pod límcem'],['Logo','Doporučeno ton v tónu: decentní, ale čitelné zblízka']]},
+    {g:'sweater', title:'Merino svetr „Klient“', role:'Pánský kulatý výstřih · dámský do V', badge:'Prémiové', cols:['black','navy','olive','sand'],
+     specs:[['Materiál','100% merino extra fine 17,5 µm, jemný úplet'],['Detail','Zelený proužek po obvodu výstřihu'],['Výšivka','Logo 6 cm, ideálně ton v tónu'],['Kombinace','Přes košili, halenku i polo'],['Týl','Ikona + applefix.cz']]},
+    {g:'bomber', title:'Bomber „Karlín“', role:'Moderní bunda na cestu mezi pobočkami', badge:'Nové', cols:['black','olive','navy','graphite'],
+     specs:[['Materiál','Recyklovaný nylon, lehká vatelína, podšívka v barvě Forest'],['Žebrování','Černé se zeleným proužkem (límec, manžety, pas)'],['Rukáv','Kapsa na zip s ikonou jablka v Leaf'],['Předek','Výšivka logo 6 cm'],['Záda','Logo 18 cm + „Profesionální servis · Praha“']]},
+  ],
+  work: [
+    {g:'tee', wide:true, title:'Tričko „Servis“', role:'Celý tým · každodenní nošení', badge:'Hlavní kus', cols:['black','graphite','olive','white'],
+     specs:[['Pánské','Rovný střih, kulatý výstřih'],['Dámské','Zúžený pas, kratší rukáv, hlubší výstřih'],['Materiál','100% bio bavlna GOTS, 190 g/m²'],['Předek','Logo levá hruď 9 cm (dámské 8 cm), sítotisk'],['Záda','Ikona 12 cm + claim + kontakt']]},
+    {g:'polo', title:'Polo „Front desk“', role:'Příjem zakázek, prodej, B2B schůzky', badge:'Personalizace', cols:['black','white','olive','navy'],
+     specs:[['Materiál','Piqué bio bavlna 220 g/m²'],['Dámské','Kratší léga, tvarované boky'],['Výšivka','Logo 8 cm + jméno a role'],['Akcent','Zelený lem límce a rukávů'],['Rukáv','Ikona jablka 4 cm']]},
+    {g:'hoodie', title:'Mikina „Technik“', role:'Dílna, chladnější dny, akce', cols:['black','graphite','olive','sand'],
+     specs:[['Materiál','320 g/m², bio bavlna + rPET'],['Dámská','Zúžený střih, užší rukáv'],['Předek','Logo přes hruď 22 cm (dámská 19 cm)'],['Detail','Šňůrky v Leaf, kovové koncovky'],['Záda','„−70 kg CO₂ ušetří každá oprava“']]},
+    {g:'apron', title:'ESD zástěra „Dílna“', role:'Technici u pracovního stolu', badge:'Unisex', cols:['esd','black','olive'],
+     specs:[['Materiál','Polyester s uhlíkovou mřížkou, IEC 61340'],['Střih','Unisex, nastavitelný popruh za krkem'],['Kapsy','Hrudní na pinzety, spodní 3 přihrádky'],['Výšivka','Logo + jméno + role'],['Detail','Zelená paspule, zemnicí patentka']]},
+    {g:'vest', title:'Softshell vesta „Výjezd“', role:'B2B výjezdy, svoz zařízení', cols:['black','graphite','navy'],
+     specs:[['Materiál','Softshell z recyklovaného PET'],['Dámská','Tvarovaný pas'],['Předek','Výšivka logo 8 cm + ikona v Leaf'],['Záda','Logo 20 cm + „B2B SERVIS“'],['Bezpečnost','Reflexní pruh 3M dokola']]},
+    {g:'cap', title:'Kšiltovka', role:'Technici, kurýři, merch', badge:'Unisex', cols:['black','olive','white'],
+     specs:[['Typ','6-panel, zaoblený kšilt'],['Čelo','3D výšivka ikony 6 cm'],['Kšilt','Zelený „sandwich“ lem'],['Zadní strana','applefix.cz + mini logo'],['Zapínání','Kovová spona']]},
+    {g:'tote', title:'Plátěná taška', role:'Dárek k opravě, eventy, e-shop', badge:'Eco', cols:['natur','black','olive'],
+     specs:[['Materiál','Bio bavlněné plátno 280 g/m²'],['Předek','Claim přes celou plochu + logo'],['Zadní strana','„−70 kg CO₂ s každou opravou“'],['Použití','Balení vrácených zařízení'],['Ucha','Dlouhá, přes rameno']]},
+  ]
+};
+
+/* ---------- render ---------- */
+const STATE = { sex:'m', tone:false };
+const pN=document.getElementById('pName'), pR=document.getElementById('pRole');
 const svgWrap = (vb,inner) => `<svg viewBox="${vb}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
+const segHTML = (name, opts, cur) => `<div class="seg" data-seg="${name}">${opts.map(([v,l])=>`<button aria-pressed="${v===cur}" data-v="${v}">${l}</button>`).join('')}</div>`;
+
 function applyColor(card,key){
-  const c = COL[key];
-  for(const [k,v] of Object.entries({base:c.base,dark:c.dark,ink:c.ink,acc:c.acc,seam:c.seam})) card.style.setProperty('--'+k,v);
+  const c = COL[key]; card.dataset.col = key;
+  const vals = {fold:(c.ink==='#f5f5f7'?.22:.07),base:c.base,dark:c.dark,ink:STATE.tone?c.tone:c.ink,acc:c.acc,seam:c.seam,btn:c.btn,rib:c.rib};
+  for(const [k,v] of Object.entries(vals)) card.style.setProperty('--'+k,v);
   card.querySelector('.colorname').textContent = c.n;
   card.querySelectorAll('.sw button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.k===key));
 }
-ITEMS.forEach((it,i)=>{
+function drawFaces(card){
+  const g = G[card._it.g], s = card.dataset.sex;
+  if(card._it.wide){
+    card.querySelector('.dual.f .art').innerHTML = svgWrap(g.vb,g.front(s));
+    card.querySelector('.dual.b .art').innerHTML = svgWrap(g.vb,g.back(s));
+  } else {
+    card.querySelector('.face.f').innerHTML = svgWrap(g.vb,g.front(s));
+    const b = card.querySelector('.face.b'); if(b) b.innerHTML = svgWrap(g.vb,g.back(s));
+  }
+  pers();
+}
+function setSex(card,s,animate=true){
+  if(G[card._it.g].unisex || card.dataset.sex===s) return;
+  card.dataset.sex = s;
+  card.querySelectorAll('[data-seg=sex] button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===s));
+  const st = card.querySelector('.stage');
+  if(!animate){ drawFaces(card); return; }
+  st.classList.add('swap');
+  setTimeout(()=>{ drawFaces(card); requestAnimationFrame(()=>st.classList.remove('swap')); }, 260);
+}
+function buildCard(it, n){
   const g = G[it.g];
   const card = document.createElement('article');
   card.className = 'card' + (it.wide?' wide':'');
-  const n = String(i+1).padStart(2,'0');
-  let stage;
-  if(it.wide){
-    stage = `<div class="stage"><span class="num">${n}</span>${it.badge?`<span class="badge">${it.badge}</span>`:''}
-      <div class="dual">${svgWrap(g.vb,g.front())}<span class="cap">Předek</span></div>
-      <div class="dual">${svgWrap(g.vb,g.back())}<span class="cap">Záda</span></div></div>`;
-  } else {
-    stage = `<div class="stage"><span class="num">${n}</span>${it.badge?`<span class="badge">${it.badge}</span>`:''}
-      <div class="flipper"><div class="face">${svgWrap(g.vb,g.front())}</div>${g.noBack?'':`<div class="face b">${svgWrap(g.vb,g.back())}</div>`}</div></div>`;
-  }
-  const seg = (it.wide||g.noBack) ? '' : `<div class="seg"><button aria-pressed="true" data-s="f">Předek</button><button aria-pressed="false" data-s="b">Záda</button></div>`;
+  card._it = it; card.dataset.sex = STATE.sex;
+  const badge = it.badge?`<span class="badge">${it.badge}</span>`:'';
+  const stage = it.wide
+    ? `<div class="stage"><span class="num">${n}</span>${badge}
+        <div class="dual f"><div class="art"></div><span class="cap">Předek</span></div>
+        <div class="dual b"><div class="art"></div><span class="cap">Záda</span></div></div>`
+    : `<div class="stage"><span class="num">${n}</span>${badge}
+        <div class="flipper"><div class="face f"></div>${g.noBack?'':`<div class="face b"></div>`}</div></div>`;
+  const sexSeg = g.unisex ? '' : segHTML('sex',[['m','Pánské'],['w','Dámské']],STATE.sex);
+  const sideSeg = (it.wide||g.noBack) ? '' : segHTML('side',[['f','Předek'],['b','Záda']],'f');
   card.innerHTML = stage + `<div class="body">
-      <div><div class="title-row"><h3>${it.title}<small>${it.role}</small></h3></div>
-      <div class="ctrls" style="margin-top:14px"><div class="sw">${it.cols.map(k=>`<button data-k="${k}" style="--c:${COL[k].base}" title="${COL[k].n}" aria-label="${COL[k].n}"></button>`).join('')}</div><span class="colorname"></span>${seg}</div></div>
+      <div><h3>${it.title}<small>${it.role}</small></h3>
+      <div class="ctrls"><div class="sw">${it.cols.map(k=>`<button data-k="${k}" style="--c:${COL[k].base}" title="${COL[k].n}" aria-label="${COL[k].n}"></button>`).join('')}</div><span class="colorname"></span></div>
+      <div class="ctrls">${sexSeg}${sideSeg}</div></div>
       <dl class="specs">${it.specs.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></div>`;
-  grid.appendChild(card);
   applyColor(card,it.cols[0]);
+  drawFaces(card);
   card.querySelectorAll('.sw button').forEach(b=>b.addEventListener('click',()=>applyColor(card,b.dataset.k)));
-  card.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{
-    card.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));
-    card.querySelector('.flipper').classList.toggle('back', b.dataset.s==='b');
+  card.querySelectorAll('[data-seg=side] button').forEach(b=>b.addEventListener('click',()=>{
+    card.querySelectorAll('[data-seg=side] button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+    card.querySelector('.flipper').classList.toggle('back', b.dataset.v==='b');
   }));
-});
+  card.querySelectorAll('[data-seg=sex] button').forEach(b=>b.addEventListener('click',()=>setSex(card,b.dataset.v)));
+  return card;
+}
+let N = 0;
+for(const [line, items] of Object.entries(LINES)){
+  const grid = document.getElementById('grid-'+line);
+  items.forEach(it=>grid.appendChild(buildCard(it, String(++N).padStart(2,'0'))));
+}
+
+/* global toggles */
+document.querySelectorAll('#gSex button').forEach(b=>b.addEventListener('click',()=>{
+  STATE.sex = b.dataset.v;
+  document.querySelectorAll('#gSex button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  document.querySelectorAll('.card').forEach((c,i)=>setTimeout(()=>setSex(c,STATE.sex),i*40));
+}));
+document.querySelectorAll('#gTone button').forEach(b=>b.addEventListener('click',()=>{
+  STATE.tone = b.dataset.v==='t';
+  document.querySelectorAll('#gTone button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  document.querySelectorAll('.card').forEach(c=>applyColor(c,c.dataset.col));
+}));
 
 /* personalization */
-const pN=document.getElementById('pName'), pR=document.getElementById('pRole');
-const pers=()=>{
+function pers(){
+  if(!pN) return;
   document.querySelectorAll('.pName').forEach(t=>t.textContent=(pN.value||' ').toUpperCase());
   document.querySelectorAll('.pRole').forEach(t=>t.textContent=pR.value||' ');
-};
+}
 pN.addEventListener('input',pers); pR.addEventListener('input',pers); pers();
 
 /* reveal */
