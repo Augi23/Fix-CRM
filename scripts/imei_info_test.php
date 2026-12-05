@@ -34,6 +34,11 @@ ok('barva', $p['color'] === 'White', $p['color']);
 ok('objednací číslo', $p['model_number'] === 'A2403', $p['model_number']);
 ok('identifikátor', $p['identifier'] === 'iPhone13,2', $p['identifier']);
 
+// skutečná odpověď u iPhonu X (12/2026): starší modely mají v názvu „OBS,"
+$p = afxImeiParseAppleModel('iPhone X 64GB Silver [A1901] [iPhone10,6]', 'OBS,iPhone X');
+ok('„OBS," se z názvu modelu odřízne', $p['model'] === 'iPhone X', $p['model']);
+ok('iPhone X: barva', $p['color'] === 'Silver', $p['color']);
+
 $p = afxImeiParseAppleModel('iPhone 15 Pro Max 1TB Natural Titanium [A3106] [iPhone16,2]');
 ok('1TB → „1 TB"', $p['capacity'] === '1 TB', $p['capacity']);
 ok('dvouslovná barva celá', $p['color'] === 'Natural Titanium', $p['color']);
@@ -185,6 +190,41 @@ try {
 }
 ok('testovací záznam v databázi nezůstal',
     (int)$pdo->query("SELECT COUNT(*) FROM imei_lookups WHERE imei = '$testImei'")->fetchColumn() === 0);
+
+// ── 7b) sériové číslo Apple a brzda kreditu pro web (v4.9.4) ──
+head('Sériové číslo a brzda kreditu (web)');
+ok('SN o 12 znacích projde', afxAppleSerialNormalize('C39XK1ABJCLF') === 'C39XK1ABJCLF');
+ok('SN o 10 znacích (od 2021) projde', afxAppleSerialNormalize('H7QW2XYZ4M') === 'H7QW2XYZ4M');
+ok('malá písmena, mezery a pomlčky se srovnají', afxAppleSerialNormalize(' c39x-k1ab jclf ') === 'C39XK1ABJCLF');
+ok('„S" z čárového kódu krabice se odřízne', afxAppleSerialNormalize('SC39XK1ABJCLF') === 'C39XK1ABJCLF');
+ok('samé číslice nejsou SN', afxAppleSerialNormalize('0000000000000') === '' && afxAppleSerialNormalize('1234567890') === '');
+ok('9 znaků není SN', afxAppleSerialNormalize('ABC123456') === '');
+ok('13 znaků bez „S" není SN', afxAppleSerialNormalize('AC39XK1ABJCLF') === '');
+ok('znaky mimo A–Z/0–9 nejsou SN', afxAppleSerialNormalize('C39XK1AB*CLF') === '');
+$bad = afxSerialInfoLookup('XYZ');
+ok('neplatné SN se neptá API', $bad['source'] === 'none' && !$bad['ok']);
+
+$brzdaVolana = 0;
+$brzdaStop = static function () use (&$brzdaVolana): ?string { $brzdaVolana++; return 'limit_who'; };
+$testSn = 'ZZTEST00001Q';
+$volneImei = afxImeiNormalize15('99999999999990');
+$pdo->beginTransaction();
+try {
+    $pdo->prepare("DELETE FROM imei_lookups WHERE imei IN (?, ?)")->execute([$testSn, $volneImei]);
+    $pdo->prepare("INSERT INTO imei_lookups (imei, ok, state, brand, note, payload) VALUES (?, 1, 'ok', 'Apple', '', ?)")
+        ->execute([$testSn, json_encode(['model' => 'TEST MacBook', 'device_type' => 'MacBook'], JSON_UNESCAPED_UNICODE)]);
+    $sc = afxSerialInfoLookup(strtolower($testSn), true, $brzdaStop);
+    ok('SN se vezme z paměti dotazů', $sc['source'] === 'cache' && ($sc['info']['model'] ?? '') === 'TEST MacBook', $sc['source']);
+    ok('odpověď z paměti brzdu nevolá (je zdarma)', $brzdaVolana === 0, (string)$brzdaVolana);
+    $lim = afxImeiInfoLookup($volneImei, true, $brzdaStop);
+    ok('nové IMEI: brzda se zavolá před placeným dotazem', $brzdaVolana === 1, (string)$brzdaVolana);
+    ok('zastavená brzda = žádný dotaz, chyba limitu', !$lim['ok'] && !empty($lim['limited']) && $lim['error'] === 'limit_who' && $lim['source'] === 'none');
+    $zap = $pdo->prepare("SELECT COUNT(*) FROM imei_lookups WHERE imei = ?");
+    $zap->execute([$volneImei]);
+    ok('zastavený dotaz nic neuložil do paměti', (int)$zap->fetchColumn() === 0);
+} finally {
+    $pdo->rollBack();
+}
 
 // ── 8) volitelně živý dotaz (jen na IMEI, které už je v cache) ──
 if (in_array('--live', $argv, true)) {

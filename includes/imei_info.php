@@ -99,7 +99,8 @@ function afxImeiParseAppleModel(string $raw, string $modelNameHint = ''): array 
     $out['color'] = $color['value'];
     $out['color_known'] = $color['known'];
 
-    $hint = trim($modelNameHint);
+    // u starších modelů posílá Apple „OBS,iPhone X" (OBS = obsolete) — předponu pryč
+    $hint = trim(preg_replace('/^OBS\s*,\s*/i', '', trim($modelNameHint)) ?? '');
     if ($hint !== '') { $model = $hint; }
     $out['model'] = trim(preg_replace('/\s{2,}/u', ' ', $model) ?? $model);
     return $out;
@@ -194,6 +195,7 @@ function afxImeiInfoFromApiObject(array $obj): array {
         'model_number'  => $parsed['model_number'],
         'identifier'    => $parsed['identifier'],
         'serial'        => trim((string)($obj['serial'] ?? '')),
+        'imei'          => trim((string)($obj['imei'] ?? '')),
         'imei2'         => trim((string)($obj['imei2'] ?? '')),
         'thumbnail'     => trim((string)($obj['thumbnail'] ?? '')),
         'find_my'       => $bool($obj['fmiOn'] ?? null),
@@ -224,9 +226,10 @@ function afxImeiBrandFromError(string $error): string {
  * Zjištění údajů k IMEI. Nejdřív se kouká do cache (kredit se platí jednou),
  * pak teprve na API. Vrací ['ok', 'source' => cache|api, 'info' => [...],
  * 'brand', 'error'].
+ * $beforeApi (v4.9.4) se zavolá těsně před PLACENÝM dotazem (ne při odpovědi
+ * z paměti); vrátí-li text, dotaz se neposílá a text je chybou (brzda pro web).
  */
-function afxImeiInfoLookup(string $rawImei, bool $useCache = true): array {
-    global $pdo;
+function afxImeiInfoLookup(string $rawImei, bool $useCache = true, ?callable $beforeApi = null): array {
     $digits = preg_replace('/\D+/', '', $rawImei) ?? '';
     // POZOR na kredit: pole musí obsahovat PŘESNĚ 14 nebo 15 číslic. Čtečka,
     // která načte i objednací číslo („A2403 3569…"), by jinak vyrobila
@@ -240,6 +243,36 @@ function afxImeiInfoLookup(string $rawImei, bool $useCache = true): array {
         return ['ok' => false, 'source' => 'none', 'info' => null, 'brand' => '', 'checked_at' => '',
             'error' => 'IMEI neprošlo kontrolou číslic (překlep?) — dotaz se neposílal.'];
     }
+    return afxDeviceInfoLookup($imei, $useCache, $beforeApi);
+}
+
+/**
+ * Totéž podle sériového čísla Apple (v4.9.4, kontrola na webu applefix.cz).
+ * iFreeiCloud bere v poli „imei" i sériové číslo; paměť dotazů je společná.
+ */
+function afxSerialInfoLookup(string $raw, bool $useCache = true, ?callable $beforeApi = null): array {
+    $sn = afxAppleSerialNormalize($raw);
+    if ($sn === '') {
+        return ['ok' => false, 'source' => 'none', 'info' => null, 'brand' => '', 'checked_at' => '',
+            'error' => 'Sériové číslo Apple má 10–12 znaků (písmena a číslice) — dotaz se neposílal.'];
+    }
+    return afxDeviceInfoLookup($sn, $useCache, $beforeApi);
+}
+
+/** Sériové číslo Apple: 10 (od 2021), 11 nebo 12 znaků A–Z a 0–9, aspoň jedno písmeno. Jinak ''. */
+function afxAppleSerialNormalize(string $raw): string {
+    $sn = strtoupper(preg_replace('/[\s\-]+/', '', $raw) ?? '');
+    if (str_starts_with($sn, 'S') && strlen($sn) === 13) { $sn = substr($sn, 1); }   // čárový kód na krabici má před SN „S"
+    if (!preg_match('/^[A-Z0-9]{10,12}$/', $sn) || !preg_match('/[A-Z]/', $sn)) { return ''; }
+    return $sn;
+}
+
+/**
+ * Společná část pro IMEI i sériové číslo: paměť dotazů → brzda → placený
+ * dotaz na iFreeiCloud → uložení. $id = IMEI (15 číslic) nebo SN Apple.
+ */
+function afxDeviceInfoLookup(string $id, bool $useCache = true, ?callable $beforeApi = null): array {
+    global $pdo;
     afxEnsureImeiLookupTable();
 
     // ── cache ────────────────────────────────────────────────────────────
@@ -251,7 +284,7 @@ function afxImeiInfoLookup(string $rawImei, bool $useCache = true): array {
         try {
             $st = $pdo->prepare("SELECT ok, state, brand, note, payload, created_at,
                     TIMESTAMPDIFF(MINUTE, created_at, NOW()) AS age_min FROM imei_lookups WHERE imei = ? LIMIT 1");
-            $st->execute([$imei]);
+            $st->execute([$id]);
             $row = $st->fetch(PDO::FETCH_ASSOC);
             if ($row) {
                 $state = (string)($row['state'] ?? 'ok');
@@ -291,6 +324,15 @@ function afxImeiInfoLookup(string $rawImei, bool $useCache = true): array {
             'error' => 'Není vyplněný klíč iFreeiCloud (Nastavení → Systém → Integrace).'];
     }
 
+    // brzda kreditu (web): jen před PLACENÝM dotazem, odpověď z paměti je zdarma
+    if ($beforeApi !== null) {
+        $stop = $beforeApi();
+        if (is_string($stop) && $stop !== '') {
+            return ['ok' => false, 'source' => 'none', 'info' => null, 'brand' => '', 'checked_at' => '',
+                'error' => $stop, 'limited' => true];
+        }
+    }
+
     try {
         $ch = curl_init('https://api.ifreeicloud.co.uk');
         curl_setopt_array($ch, [
@@ -298,7 +340,7 @@ function afxImeiInfoLookup(string $rawImei, bool $useCache = true): array {
             CURLOPT_POST => true,
             CURLOPT_TIMEOUT => 25,
             CURLOPT_CONNECTTIMEOUT => 10,
-            CURLOPT_POSTFIELDS => http_build_query(['service' => $svc, 'imei' => $imei, 'key' => $key]),
+            CURLOPT_POSTFIELDS => http_build_query(['service' => $svc, 'imei' => $id, 'key' => $key]),
         ]);
         $body = curl_exec($ch);
         $err = curl_error($ch);
@@ -309,14 +351,14 @@ function afxImeiInfoLookup(string $rawImei, bool $useCache = true): array {
     } catch (Throwable $e) {
         // technické selhání se ukládá TAKY — kredit už mohl padnout a bez
         // záznamu by se na stejné IMEI klikalo (a platilo) pořád dokola
-        afxImeiCacheStore($imei, false, 'error', '', 'Dotaz na iFreeiCloud selhal: ' . $e->getMessage(), null);
+        afxImeiCacheStore($id, false, 'error', '', 'Dotaz na iFreeiCloud selhal: ' . $e->getMessage(), null);
         return ['ok' => false, 'source' => 'api', 'info' => null, 'brand' => '', 'checked_at' => '',
             'error' => 'Dotaz na iFreeiCloud selhal: ' . $e->getMessage()];
     }
 
     if (!empty($json['success']) && !empty($json['object']) && is_array($json['object'])) {
         $info = afxImeiInfoFromApiObject($json['object']);
-        afxImeiCacheStore($imei, true, 'ok', 'Apple', '', $info);
+        afxImeiCacheStore($id, true, 'ok', 'Apple', '', $info);
         return ['ok' => true, 'source' => 'api', 'info' => $info, 'brand' => 'Apple',
             'checked_at' => date('Y-m-d H:i:s'), 'error' => ''];
     }
@@ -326,12 +368,12 @@ function afxImeiInfoLookup(string $rawImei, bool $useCache = true): array {
     if ($brand !== '') {
         // skutečné odmítnutí „není Apple" — tohle se nezmění, platí navždy
         $msg = 'iFreeiCloud umí jen Apple. Podle IMEI jde o značku ' . $brand . ' — doplní se aspoň výrobce.';
-        afxImeiCacheStore($imei, false, 'not_apple', $brand, $msg, null);
+        afxImeiCacheStore($id, false, 'not_apple', $brand, $msg, null);
     } else {
         // došel kredit, špatný klíč, zařízení zatím není v databázi… → zkusit
         // později; NEUKLÁDAT natrvalo, jinak by IMEI zůstalo „mrtvé"
         $msg = $error;
-        afxImeiCacheStore($imei, false, 'error', '', $msg, null);
+        afxImeiCacheStore($id, false, 'error', '', $msg, null);
     }
     return ['ok' => false, 'source' => 'api', 'info' => null, 'brand' => $brand,
         'checked_at' => date('Y-m-d H:i:s'), 'error' => $msg];

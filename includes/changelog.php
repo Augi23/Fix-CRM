@@ -15,6 +15,20 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.9.6',
+        'date' => '2026-12-05',
+        'time' => '13:10',
+        'title' => 'Web applefix.cz: kontrola IMEI i sériového čísla přes iFreeiCloud',
+        'items' => [
+            'Nový <b>api/web_device_info.php</b>: web applefix.cz si u přihlášeného klienta vyžádá údaje o zařízení z iFreeiCloud (model, kapacita, barva, Najít iPhone, režim ztráty, SIM lock, záruka, obrázek zařízení) podle <b>IMEI i sériového čísla Apple</b>. Přístup jen s tokenem webu (stejný jako přihlášení klienta).',
+            'Používá <b>stejnou paměť dotazů</b> jako naskladnění: každé zařízení se platí jen jednou, opakovaná kontrola je zdarma.',
+            '<b>Brzda kreditu</b>: placený dotaz z webu nejvýš 5× za 24 h na jednoho klienta a 40× za 24 h celkem (tabulka web_device_lookups). Odpověď z paměti se nepočítá.',
+            'Ověřeno na skutečném iPhonu X ze skladu: iFreeiCloud zná i <b>sériové číslo</b> a vrací k němu IMEI, takže web podle něj prověří i databázi PČR.',
+            'Oprava: u starších modelů posílá Apple název s předponou „OBS,“ (např. „OBS,iPhone X“) — při doplnění údajů se teď odřízne.',
+            'Doplnění údajů při naskladnění zůstává beze změny; k údajům přibylo IMEI (hodí se u dotazu podle sériového čísla).',
+        ],
+    ],
+    [
         'version' => '4.9.5',
         'date' => '2026-12-05',
         'time' => '13:02',
@@ -1369,7 +1383,7 @@ $entries = [
     [
         'version' => '3.69.0',
         'date' => '2026-08-27',
-        'time' => '13:20',
+        'time' => '13:10',
         'title' => 'Účetnictví: vystavit fakturu — hledání klienta konečně funguje',
         'items' => [
             'Ve formuláři <b>Vytvořit fakturu</b> se odběratel vybíral z jediného seznamu, do kterého se vypsali <b>všichni klienti</b> (přes tisíc položek). Rozbalení trvalo <b>přes vteřinu</b>, nabídka se vykreslovala mimo okno faktury a hledat se v ní pořádně nedalo. Teď se do pole <b>píše a hledá na serveru</b> — podle jména, firmy, telefonu i e-mailu, stejně jako v kase.',
@@ -2654,7 +2668,7 @@ $entries = [
     [
         'version' => '3.39.2',
         'date' => '2026-08-01',
-        'time' => '13:20',
+        'time' => '13:10',
         'title' => 'Konec hlášky „Neplatný token" při přihlašování',
         'items' => [
             '<b>Přihlášení projde napoprvé i po dlouho otevřené stránce.</b> Když někdo nechal kartu s přihlašovací obrazovkou otevřenou přes noc (pult, iPad), přihlášení skončilo hláškou o neplatném tokenu — relace mezitím vypršela (4 h nečinnosti) a stránka nesla starý bezpečnostní klíč. Nově si stránka vyžádá čerstvý klíč těsně před odesláním, a kdyby to nestihla, systém odeslání sám jednou zopakuje. Obsluha nic nepozná.',
