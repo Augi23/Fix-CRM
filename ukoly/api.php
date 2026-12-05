@@ -9,6 +9,7 @@ ob_start();
 require_once '../includes/config.php';
 require_once '../includes/functions.php';
 require_once __DIR__ . '/lib.php';
+require_once '../includes/rate_limit.php';
 ob_clean();
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -82,6 +83,18 @@ switch ($action) {
 
     case 'delete': {
         [$ok, $msg] = afxTaskDelete((int)($_POST['id'] ?? 0));
+        $reply($ok, $msg, $ok ? $snapshot(true) : []);
+    }
+
+    // přílohy (v4.9.8): multipart files[] + id; výdej přes ukoly/file.php
+    case 'attach': {
+        if (function_exists('checkApiRateLimit')) { checkApiRateLimit('task_attach', 60, 3600); }
+        [$ok, $msg] = afxTaskAttach((int)($_POST['id'] ?? 0), afxTaskUploadsFromRequest());
+        $reply($ok, $msg, $ok ? $snapshot(true) : []);
+    }
+
+    case 'file_delete': {
+        [$ok, $msg] = afxTaskFileDelete((int)($_POST['file_id'] ?? 0));
         $reply($ok, $msg, $ok ? $snapshot(true) : []);
     }
 }

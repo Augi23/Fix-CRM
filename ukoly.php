@@ -57,6 +57,10 @@ $ukBoot = afxTaskSnapshot(true);
 
             <div class="uk-new-foot">
                 <button type="button" class="uk-chip uk-urgent" id="ukUrgent" aria-pressed="false"><i class="fas fa-bolt"></i>Spěchá</button>
+                <?php /* přílohy (v4.9.8): PDF, fotky, dokumenty — nahrají se hned po zadání */ ?>
+                <label class="uk-chip uk-attach" title="Přiložit PDF, fotky nebo dokument"><i class="fas fa-paperclip"></i>Příloha
+                    <input type="file" id="ukFiles" multiple hidden accept=".pdf,image/*,.heic,.doc,.docx,.xls,.xlsx,.txt,.csv,.mp4,.mov"></label>
+                <span class="uk-files-sel" id="ukFilesSel"></span>
                 <div class="uk-new-hint" id="ukHint" aria-live="polite"></div>
                 <button type="button" class="uk-btn" id="ukCancel">Zrušit</button>
                 <button type="submit" class="uk-btn uk-btn-main" id="ukSubmit">Zadat úkol</button>
@@ -263,6 +267,22 @@ html[data-lg-theme="light"] .uk {
 .uk .uk-log-when { font-size: 13px !important; color: var(--uk-faint); margin-left: 8px; white-space: nowrap; }
 .uk .uk-log-note { display: block; white-space: pre-wrap; }
 .uk-say { display: flex; gap: 8px; margin-bottom: 12px; }
+/* přílohy (v4.9.8) */
+.uk .uk-attach { cursor: pointer; }
+.uk .uk-files-sel { font-size: 13px !important; color: var(--uk-faint); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uk-files { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.uk-file { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; border: 1px solid var(--uk-line, rgba(255,255,255,.14));
+           border-radius: 10px; background: rgba(255,255,255,.04); }
+.uk-file a { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; color: var(--uk-ink); text-decoration: none;
+             font-size: 14px !important; min-width: 0; }
+.uk-file a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
+.uk-file a small { color: var(--uk-faint); font-size: 12px !important; }
+.uk-file a:hover { text-decoration: underline; }
+.uk-file .fa-file-pdf { color: #ff6b5e; }
+.uk-file button { border: 0; background: transparent; color: var(--uk-faint); width: 32px; height: 36px; border-radius: 8px; }
+.uk-file button:hover { color: #ff6b5e; }
+.uk-say .uk-clip { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: 0 0 auto; }
+html[data-lg-theme="light"] .uk-file { background: rgba(0,0,0,.03); border-color: rgba(0,0,0,.14); }
 .uk .uk-say input { flex: 1; min-width: 0; height: 40px; padding: 0 14px; }
 .uk-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 
@@ -444,6 +464,7 @@ html[data-lg-theme="light"] .uk {
         }
         var c = comments(t);
         if (c) { meta.push('<i class="far fa-comment"></i>' + c); }
+        if (t.files && t.files.length) { meta.push('<i class="fas fa-paperclip"></i>' + t.files.length); }
         var pill = done ? (mode === 'mine' ? '' : '<span class="uk-due is-done">hotovo</span>')
                  : (d.label ? '<span class="uk-due ' + d.cls + '">' + (d.bucket === 'over' ? '<i class="fas fa-triangle-exclamation"></i>' : '') + esc(d.label) + '</span>' : '');
         return '<article class="uk-task' + (t.urgent && !done ? ' is-urgent' : '') + (done ? ' is-done' : '') + (isOpen ? ' is-open' : '') + '" data-id="' + t.id + '">'
@@ -466,11 +487,25 @@ html[data-lg-theme="light"] .uk {
         done:    ['fa-check', 'is-ok', 'Hotovo'],
         reopen:  ['fa-rotate-left', 'is-back', 'Vráceno k dořešení'],
         edit:    ['fa-pen', '', 'Změna'],
-        comment: ['fa-comment', '', '']
+        comment: ['fa-comment', '', ''],
+        file:    ['fa-paperclip', '', 'Příloha'],
+        unfile:  ['fa-paperclip', 'is-back', 'Příloha smazána']
+    };
+    var kb = function (n) { return n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' kB'; };
+    var files = function (t) {
+        if (!t.files || !t.files.length) { return ''; }
+        return '<div class="uk-files">' + t.files.map(function (f) {
+            var ico = f.is_image ? 'fa-file-image' : (f.mime === 'application/pdf' ? 'fa-file-pdf' : 'fa-file-lines');
+            return '<span class="uk-file"><a href="ukoly/file.php?id=' + f.id + '" target="_blank" rel="noopener" title="' + esc(f.name) + ' · ' + esc(f.author) + '">'
+                + '<i class="fas ' + ico + '"></i><span>' + esc(f.name) + '</span><small>' + kb(f.size) + '</small></a>'
+                + (f.can_delete ? '<button type="button" data-act="unfile" data-file="' + f.id + '" aria-label="Smazat přílohu ' + esc(f.name) + '" title="Smazat přílohu"><i class="fas fa-xmark"></i></button>' : '')
+                + '</span>';
+        }).join('') + '</div>';
     };
     var detail = function (t) {
         var d = due(t), h = '<div class="uk-detail">';
         if (t.detail) { h += '<div class="uk-text">' + esc(t.detail) + '</div>'; }
+        h += files(t);
         h += '<dl class="uk-facts">'
            + '<div><dt>Zadal</dt><dd>' + esc(t.creator_name) + ' · ' + esc(when(t.created_at)) + '</dd></div>'
            + '<div><dt>Pro</dt><dd>' + esc(t.assignee_name) + '</dd></div>'
@@ -490,6 +525,8 @@ html[data-lg-theme="light"] .uk {
         }
         h += '<form class="uk-say" data-act="say"><input type="text" maxlength="1000" placeholder="'
            + (t.status === 'done' ? 'Poznámka, nebo důvod vrácení' : 'Napsat poznámku k úkolu') + '" aria-label="Poznámka k úkolu">'
+           + '<label class="uk-btn uk-btn-s uk-clip" title="Přiložit soubor" aria-label="Přiložit soubor"><i class="fas fa-paperclip"></i>'
+           + '<input type="file" class="uk-attach-in" multiple hidden accept=".pdf,image/*,.heic,.doc,.docx,.xls,.xlsx,.txt,.csv,.mp4,.mov"></label>'
            + '<button type="submit" class="uk-btn uk-btn-s">Poslat</button></form>';
         h += '<div class="uk-acts">';
         if (t.can.done) { h += '<button type="button" class="uk-btn uk-btn-s uk-btn-ok" data-act="done"><i class="fas fa-check me-1"></i>Hotovo</button>'; }
@@ -640,6 +677,17 @@ html[data-lg-theme="light"] .uk {
             .then(function (r) { return r.json(); })
             .catch(function () { return { success: false, message: 'Server neodpověděl — zkus to znovu.' }; });
     };
+    // přílohy (v4.9.8): multipart, jinak stejné jako api()
+    var upload = function (id, list) {
+        var b = new FormData();
+        b.append('action', 'attach');
+        b.append('csrf_token', window.afxCsrf ? window.afxCsrf() : '');
+        b.append('id', id);
+        Array.prototype.forEach.call(list, function (f) { b.append('files[]', f); });
+        return fetch('ukoly/api.php', { method: 'POST', credentials: 'same-origin', body: b })
+            .then(function (r) { return r.json(); })
+            .catch(function () { return { success: false, message: 'Přílohu se nepodařilo nahrát — zkus to znovu.' }; });
+    };
     var refresh = function () {
         if (S.busy || document.hidden) { return; }
         var a = document.activeElement;
@@ -744,6 +792,7 @@ html[data-lg-theme="light"] .uk {
         $('ukUrgent').setAttribute('aria-pressed', 'false');
         $('ukSubmit').textContent = 'Zadat úkol';
         $('ukTitle').placeholder = 'Co je potřeba udělat?';
+        $('ukFilesSel').textContent = '';
         hint('');
     };
     var startEdit = function (t) {
@@ -788,6 +837,23 @@ html[data-lg-theme="light"] .uk {
         renderDue();
         if (S.due === 'date') { $('ukDate').focus(); }
     });
+    $('ukFiles').addEventListener('change', function () {
+        var n = this.files ? this.files.length : 0;
+        $('ukFilesSel').textContent = n === 1 ? this.files[0].name : (n > 1 ? n + ' soubory' : '');
+    });
+    $('ukList').addEventListener('change', function (e) {
+        var inp = e.target.closest('.uk-attach-in');
+        if (!inp || !inp.files || !inp.files.length) { return; }
+        var t = taskOf(inp);
+        if (!t || S.busy) { return; }
+        S.busy = true;
+        toast('Nahrávám přílohu…');
+        upload(t.id, inp.files).then(function (r) {
+            S.busy = false;
+            if (!r.success) { fail(r); return; }
+            take(r); render(); toast(r.message || 'Přiloženo.');
+        });
+    });
     $('ukUrgent').addEventListener('click', function () {
         S.urgent = !S.urgent;
         this.classList.toggle('is-on', S.urgent);
@@ -806,10 +872,25 @@ html[data-lg-theme="light"] .uk {
         var btn = $('ukSubmit'), label = btn.textContent, editing = S.edit, sel = S.sel.slice();
         var data = { title: title, detail: $('ukDetail').value, due_date: dv[0], due_time: dv[1], urgent: S.urgent ? 1 : '' };
         if (editing) { data.id = editing; data.assignee = sel[0]; } else { data.assignees = sel; }
+        var picked = Array.prototype.slice.call($('ukFiles').files || []);
         S.busy = true; btn.disabled = true; btn.textContent = 'Ukládám…';
         api(editing ? 'update' : 'create', data).then(function (r) {
+            if (!r.success || !picked.length) { return r; }
+            // přílohy ke každému založenému úkolu (víc příjemců = víc úkolů)
+            var ids = editing ? [editing] : (r.ids || []), last = r, chain = Promise.resolve();
+            btn.textContent = 'Nahrávám přílohy…';
+            ids.forEach(function (id) {
+                chain = chain.then(function () {
+                    return upload(id, picked).then(function (u) {
+                        if (u.success) { last = u; } else { last.attachError = u.message; }
+                    });
+                });
+            });
+            return chain.then(function () { last.success = true; last.message = last.attachError ? r.message : (r.message || 'Uloženo.'); return last; });
+        }).then(function (r) {
             S.busy = false; btn.disabled = false; btn.textContent = label;
             if (!r.success) { hint(r.message || 'Nepovedlo se to.', true); return; }
+            if (r.attachError) { fail({ message: 'Úkol je uložený, ale příloha ne: ' + r.attachError }); }
             take(r);
             if (!editing) {
                 // ať je hned vidět, kam úkol zapadl
@@ -856,6 +937,18 @@ html[data-lg-theme="light"] .uk {
                 b.classList.add('is-on', 'is-pop');      // odškrtnutí je vidět hned, řádek odjede až po uložení
                 setTimeout(function () { setDone(t.id, true, note); }, 260);
             } else { setDone(t.id, act === 'done', note); }
+        } else if (act === 'unfile') {
+            var fid = +b.dataset.file;
+            var goDel = function () {
+                S.busy = true;
+                api('file_delete', { file_id: fid }).then(function (r) {
+                    S.busy = false;
+                    if (!r.success) { fail(r); return; }
+                    take(r); render(); toast('Příloha smazána.');
+                });
+            };
+            if (window.showConfirm) { showConfirm('Smazat přílohu z úkolu?', goDel, 'Smazat přílohu'); }
+            else if (confirm('Smazat přílohu?')) { goDel(); }
         } else if (act === 'edit') {
             startEdit(t);
         } else if (act === 'delete') {

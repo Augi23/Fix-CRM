@@ -74,6 +74,26 @@ function afxTaskEnsureSchema(): void
     } catch (Throwable $e) {
         error_log('afxTaskEnsureSchema: ' . $e->getMessage());
     }
+    // vlastní blok: chyba u starších tabulek nesmí přeskočit založení tabulky příloh
+    try {
+        /* Přílohy úkolů (v4.9.8): soubory leží v secure/chat/ukoly (napřímo blokované),
+           ven jdou jen přes ukoly/file.php po kontrole, že přihlášený úkol vidí. */
+        $pdo->exec("CREATE TABLE IF NOT EXISTS staff_task_files (
+            id INT NOT NULL AUTO_INCREMENT,
+            task_id INT NOT NULL,
+            file_path VARCHAR(255) NOT NULL,
+            file_name VARCHAR(255) NOT NULL DEFAULT '',
+            file_mime VARCHAR(120) NOT NULL DEFAULT '',
+            file_size INT NOT NULL DEFAULT 0,
+            author_key VARCHAR(32) NOT NULL DEFAULT '',
+            author_name VARCHAR(120) NOT NULL DEFAULT '',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            KEY idx_task (task_id, id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    } catch (Throwable $e) {
+        error_log('afxTaskEnsureSchema: ' . $e->getMessage());
+    }
 }
 
 /** Klíč přihlášeného („tech:15" / „user:3"); prázdný = nikdo přihlášený. */
@@ -350,6 +370,8 @@ function afxTaskList(bool $markSeen = false): array
         } catch (Throwable $e) { /* bez průběhu */ }
     }
 
+    $files = afxTaskFilesFor(array_map(static fn($r) => (int)$r['id'], $rows));
+
     $out = [];
     foreach ($rows as $r) {
         $id = (int)$r['id'];
@@ -375,6 +397,7 @@ function afxTaskList(bool $markSeen = false): array
             'fresh'         => in_array($id, $fresh, true),
             'can'           => afxTaskCan($r),
             'events'        => $events[$id] ?? [],
+            'files'         => $files[$id] ?? [],
         ];
     }
     return $out;
@@ -664,4 +687,157 @@ function afxTaskDelete(int $id): array
             ->execute([date('Y-m-d H:i:s'), afxTaskMeName(), $id]);
     } catch (Throwable $e) { return [false, 'Smazání selhalo.']; }
     return [true, 'Úkol smazán.'];
+}
+
+
+/* ── Přílohy (v4.9.8) ──────────────────────────────────────────────────────
+   Stejná pravidla jako přílohy chatu: whitelist typů (crmChatAllowedTypes), strop
+   velikosti (crmChatMaxUploadBytes), náhodné jméno souboru, úložiště mimo dosah
+   webu (secure/chat/ukoly → Caddy 403) a výdej jen přes ukoly/file.php. */
+const AFX_TASK_MAX_FILES = 10;
+
+/** Přílohy k úkolům: [task_id => [ {id,name,size,mime,is_image,author,at,can_delete}, … ]] */
+function afxTaskFilesFor(array $taskIds): array
+{
+    global $pdo;
+    $ids = array_values(array_filter(array_unique(array_map('intval', $taskIds)), static fn($i) => $i > 0));
+    if (!$ids) { return []; }
+    $me = afxTaskMe();
+    $lead = afxTaskIsLead();
+    $out = [];
+    try {
+        $q = $pdo->query('SELECT id, task_id, file_name, file_mime, file_size, author_key, author_name, created_at
+                          FROM staff_task_files WHERE task_id IN (' . implode(',', $ids) . ') ORDER BY id ASC');
+        foreach ($q as $f) {
+            $out[(int)$f['task_id']][] = [
+                'id' => (int)$f['id'],
+                'name' => (string)$f['file_name'],
+                'size' => (int)$f['file_size'],
+                'mime' => (string)$f['file_mime'],
+                'is_image' => function_exists('crmChatIsImageMime') && crmChatIsImageMime((string)$f['file_mime']),
+                'author' => (string)$f['author_name'],
+                'at' => (string)$f['created_at'],
+                'can_delete' => $lead || ((string)$f['author_key'] === $me && $me !== ''),
+            ];
+        }
+    } catch (Throwable $e) { error_log('afxTaskFilesFor: ' . $e->getMessage()); }
+    return $out;
+}
+
+/** Nahrané soubory z $_FILES['files'] (multiple) → pole [name,tmp,size,err]. */
+function afxTaskUploadsFromRequest(): array
+{
+    $f = $_FILES['files'] ?? null;
+    if (!$f || !isset($f['name'])) { return []; }
+    $list = [];
+    $names = (array)$f['name'];
+    foreach ($names as $i => $n) {
+        if ((int)(((array)$f['error'])[$i] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) { continue; }
+        $list[] = ['name' => trim((string)$n), 'tmp' => (string)(((array)$f['tmp_name'])[$i] ?? ''),
+                   'size' => (int)(((array)$f['size'])[$i] ?? 0), 'err' => (int)(((array)$f['error'])[$i] ?? 0)];
+    }
+    return $list;
+}
+
+/** Přiložení souborů k úkolu (kdo úkol vidí). Vrací [ok, zpráva]. */
+function afxTaskAttach(int $id, array $uploads): array
+{
+    global $pdo;
+    afxTaskEnsureSchema();
+    $task = afxTaskGet($id);
+    if (!$task || !afxTaskCanSee($task)) { return [false, 'Úkol nenalezen.']; }
+    if (!$uploads) { return [false, 'Vyber soubor.']; }
+    $have = 0;
+    try {
+        $c = $pdo->prepare('SELECT COUNT(*) FROM staff_task_files WHERE task_id = ?');
+        $c->execute([$id]);
+        $have = (int)$c->fetchColumn();
+    } catch (Throwable $e) { /* nevadí */ }
+    if ($have + count($uploads) > AFX_TASK_MAX_FILES) { return [false, 'K úkolu jde přiložit nejvýš ' . AFX_TASK_MAX_FILES . ' souborů.']; }
+
+    $allowed = crmChatAllowedTypes();
+    $cap = crmChatMaxUploadBytes();
+    $fi = new finfo(FILEINFO_MIME_TYPE);
+    $valid = [];
+    foreach ($uploads as $u) {
+        $label = $u['name'] !== '' ? $u['name'] : 'soubor';
+        if ($u['err'] !== UPLOAD_ERR_OK || $u['tmp'] === '' || !is_uploaded_file($u['tmp'])) {
+            return [false, 'Nahrání souboru „' . $label . '“ selhalo.'];
+        }
+        if ($u['size'] <= 0 || $u['size'] > $cap) {
+            return [false, 'Soubor „' . $label . '“ je moc velký (limit ' . round($cap / 1048576) . ' MB).'];
+        }
+        $mime = strtolower((string)$fi->file($u['tmp']));
+        if (!isset($allowed[$mime])) {
+            return [false, 'Typ souboru „' . $label . '“ není povolený (PDF, fotky, dokumenty, video, audio).'];
+        }
+        $valid[] = ['name' => $label, 'tmp' => $u['tmp'], 'size' => $u['size'], 'mime' => $mime, 'ext' => $allowed[$mime]];
+    }
+
+    $dir = crmChatUploadDir() . 'ukoly/';
+    if (!is_dir($dir)) { @mkdir($dir, 0775, true); }
+    $ht = crmChatUploadDir() . '.htaccess';
+    if (!file_exists($ht)) { @file_put_contents($ht, "Require all denied\n"); }
+    $ins = $pdo->prepare('INSERT INTO staff_task_files (task_id, file_path, file_name, file_mime, file_size, author_key, author_name)
+                          VALUES (?,?,?,?,?,?,?)');
+    $names = [];
+    foreach ($valid as $v) {
+        $rel = 'secure/chat/ukoly/' . date('Ym') . '_' . bin2hex(random_bytes(16)) . '.' . $v['ext'];
+        $abs = dirname(__DIR__) . '/' . $rel;
+        if (!move_uploaded_file($v['tmp'], $abs)) { return [false, 'Uložení souboru „' . $v['name'] . '“ selhalo.']; }
+        @chmod($abs, 0644);
+        $name = mb_substr($v['name'], 0, 255, 'UTF-8');
+        $ins->execute([$id, $rel, $name, $v['mime'], $v['size'], afxTaskMe(), afxTaskMeName()]);
+        $names[] = $name;
+    }
+    afxTaskAddEvent($id, 'file', implode(', ', $names));
+    // čerstvě zadaný úkol už upozornění dostal — příloha poslaná hned s ním nepípá podruhé
+    if (strtotime((string)$task['created_at']) < time() - 120) {
+        afxTaskPush(array_merge(afxTaskRecipients((string)$task['assignee_key']), [(string)$task['creator_key']]),
+            afxTaskMeName() . ' přiložil(a) k úkolu: ' . (string)$task['title'], implode(', ', $names), $id);
+    }
+    return [true, count($names) > 1 ? 'Přiloženo ' . count($names) . ' souborů.' : 'Přiloženo.'];
+}
+
+/** Soubor přílohy pro výdej, jen když ho přihlášený smí vidět: [abs, name, mime] | null. */
+function afxTaskFileForDownload(int $fileId): ?array
+{
+    global $pdo;
+    afxTaskEnsureSchema();
+    try {
+        $st = $pdo->prepare('SELECT task_id, file_path, file_name, file_mime FROM staff_task_files WHERE id = ?');
+        $st->execute([$fileId]);
+        $f = $st->fetch(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) { return null; }
+    if (!$f) { return null; }
+    $task = afxTaskGet((int)$f['task_id']);
+    if (!$task || !afxTaskCanSee($task)) { return null; }
+    $abs = crmChatResolveFilePath((string)$f['file_path']);
+    if ($abs === null) { return null; }
+    return [$abs, (string)$f['file_name'], (string)$f['file_mime']];
+}
+
+/** Smazání přílohy (kdo ji nahrál, nebo vedení). Vrací [ok, zpráva]. */
+function afxTaskFileDelete(int $fileId): array
+{
+    global $pdo;
+    afxTaskEnsureSchema();
+    try {
+        $st = $pdo->prepare('SELECT * FROM staff_task_files WHERE id = ?');
+        $st->execute([$fileId]);
+        $f = $st->fetch(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) { $f = null; }
+    if (!$f) { return [false, 'Příloha nenalezena.']; }
+    $task = afxTaskGet((int)$f['task_id']);
+    if (!$task || !afxTaskCanSee($task)) { return [false, 'Příloha nenalezena.']; }
+    $me = afxTaskMe();
+    if (!afxTaskIsLead() && ((string)$f['author_key'] !== $me || $me === '')) {
+        return [false, 'Smazat přílohu smí jen ten, kdo ji přiložil, nebo vedení.'];
+    }
+    $abs = crmChatResolveFilePath((string)$f['file_path']);
+    try { $pdo->prepare('DELETE FROM staff_task_files WHERE id = ?')->execute([$fileId]); }
+    catch (Throwable $e) { return [false, 'Smazání selhalo.']; }
+    if ($abs !== null) { @unlink($abs); }
+    afxTaskAddEvent((int)$f['task_id'], 'unfile', (string)$f['file_name']);
+    return [true, 'Příloha smazána.'];
 }

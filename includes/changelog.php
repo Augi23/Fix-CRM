@@ -15,6 +15,17 @@
 return (static function (): array {
 $entries = [
     [
+        'version' => '4.9.8',
+        'date' => '2026-12-05',
+        'time' => '13:34',
+        'title' => 'Úkoly: přílohy (PDF, fotky, dokumenty)',
+        'items' => [
+            '<b>K úkolu jde přiložit soubor</b> — PDF, fotky, dokumenty Word/Excel, video. Při zadání úkolu tlačítkem <b>„Příloha“</b> vedle „Spěchá“, k už zadanému úkolu sponkou vedle „Poslat“ u poznámky. Najednou až 10 souborů na úkol, jeden do 25 MB.',
+            'Přílohy jsou vidět v detailu úkolu (klik otevře PDF nebo fotku rovnou v prohlížeči), v přehledu je u úkolu sponka s počtem. Smazat přílohu smí ten, kdo ji přiložil, nebo vedení.',
+            'Soubory jsou uložené stejně bezpečně jako přílohy chatu — otevře je jen přihlášený zaměstnanec, který daný úkol vidí. Přiložení k už zadanému úkolu pošle upozornění.',
+        ],
+    ],
+    [
         'version' => '4.9.7',
         'date' => '2026-12-05',
         'time' => '13:23',
